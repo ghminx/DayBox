@@ -1,0 +1,233 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace DayBox;
+
+internal sealed partial class CalendarStore
+{
+    private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at";
+    private const string DeckColumns = "id,name,kind,target,icon,color,position,favorite";
+    private const string SettingsColumns = "key,value";
+    private const string BackupExtension = ".daybox";
+
+    private CalendarStore(SqliteConnection snapshot) => connection = snapshot;
+
+    internal sealed class BackupPreview : IDisposable
+    {
+        internal CalendarStore Store { get; }
+        public DateTimeOffset CreatedAt { get; }
+        public (long Schedules, long Buttons) Counts { get; }
+
+        internal BackupPreview(CalendarStore store, DateTimeOffset createdAt)
+        {
+            Store = store;
+            CreatedAt = createdAt;
+            Counts = store.DataCounts();
+        }
+
+        public void Dispose() => Store.Dispose();
+    }
+
+    public (long Schedules, long Buttons) DataCounts()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT (SELECT count(*) FROM schedules), (SELECT count(*) FROM deck_entries)";
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (reader.GetInt64(0), reader.GetInt64(1));
+    }
+
+    public void ExportBackup(string path)
+    {
+        RejectLiveDatabase(path);
+        var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".daybox-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var snapshot = OpenDatabase(temp, SqliteOpenMode.ReadWriteCreate))
+            {
+                connection.BackupDatabase(snapshot);
+                using var command = snapshot.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE backup_info (created_utc TEXT NOT NULL);
+                    INSERT INTO backup_info(created_utc) VALUES ($created);
+                    """;
+                command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                command.ExecuteNonQuery();
+                VerifyBackup(snapshot);
+            }
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    public BackupPreview OpenBackup(string path)
+    {
+        RejectLiveDatabase(path);
+        return ReadBackup(path);
+    }
+
+    internal static BackupPreview ReadBackup(string path)
+    {
+        if (!string.Equals(Path.GetExtension(path), BackupExtension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(".daybox 백업 파일을 선택하세요.");
+
+        using var input = OpenDatabase(path, SqliteOpenMode.ReadOnly);
+        using (var identity = input.CreateCommand()) VerifyIdentity(identity);
+
+        var snapshot = OpenDatabase(":memory:", SqliteOpenMode.Memory);
+        try
+        {
+            input.BackupDatabase(snapshot);
+            var time = VerifyBackup(snapshot);
+            var store = new CalendarStore(snapshot);
+            store.VerifyBackupContents();
+            return new BackupPreview(store, time);
+        }
+        catch
+        {
+            snapshot.Dispose();
+            throw;
+        }
+    }
+
+    public string RestoreBackup(BackupPreview preview, bool full)
+    {
+        var directory = BackupDirectory(connection.DataSource);
+        Directory.CreateDirectory(directory);
+        var safety = Path.Combine(directory, $"복원전-{DateTime.Now:yyyyMMdd-HHmmssfffffff}.daybox");
+        ExportBackup(safety);
+        ApplyBackup(preview, full);
+        return safety;
+    }
+
+    private void ApplyBackup(BackupPreview preview, bool full)
+    {
+        using var transaction = connection.BeginTransaction();
+        using var target = connection.CreateCommand();
+        target.Transaction = transaction;
+        ReplaceRows("schedules", ScheduleColumns);
+        ReplaceRows("deck_entries", DeckColumns);
+        if (full) ReplaceRows("settings", SettingsColumns);
+        transaction.Commit();
+
+        void ReplaceRows(string table, string columns)
+        {
+            target.Parameters.Clear();
+            target.CommandText = $"DELETE FROM {table}";
+            target.ExecuteNonQuery();
+
+            using var query = preview.Store.connection.CreateCommand();
+            query.CommandText = $"SELECT {columns} FROM main.{table}";
+            using var rows = query.ExecuteReader();
+            var values = new SqliteParameter[rows.FieldCount];
+            for (var index = 0; index < values.Length; index++)
+                values[index] = target.Parameters.AddWithValue($"$p{index}", DBNull.Value);
+            target.CommandText = $"INSERT INTO {table}({columns}) VALUES ({string.Join(',', Array.ConvertAll(values, parameter => parameter.ParameterName))})";
+            while (rows.Read())
+            {
+                for (var index = 0; index < values.Length; index++) values[index].Value = rows.GetValue(index);
+                target.ExecuteNonQuery();
+            }
+        }
+    }
+
+    private static SqliteConnection OpenDatabase(string path, SqliteOpenMode mode)
+    {
+        var database = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = mode, Pooling = false
+        }.ConnectionString);
+        try
+        {
+            database.Open();
+            using var command = database.CreateCommand();
+            command.CommandText = "PRAGMA trusted_schema=OFF";
+            command.ExecuteNonQuery();
+            return database;
+        }
+        catch
+        {
+            database.Dispose();
+            throw;
+        }
+    }
+
+    private static void VerifyIdentity(SqliteCommand command)
+    {
+        command.CommandText = "PRAGMA application_id";
+        if (command.ExecuteScalar() is not long id || id != ApplicationId)
+            throw new InvalidDataException("DayBox 백업 파일 형식이 아닙니다.");
+        command.CommandText = "PRAGMA user_version";
+        var version = (long)command.ExecuteScalar()!;
+        if (version > SchemaVersion)
+            throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
+        if (version != SchemaVersion) throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
+    }
+
+    private static DateTimeOffset VerifyBackup(SqliteConnection snapshot)
+    {
+        using var command = snapshot.CreateCommand();
+        VerifyIdentity(command);
+        command.CommandText = "PRAGMA integrity_check(1)";
+        if (!Equals(command.ExecuteScalar(), "ok")) throw new InvalidDataException("백업 파일이 손상되었습니다.");
+
+        command.CommandText = """
+            SELECT count(*) FROM pragma_table_list
+            WHERE schema='main' AND type='table' AND name IN ('schedules','deck_entries','settings','backup_info')
+            """;
+        if (!Equals(command.ExecuteScalar(), 4L)) throw new InvalidDataException("필수 백업 데이터가 누락되었습니다.");
+        command.CommandText = "SELECT created_utc FROM backup_info";
+        using var reader = command.ExecuteReader();
+        if (!reader.Read() || reader.IsDBNull(0) ||
+            !DateTimeOffset.TryParseExact(reader.GetString(0), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var createdAt) ||
+            reader.Read())
+            throw new InvalidDataException("백업 생성 시각을 읽을 수 없습니다.");
+        return createdAt;
+    }
+
+    private void VerifyBackupContents()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {ScheduleColumns} FROM schedules";
+        using (var rows = command.ExecuteReader())
+        {
+            while (rows.Read())
+            {
+                var item = ReadSchedule(rows);
+                if (string.IsNullOrWhiteSpace(item.Text) || item.End <= item.Start || rows.GetInt64(2) is not (0 or 1) ||
+                    (item.AllDay && (item.Start.TimeOfDay != TimeSpan.Zero || item.End.TimeOfDay != TimeSpan.Zero)))
+                    throw new InvalidDataException("백업에 잘못된 일정이 포함되어 있습니다.");
+            }
+        }
+
+        foreach (var entry in ReadDeck())
+            if (!Enum.IsDefined(entry.Action) || string.IsNullOrWhiteSpace(entry.Name))
+                throw new InvalidDataException("백업에 잘못된 실행 버튼이 포함되어 있습니다.");
+
+        var calendar = ReadOptions();
+        if (calendar.Weeks is < 2 or > 8 || calendar.PastWeeks < 0 || calendar.PastWeeks >= calendar.Weeks ||
+            calendar.Gap is < 0 or > 10 || calendar.DateSize is < 10 or > 20 || calendar.EventSize is < 9 or > 18 ||
+            !Enum.IsDefined(calendar.WeekStart) || string.IsNullOrWhiteSpace(calendar.Font) ||
+            !CalendarOptions.IsColor(calendar.DateColor) || !CalendarOptions.IsColor(calendar.EventColor) || !CalendarOptions.IsColor(calendar.CellColor) ||
+            ReadDeckPreferences().Columns is < 1 or > 6)
+            throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
+        ReadHomeWidgets();
+        ReadAppearance();
+        ReadPanelState();
+    }
+
+    private void RejectLiveDatabase(string path)
+    {
+        if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(connection.DataSource), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("사용 중인 DayBox 데이터 파일은 선택할 수 없습니다.");
+    }
+
+    internal static bool IsBackupError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or SqliteException
+        or JsonException or FormatException or InvalidOperationException or ArgumentException or OverflowException;
+}

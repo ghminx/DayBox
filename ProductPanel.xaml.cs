@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace DayBox;
+
+internal partial class ProductPanel : UserControl
+{
+    private static readonly CultureInfo Korean = CultureInfo.GetCultureInfo("ko-KR");
+    private static readonly Brush ActiveBrush = BrushFrom("#55457F");
+    private static readonly Brush InactiveBrush = BrushFrom("#2D2743");
+    private static readonly Brush NeutralBorder = BrushFrom("#554B70");
+    private readonly CalendarStore store;
+    private CalendarOptions options;
+    private DateTime selected = DateTime.Today;
+    private DateTime anchor = DateTime.Today;
+    private Button? selectedButton;
+    private bool compact;
+    private PanelState state;
+
+    public event Action? HideRequested;
+    public event Action? QuitRequested;
+    public event Action? LoginStartupRequested;
+
+    internal ProductPanel(CalendarStore store)
+    {
+        this.store = store;
+        options = store.ReadOptions();
+        state = store.ReadPanelState();
+        panelVisible = state.Visible;
+        InitializeComponent();
+        InitializeDeckAndHome();
+        CalendarScroll.ScrollChanged += (_, _) => ResizeDays();
+        SizeChanged += (_, _) => UpdateLayoutMode();
+        ShowSavedTab();
+    }
+
+    internal void OpenSettings()
+    {
+        CalendarDialogs.Settings(store, options, draft =>
+        {
+            options = draft;
+            RenderCalendar();
+        });
+    }
+
+    private void UpdateLayoutMode()
+    {
+        BrandName.Visibility = ActualWidth >= 500 ? Visibility.Visible : Visibility.Collapsed;
+        BrandMark.Visibility = ActualWidth >= 400 ? Visibility.Visible : Visibility.Collapsed;
+        DockPanel.SetDock(CalendarNavigation, ActualWidth < 480 ? Dock.Bottom : Dock.Right);
+        UpdateDeckAndHomeLayout();
+        var narrow = ActualWidth < 540;
+        if (narrow == compact) return;
+        compact = narrow;
+        RenderCalendar();
+    }
+
+    private void ResizeDays()
+    {
+        if (CalendarScroll.ViewportHeight > 0)
+        {
+            var rowHeight = Math.Max(66, options.DateSize * 1.35 + options.EventSize * 2.6 + options.Gap + 8);
+            Days.MinHeight = Math.Max(Days.Rows * rowHeight, CalendarScroll.ViewportHeight);
+        }
+        if (CalendarScroll.ViewportWidth > 0)
+            Weekdays.Margin = new Thickness(0, 0, Math.Max(0, CalendarScroll.ActualWidth - CalendarScroll.ViewportWidth), 4);
+    }
+
+    private void RenderCalendar()
+    {
+        var month = new DateTime(anchor.Year, anchor.Month, 1);
+        var week = StartOfWeek(anchor);
+        var first = options.MonthView ? StartOfWeek(month) : week.AddDays(-options.PastWeeks * 7);
+        var weeks = options.MonthView ? (int)(StartOfWeek(month.AddMonths(1).AddDays(-1)) - first).TotalDays / 7 + 1 : options.Weeks;
+        var end = first.AddDays(weeks * 7);
+        var items = store.ReadSchedules(first, end);
+        var today = DateTime.Today;
+        MonthTitle.Text = options.MonthView ? anchor.ToString("yyyy년 M월", Korean) : $"오늘은 {today.ToString("yyyy년 M월 d일 dddd", Korean)}";
+        CalendarRange.Visibility = options.MonthView ? Visibility.Collapsed : Visibility.Visible;
+        if (!options.MonthView)
+            CalendarRange.Text = $"{first.ToString("M월 d일", Korean)} – {end.AddDays(-1).ToString("M월 d일", Korean)}";
+        MonthButton.Background = options.MonthView ? ActiveBrush : InactiveBrush;
+        RollingButton.Background = options.MonthView ? InactiveBrush : ActiveBrush;
+        Weekdays.Children.Clear();
+        for (var index = 0; index < 7; index++)
+        {
+            var name = Korean.DateTimeFormat.GetDayName((DayOfWeek)(((int)options.WeekStart + index) % 7));
+            Weekdays.Children.Add(new TextBlock
+            {
+                Text = compact ? name[..1] : name, Foreground = BrushFrom("#CFBFF2"),
+                FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center
+            });
+        }
+
+        Days.Children.Clear();
+        Days.Rows = weeks;
+        selectedButton = null;
+        var useDefaultFont = options.Font == CalendarOptions.DefaultFont;
+        var dateFont = useDefaultFont ? App.UiFont : new FontFamily(options.Font);
+        var dateBrush = BrushFrom(options.DateColor);
+        var eventBrush = BrushFrom(options.EventColor);
+        var opacity = editingLayout ? PanelOpacity.Value / 100 : appearance.BackgroundOpacity / 100.0;
+        calendarDayFill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(options.CellColor)) { Opacity = opacity };
+        calendarWeekendFill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3A2A45")) { Opacity = opacity };
+        for (var day = first; day < end; day = day.AddDays(1))
+        {
+            var dayItems = items.Where(item => item.Overlaps(day)).ToList();
+            var contents = new StackPanel { IsHitTestVisible = false };
+            var showMonth = !options.MonthView && day.Day == 1;
+            contents.Children.Add(new TextBlock
+            {
+                Text = showMonth ? $"{day.Month}/{day.Day}" : day.Day.ToString(Korean),
+                FontFamily = useDefaultFont ? App.UiSemiBold : dateFont,
+                FontSize = options.DateSize, FontWeight = FontWeights.SemiBold,
+                Foreground = dateBrush, TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            var button = new Button
+            {
+                Tag = day, Content = contents, Padding = new Thickness(compact ? 2 : 6, 3, 2, 2),
+                Margin = new Thickness(options.Gap / 2.0),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
+                Background = options.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
+                    ? calendarWeekendFill : calendarDayFill,
+                Opacity = options.MonthView && day.Month != anchor.Month ? 0.65 : 1,
+                ToolTip = dayItems.Count == 0 ? null : string.Join(Environment.NewLine, dayItems.Select(item => Describe(item, day)))
+            };
+            AutomationProperties.SetName(button, $"{day:yyyy-MM-dd} 일정 {dayItems.Count}건");
+            button.BorderBrush = options.HighlightToday && day == today ? BrushFrom("#B8F2D4") : NeutralBorder;
+            button.Resources["dayBorder"] = button.BorderBrush;
+            var date = day;
+            button.Click += (_, _) => SelectDay(date, button);
+            button.MouseDoubleClick += (_, e) =>
+            {
+                if (e.ChangedButton != MouseButton.Left) return;
+                e.Handled = true;
+                SelectDay(date, button);
+                EditSchedule(date);
+            };
+            var cell = new Grid();
+            cell.Children.Add(button);
+            if (dayItems.Count > 0)
+            {
+                var lines = new StackPanel();
+                var previewCount = compact ? 0 : 1;
+                if (previewCount != 0) lines.Children.Add(Preview(Describe(dayItems[0], day), dateFont, eventBrush));
+                if (dayItems.Count > previewCount)
+                    lines.Children.Add(Preview(previewCount == 0 ? $"{dayItems.Count}건" : $"외 {dayItems.Count - previewCount}건", dateFont, eventBrush));
+                var link = new Button
+                {
+                    Content = lines, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
+                    VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Margin = new Thickness(options.Gap / 2.0 + 3, options.DateSize * 1.35 + options.Gap / 2.0 + 5, options.Gap / 2.0 + 3, 0),
+                    Padding = new Thickness(2, 0, 2, 0), MinHeight = 0, Opacity = button.Opacity
+                };
+                AutomationProperties.SetName(link, $"{day:yyyy-MM-dd} 일정 목록 {dayItems.Count}건");
+                link.Click += (_, _) => { SelectDay(date, button); ViewDay(); };
+                cell.Children.Add(link);
+            }
+            Days.Children.Add(cell);
+            if (day == selected) SelectDay(day, button);
+        }
+        SelectionLabel.Text = selected.ToString("M월 d일 dddd 선택됨", Korean);
+        ResizeDays();
+    }
+
+    private TextBlock Preview(string text, FontFamily font, Brush color) => new()
+    {
+        Text = text.Split('\n')[0].TrimEnd(), Foreground = color,
+        FontFamily = font, FontSize = options.EventSize, TextTrimming = TextTrimming.CharacterEllipsis
+    };
+
+    internal static string Describe(Schedule item, DateTime day) =>
+        item.AllDay || item.Start.Date != day ? item.Text : $"{item.Start:HH:mm} {item.Text}";
+
+    internal static Brush BrushFrom(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+
+    private DateTime StartOfWeek(DateTime day) => day.Date.AddDays(-((7 + (int)day.DayOfWeek - (int)options.WeekStart) % 7));
+
+    private void SelectDay(DateTime date, Button button)
+    {
+        if (selectedButton is not null) selectedButton.BorderBrush = (Brush)selectedButton.Resources["dayBorder"];
+        selected = date;
+        selectedButton = button;
+        button.BorderBrush = BrushFrom("#CFBCFF");
+        SelectionLabel.Text = date.ToString("M월 d일 dddd 선택됨", Korean);
+    }
+
+    private void MoveCalendar(int step)
+    {
+        anchor = options.MonthView ? anchor.AddMonths(step) : anchor.AddDays(step * 7);
+        selected = anchor;
+        RenderCalendar();
+        CalendarScroll.ScrollToTop();
+    }
+
+    private void SetView(bool month)
+    {
+        var next = options with { MonthView = month };
+        try { store.SaveOptions(next); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            MessageBox.Show(ex.Message, "달력 보기 저장 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        options = next;
+        anchor = selected;
+        RenderCalendar();
+        CalendarScroll.ScrollToTop();
+    }
+
+    private void ShowPage(UIElement page)
+    {
+        foreach (var tab in new[] { (Page: (UIElement)HomePage, Button: HomeTab), (CalendarPage, CalendarTab), (DeckPage, DeckTab) })
+        {
+            var active = tab.Item1 == page;
+            tab.Item1.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            tab.Item2.Background = active && !(page == DeckPage && manageDeck) ? ActiveBrush : InactiveBrush;
+        }
+        if (page == CalendarPage) RenderCalendar();
+        if (page == DeckPage) RenderDeck();
+        if (page == HomePage) RenderHome();
+        HomeSettingsPage.Visibility = page == HomeSettingsPage ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHomeTimer();
+    }
+
+    private void EditSchedule(DateTime day)
+    {
+        if (CalendarDialogs.Edit(store, day, null)) RenderCalendar();
+    }
+
+    private void ViewDay()
+    {
+        CalendarDialogs.ViewDay(store, selected);
+        RenderCalendar();
+    }
+
+    internal bool PanelVisible => state.Visible;
+
+    internal bool SavePanelVisibility(bool visible) => SavePanelState(state with { Visible = visible });
+
+    private bool SavePanelState(PanelState next)
+    {
+        if (next == state) return true;
+        try { store.SavePanelState(next); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            MessageBox.Show(ex.Message, "DayBox 표시 상태 저장 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+        state = next;
+        return true;
+    }
+
+    private void ShowSavedTab()
+    {
+        manageDeck = false;
+        ShowPage(state.Tab switch { PanelTab.Home => HomePage, PanelTab.Deck => DeckPage, _ => CalendarPage });
+    }
+
+    private void Home_Click(object sender, RoutedEventArgs e)
+    {
+        if (SavePanelState(state with { Tab = PanelTab.Home })) ShowPage(HomePage);
+    }
+
+    private void Calendar_Click(object sender, RoutedEventArgs e)
+    {
+        if (SavePanelState(state with { Tab = PanelTab.Calendar })) ShowPage(CalendarPage);
+    }
+    private void Deck_Click(object sender, RoutedEventArgs e)
+    {
+        if (SavePanelState(state with { Tab = PanelTab.Deck })) ShowSavedTab();
+    }
+    private void Previous_Click(object sender, RoutedEventArgs e) => MoveCalendar(-1);
+    private void Next_Click(object sender, RoutedEventArgs e) => MoveCalendar(1);
+    private void Today_Click(object sender, RoutedEventArgs e) { anchor = selected = DateTime.Today; RenderCalendar(); CalendarScroll.ScrollToTop(); }
+    private void Rolling_Click(object sender, RoutedEventArgs e) => SetView(false);
+    private void Month_Click(object sender, RoutedEventArgs e) => SetView(true);
+    private void AddSchedule_Click(object sender, RoutedEventArgs e) => EditSchedule(selected);
+    private void ViewDay_Click(object sender, RoutedEventArgs e) => ViewDay();
+    private void HomeSettings_Click(object sender, RoutedEventArgs e) => OpenHomeSettings();
+    private void CalendarSettings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+    private void DeckSettings_Click(object sender, RoutedEventArgs e) => OpenDeckSettings();
+    private void Hide_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
+    private void Quit_Click(object sender, RoutedEventArgs e) => QuitRequested?.Invoke();
+    private void LoginStartup_Click(object sender, RoutedEventArgs e) => LoginStartupRequested?.Invoke();
+    private void OpenMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
+}

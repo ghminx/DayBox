@@ -1,0 +1,170 @@
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Security;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Data.Sqlite;
+using Forms = System.Windows.Forms;
+
+namespace DayBox;
+
+internal sealed class App : Application
+{
+    internal static FontFamily UiFont => (FontFamily)Current.Resources["DayBoxFont"];
+    internal static FontFamily UiSemiBold => (FontFamily)Current.Resources["DayBoxSemiBold"];
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        try
+        {
+            var isolated = args is ["--data-directory", _];
+            var directory = isolated ? args[1]
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBox");
+            var path = Path.GetFullPath(Path.Combine(directory, "daybox.db"));
+            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
+            using var singleton = new Mutex(true, $@"Local\DayBox.{key}", out var first);
+            if (!first) return;
+            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var fontsDirectory = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
+            app.Resources["DayBoxFont"] = new FontFamily(fontsDirectory, "./#NanumSquare");
+            app.Resources["DayBoxSemiBold"] = new FontFamily(fontsDirectory, "./#NanumSquare Bold");
+            app.Resources["DayBoxBold"] = new FontFamily(fontsDirectory, "./#NanumSquare ExtraBold");
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+            if (!CalendarStore.CheckStartupDatabase(path) && !StartupRecoveryDialog.Show(path)) return;
+            app.RunPanel(path, allowLoginRegistration: !isolated);
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidDataException or UnauthorizedAccessException or
+                                   InvalidOperationException or SqliteException or JsonException or ArgumentException)
+        {
+            MessageBox.Show(ex.Message, "DayBox 시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RunPanel(string path, bool allowLoginRegistration)
+    {
+        using var store = new CalendarStore(path);
+        var panel = new ProductPanel(store);
+        var appearance = store.ReadAppearance();
+        using var host = new DesktopTile("DayBox.Panel", panel);
+        panel.ConnectDesktop(host, appearance);
+        using var menu = new Forms.ContextMenuStrip();
+        using var tray = new Forms.NotifyIcon { Text = "DayBox", Icon = System.Drawing.SystemIcons.Application, ContextMenuStrip = menu, Visible = true };
+        var visibility = menu.Items.Add("패널 숨기기");
+        var editPlacement = menu.Items.Add("위치 및 크기 편집", null, (_, _) => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
+        var resetPlacement = menu.Items.Add("위치·크기 초기화", null, (_, _) => ShowAndOpen(panel.ResetPlacement));
+        var reconnect = menu.Items.Add("바탕화면 다시 연결");
+        reconnect.Click += (_, _) => Reconnect(notify: true);
+        var settings = new Forms.ToolStripMenuItem("설정");
+        settings.DropDownItems.Add("홈 위젯", null, (_, _) => ShowAndOpen(panel.OpenHomeSettings));
+        settings.DropDownItems.Add("달력 설정", null, (_, _) => ShowAndOpen(panel.OpenSettings));
+        settings.DropDownItems.Add("덱 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
+        settings.DropDownItems.Add("데이터", null, (_, _) => ShowAndOpen(panel.OpenDataSettings));
+        settings.DropDownItems.Add(new Forms.ToolStripSeparator());
+        var startup = new Forms.ToolStripMenuItem("Windows 로그인 시 시작");
+        startup.Click += (_, _) => ToggleLoginStartup();
+        settings.DropDownItems.Add(startup);
+        menu.Items.Add(settings);
+        menu.Items.Add("DayBox 종료", null, (_, _) => Shutdown());
+        visibility.Click += (_, _) => TogglePanel();
+        tray.DoubleClick += (_, _) => TogglePanel();
+        panel.HideRequested += TogglePanel;
+        panel.QuitRequested += Shutdown;
+        panel.LoginStartupRequested += ToggleLoginStartup;
+        panel.RestoredStateChanged += ApplyVisibility;
+        RefreshLoginStartup();
+        Reconnect();
+        var desktopTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+        desktopTimer.Tick += (_, _) => Reconnect();
+        desktopTimer.Start();
+        var backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
+        backupTimer.Tick += (_, _) => store.CheckAutomaticBackup(DateTime.Now);
+        backupTimer.Start();
+        Dispatcher.BeginInvoke(() => store.CheckAutomaticBackup(DateTime.Now), DispatcherPriority.Background);
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
+        try { Run(); }
+        finally
+        {
+            desktopTimer.Stop();
+            backupTimer.Stop();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
+        }
+        store.CheckAutomaticBackup(DateTime.Now);
+
+        void Reconnect(bool notify = false)
+        {
+            if (host.IsConnected) return;
+            panel.CancelLayout();
+            try
+            {
+                host.Connect(panel.SavedBounds);
+                ApplyVisibility();
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+            {
+                if (notify) tray.ShowBalloonTip(3000, "DayBox 바탕화면 연결", ex.Message, Forms.ToolTipIcon.Warning);
+            }
+            var connected = host.IsConnected;
+            editPlacement.Enabled = resetPlacement.Enabled = connected;
+            reconnect.Enabled = !connected;
+            reconnect.Text = connected ? "바탕화면 연결됨" : "바탕화면 연결 대기 · 다시 연결";
+            tray.Text = connected ? "DayBox" : "DayBox · 바탕화면 연결 대기";
+        }
+
+        void TogglePanel()
+        {
+            panel.CancelLayout();
+            if (panel.SavePanelVisibility(!panel.PanelVisible)) ApplyVisibility();
+        }
+
+        void ShowAndOpen(Action open, bool cancelLayout = true)
+        {
+            if (!panel.PanelVisible && !panel.SavePanelVisibility(true)) return;
+            if (cancelLayout) panel.CancelLayout();
+            ApplyVisibility();
+            open();
+        }
+
+        void ApplyVisibility()
+        {
+            var visible = panel.PanelVisible;
+            host.SetVisible(visible);
+            panel.SetPanelVisible(visible);
+            visibility.Text = visible ? "패널 숨기기" : "패널 표시";
+        }
+
+        void RefreshLoginStartup()
+        {
+            startup.Enabled = panel.LoginStartupItem.IsEnabled = allowLoginRegistration;
+            if (!allowLoginRegistration) return;
+            try { startup.Checked = panel.LoginStartupItem.IsChecked = LoginStartup.IsEnabled(); }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+            {
+                startup.Enabled = panel.LoginStartupItem.IsEnabled = false;
+            }
+        }
+
+        void ToggleLoginStartup()
+        {
+            if (!allowLoginRegistration) return;
+            try { LoginStartup.SetEnabled(!LoginStartup.IsEnabled()); }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException or InvalidOperationException)
+            {
+                MessageBox.Show(ex.Message, "DayBox 로그인 자동 시작", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            RefreshLoginStartup();
+        }
+
+        void DisplayChanged(object? sender, EventArgs args) => Dispatcher.BeginInvoke(() =>
+        {
+            try { panel.RestorePlacement(); }
+            catch (Win32Exception ex) { tray.ShowBalloonTip(3000, "DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error); }
+        });
+    }
+}

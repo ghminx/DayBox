@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DayBox · 인터랙티브 스토리보드</title>
+  <link rel="icon" href="assets/daybox-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="storyboard.js"></script>
+</head>
+<body>
+  <header class="site-head">
+    <div class="site-head-inner">
+      <a class="brand" href="#home" data-route="home"><img src="assets/daybox-mark.svg" alt="" width="36" height="36"><span>DayBox</span></a>
+      <span class="head-divider"></span><span class="site-section">스토리보드</span>
+      <div class="head-right"><span class="demo-pill"><span></span> 웹 시연</span><button class="outline-button" data-action="reset"><i data-icon="reset"></i> 초기화</button></div>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <div class="workbench-heading">
+      <div>
+        <h1>바탕화면 미리보기</h1>
+        <p>시나리오를 선택하고, 패널 안에서 직접 조작해 보세요.</p>
+      </div>
+      <div class="viewport-switch" role="group" aria-label="패널 크기 프리셋">
+        <button data-action="preset" data-mode="wide" aria-pressed="true"><i data-icon="monitor"></i> 넓게</button>
+        <button data-action="preset" data-mode="narrow" aria-pressed="false"><i data-icon="columns"></i> 좁게</button>
+      </div>
+    </div>
+    <div class="workbench-grid">
+      <section class="stage-frame" aria-label="Windows 바탕화면 시연">
+        <div class="stage-titlebar"><span><i data-icon="monitor"></i> Windows 바탕화면</span><output id="panel-dimensions"></output></div>
+        <div class="desktop" id="desktop">
+          <div class="desktop-shortcuts" aria-label="시연용 바탕화면 아이콘">
+            <button data-action="desktop-icon" draggable="true" data-name="내 PC"><i data-icon="monitor"></i><span>내 PC</span></button>
+            <button data-action="desktop-icon" draggable="true" data-name="프로젝트"><i data-icon="folder"></i><span>프로젝트</span></button>
+            <button data-action="desktop-icon" draggable="true" data-name="휴지통"><i data-icon="trash"></i><span>휴지통</span></button>
+          </div>
+          <section class="box-panel" id="box-panel" aria-label="DayBox 패널">
+            <header class="panel-head" id="panel-head"></header>
+            <div class="panel-canvas" id="panel-canvas"></div>
+            <div class="resize-handles" aria-hidden="true"></div>
+          </section>
+          <div class="taskbar">
+            <div class="taskbar-center" aria-hidden="true"><span class="windows-mark"><b></b><b></b><b></b><b></b></span><i data-icon="search"></i><i data-icon="folder"></i><img src="assets/daybox-mark.svg" width="22" height="22" alt=""></div>
+            <div class="taskbar-right"><button data-action="tray" aria-label="DayBox 트레이 메뉴"><img src="assets/daybox-mark.svg" width="16" height="16" alt=""></button><time>10:42<br>2026-11-29</time></div>
+          </div>
+        </div>
+        <footer class="stage-footer"><span><span class="status-dot"></span> 시연용 데이터</span><span id="stage-status" role="status">시나리오 준비됨</span></footer>
+      </section>
+
+      <aside class="review" aria-label="시나리오 탐색">
+        <section class="review-card">
+          <h2>시나리오</h2>
+          <nav id="story-nav" aria-label="시연 화면"></nav>
+          <div class="scene-hint" id="scene-hint"></div>
+        </section>
+        <section class="review-card design-key">
+          <h2>디자인 팔레트</h2>
+          <div><span style="--swatch:#19172e"></span><span>잉크</span><code>#19172E</code></div>
+          <div><span style="--swatch:#9d8aff"></span><span>라벤더</span><code>#9D8AFF</code></div>
+          <div><span style="--swatch:#b8f2d4"></span><span>민트</span><code>#B8F2D4</code></div>
+        </section>
+        <p class="prototype-note"><i data-icon="info"></i> Windows 고정, 앱 실행과 AI 연결은 브라우저에서 상태만 시연합니다.</p>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="dialog" class="app-dialog" aria-labelledby="dialog-heading"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <input id="file-input" type="file" accept=".daybox-demo,.json" hidden>
+</body>
+</html>

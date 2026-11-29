@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace DayBox;
+
+internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Start, DateTime End)
+{
+    public bool Overlaps(DateTime day) => Start < day.AddDays(1) && End > day;
+}
+
+internal sealed record CalendarOptions
+{
+    public const string DefaultFont = "NanumSquare";
+    public bool MonthView { get; init; }
+    public int Weeks { get; init; } = 5;
+    public int PastWeeks { get; init; } = 1;
+    public DayOfWeek WeekStart { get; init; } = DayOfWeek.Sunday;
+    public int Gap { get; init; } = 4;
+    public string Font { get; init; } = DefaultFont;
+    public int DateSize { get; init; } = 14;
+    public int EventSize { get; init; } = 12;
+    public string DateColor { get; init; } = "#F8F4FF";
+    public string EventColor { get; init; } = "#E2D8F8";
+    public string CellColor { get; init; } = "#2D2743";
+    public bool HighlightToday { get; init; } = true;
+    public bool HighlightWeekend { get; init; } = true;
+
+    internal static bool IsColor(string? value)
+    {
+        var text = value?.Trim();
+        return text is { Length: 7 } && text[0] == '#' &&
+            uint.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _);
+    }
+}
+
+internal sealed partial class CalendarStore : IDisposable
+{
+    private const int ApplicationId = 0x44415942; // DAYB
+    private const int SchemaVersion = 2;
+    private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
+    private readonly SqliteConnection connection;
+
+    public CalendarStore(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Pooling = false
+        }.ConnectionString);
+        try
+        {
+            connection.Open();
+            Initialize();
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    private void Initialize()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA application_id";
+        var id = (long)command.ExecuteScalar()!;
+        command.CommandText = "PRAGMA user_version";
+        var version = (long)command.ExecuteScalar()!;
+        if (id == ApplicationId && version == SchemaVersion) return;
+
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'";
+        var isNew = id == 0 && version == 0 && (long)command.ExecuteScalar()! == 0;
+        if (!isNew && (id != ApplicationId || version != 1))
+            throw new InvalidDataException("현재 DayBox에서 사용할 수 없는 데이터베이스입니다.");
+
+        if (!isNew)
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(connection.DataSource))!;
+            var path = Path.Combine(directory, $"daybox-before-v2-{DateTime.UtcNow:yyyyMMdd-HHmmssfffffff}.db");
+            using var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ConnectionString);
+            snapshot.Open();
+            connection.BackupDatabase(snapshot);
+        }
+
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        if (isNew)
+        {
+            command.CommandText = $"""
+            CREATE TABLE schedules (
+                id INTEGER PRIMARY KEY,
+                text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+                all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
+                starts_at TEXT NOT NULL,
+                ends_at TEXT NOT NULL CHECK (ends_at > starts_at)
+            );
+            CREATE INDEX schedules_starts_at ON schedules(starts_at);
+            CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            PRAGMA application_id = {ApplicationId};
+            """;
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = $"""
+            CREATE TABLE deck_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                kind INTEGER NOT NULL,
+                target TEXT NOT NULL,
+                icon TEXT NOT NULL,
+                color TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                favorite INTEGER NOT NULL CHECK (favorite IN (0, 1))
+            );
+            PRAGMA user_version = {SchemaVersion};
+            """;
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    public List<Schedule> ReadSchedules(DateTime start, DateTime end)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+            WHERE starts_at < $end AND ends_at > $start
+            ORDER BY all_day DESC, starts_at, id
+            """;
+        command.Parameters.AddWithValue("$start", Format(start));
+        command.Parameters.AddWithValue("$end", Format(end));
+        using var reader = command.ExecuteReader();
+        var schedules = new List<Schedule>();
+        while (reader.Read())
+            schedules.Add(ReadSchedule(reader));
+        return schedules;
+    }
+
+    public Schedule? ReadNextSchedule(DateTime now)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+            WHERE starts_at > $now ORDER BY starts_at, id LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$now", Format(now));
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadSchedule(reader) : null;
+    }
+
+    private static Schedule ReadSchedule(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2),
+        Parse(reader.GetString(3)), Parse(reader.GetString(4)));
+
+    public void SaveSchedule(Schedule schedule)
+    {
+        if (string.IsNullOrWhiteSpace(schedule.Text) || schedule.Start >= schedule.End ||
+            (schedule.AllDay && (schedule.Start.TimeOfDay != TimeSpan.Zero || schedule.End.TimeOfDay != TimeSpan.Zero)))
+            throw new ArgumentException("일정 내용과 시작·종료 시간을 확인하세요.");
+
+        using var command = connection.CreateCommand();
+        command.CommandText = schedule.Id == 0
+            ? "INSERT INTO schedules(text, all_day, starts_at, ends_at) VALUES ($text, $allDay, $start, $end)"
+            : "UPDATE schedules SET text=$text, all_day=$allDay, starts_at=$start, ends_at=$end WHERE id=$id";
+        if (schedule.Id != 0) command.Parameters.AddWithValue("$id", schedule.Id);
+        command.Parameters.AddWithValue("$text", schedule.Text);
+        command.Parameters.AddWithValue("$allDay", schedule.AllDay);
+        command.Parameters.AddWithValue("$start", Format(schedule.Start));
+        command.Parameters.AddWithValue("$end", Format(schedule.End));
+        if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
+    }
+
+    public void DeleteSchedule(long id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM schedules WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
+    }
+
+    public CalendarOptions ReadOptions()
+    {
+        var options = ReadSetting("calendar", new CalendarOptions());
+        return options.Font == "Paperlogy" ? options with { Font = CalendarOptions.DefaultFont } : options;
+    }
+    public void SaveOptions(CalendarOptions options) => SaveSetting("calendar", options);
+
+    private T ReadSetting<T>(string key, T fallback) where T : class
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT value FROM settings WHERE key=$key";
+        command.Parameters.AddWithValue("$key", key);
+        return command.ExecuteScalar() is string json
+            ? JsonSerializer.Deserialize<T>(json) ?? throw new InvalidDataException("DayBox 설정을 읽을 수 없습니다.")
+            : fallback;
+    }
+
+    private void SaveSetting<T>(string key, T options)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO settings(key, value) VALUES ($key, $value)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+            """;
+        command.Parameters.AddWithValue("$value", JsonSerializer.Serialize(options));
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+    }
+
+    private static string Format(DateTime timestamp) => timestamp.ToString(DateFormat, CultureInfo.InvariantCulture);
+    private static DateTime Parse(string value) => DateTime.ParseExact(value, DateFormat, CultureInfo.InvariantCulture);
+    public void Dispose() => connection.Dispose();
+}

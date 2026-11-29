@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
+  <title>DayBox 심볼</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="Lavender_tile" data-name="Lavender tile" d="M23 0 L73 0 C85.703 0 96 10.297 96 23 L96 73 C96 85.703 85.703 96 73 96 L23 96 C10.297 96 0 85.703 0 73 L0 23 C0 10.297 10.297 0 23 0 Z" fill="#9d8aff"/>
+    <path id="Day_frame" data-name="Day frame" d="M23 27 C23 23.667 24.667 22 28 22 L54 22 C69 22 78 33 78 48 C78 63 67 74 53 74 L28 74 C24.667 74 23 72.333 23 69 Z M36 35 L36 61 L52 61 C60 61 65 55 65 48 C65 40 60 35 52 35 Z" fill="#19162e"/>
+    <path id="Selected_day" data-name="Selected day" d="M45 42 L50 42 C51.657 42 53 43.343 53 45 L53 50 C53 51.657 51.657 53 50 53 L45 53 C43.343 53 42 51.657 42 50 L42 45 C42 43.343 43.343 42 45 42 Z" fill="#fff2cf"/>
+  </g>
+</svg>

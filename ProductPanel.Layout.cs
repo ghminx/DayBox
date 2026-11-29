@@ -1,0 +1,177 @@
+using System;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using Forms = System.Windows.Forms;
+using ScreenPoint = System.Drawing.Point;
+using ScreenRectangle = System.Drawing.Rectangle;
+
+namespace DayBox;
+
+internal partial class ProductPanel
+{
+    private DesktopTile desktop = null!;
+    private PanelAppearance appearance = new();
+    private bool editingLayout;
+    private SolidColorBrush? calendarDayFill;
+    private SolidColorBrush? calendarWeekendFill;
+    internal PanelBounds? SavedBounds => appearance.Bounds;
+
+    internal void ConnectDesktop(DesktopTile host, PanelAppearance saved)
+    {
+        desktop = host;
+        appearance = saved;
+        SetBackgroundOpacity(saved.BackgroundOpacity);
+        BindDrag(MovePanel, 0, 0);
+        for (var y = -1; y <= 1; y++)
+        for (var x = -1; x <= 1; x++)
+            if (x != 0 || y != 0) AddResizeHandle(x, y);
+    }
+
+    internal void OpenLayoutEditor()
+    {
+        if (editingLayout) return;
+        LayoutNotice.Text = "";
+        PanelOpacity.Value = appearance.BackgroundOpacity;
+        SetLayoutEditor(true);
+        ApplyLayoutButton.Focus();
+    }
+
+    internal void ResetPlacement()
+    {
+        try
+        {
+            var next = appearance with { Bounds = null };
+            var before = desktop.Bounds;
+            desktop.Move(DesktopTile.RestoreBounds(null));
+            if (CalendarDialogs.TrySave(LayoutNotice, () => store.SaveAppearance(next))) appearance = next;
+            else
+            {
+                desktop.Move(before);
+                MessageBox.Show(LayoutNotice.Text, "DayBox 위치·크기 초기화", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        catch (Win32Exception ex) { MessageBox.Show(ex.Message, "DayBox 위치·크기 초기화", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    internal void RestorePlacement()
+    {
+        if (!editingLayout && desktop.IsConnected) desktop.Move(DesktopTile.RestoreBounds(appearance.Bounds));
+    }
+
+    private void SetLayoutEditor(bool enabled)
+    {
+        editingLayout = enabled;
+        LayoutEditor.Visibility = ResizeHandles.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        PanelNavigation.IsEnabled = !enabled;
+        PanelPages.IsHitTestVisible = !enabled;
+        KeyboardNavigation.SetTabNavigation(PanelPages, enabled ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
+        PanelFrame.BorderBrush = (Brush)FindResource(enabled ? "AccentBrush" : "OutlineBrush");
+    }
+
+    private void EditLayout_Click(object sender, RoutedEventArgs e) => OpenLayoutEditor();
+    private void ResetLayout_Click(object sender, RoutedEventArgs e) => ResetPlacement();
+    private void CancelLayout_Click(object sender, RoutedEventArgs e) => CancelLayout();
+
+    internal void CancelLayout()
+    {
+        if (!editingLayout) return;
+        SetLayoutEditor(false);
+        RestorePlacement();
+        SetBackgroundOpacity(appearance.BackgroundOpacity);
+    }
+
+    private void ApplyLayout_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var fit = DesktopTile.RestoreBounds(DesktopTile.CaptureBounds(desktop.Bounds));
+            desktop.Move(fit);
+            var next = new PanelAppearance(DesktopTile.CaptureBounds(fit), (int)PanelOpacity.Value);
+            if (!CalendarDialogs.TrySave(LayoutNotice, () => store.SaveAppearance(next))) return;
+            appearance = next;
+            SetLayoutEditor(false);
+        }
+        catch (Win32Exception ex) { LayoutNotice.Text = ex.Message; }
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (editingLayout && e.Key == Key.Escape)
+        {
+            CancelLayout();
+            e.Handled = true;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    private void PanelOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (editingLayout) SetBackgroundOpacity((int)e.NewValue);
+    }
+
+    private void SetBackgroundOpacity(int percent)
+    {
+        var alpha = percent / 100.0;
+        PanelFrame.Background = new SolidColorBrush(((SolidColorBrush)FindResource("PanelBrush")).Color) { Opacity = alpha };
+        if (calendarDayFill is not null) calendarDayFill.Opacity = alpha;
+        if (calendarWeekendFill is not null) calendarWeekendFill.Opacity = alpha;
+    }
+
+    private void AddResizeHandle(int x, int y)
+    {
+        var handle = new Thumb
+        {
+            Cursor = x == 0 ? Cursors.SizeNS : y == 0 ? Cursors.SizeWE : x == y ? Cursors.SizeNWSE : Cursors.SizeNESW,
+            HorizontalAlignment = x < 0 ? HorizontalAlignment.Left : x > 0 ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
+            VerticalAlignment = y < 0 ? VerticalAlignment.Top : y > 0 ? VerticalAlignment.Bottom : VerticalAlignment.Stretch,
+            Margin = new Thickness(x == 0 ? 17 : 0, y == 0 ? 17 : 0, x == 0 ? 17 : 0, y == 0 ? 17 : 0)
+        };
+        if (x != 0) handle.Width = y == 0 ? 8 : 17;
+        if (y != 0) handle.Height = x == 0 ? 8 : 17;
+        handle.Template = (ControlTemplate)FindResource(x != 0 && y != 0 ? "ResizeCorner" : "ResizeEdge");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(handle, $"Resize{x},{y}");
+        ResizeHandles.Children.Add(handle);
+        BindDrag(handle, x, y);
+    }
+
+    private void BindDrag(Thumb handle, int xEdge, int yEdge)
+    {
+        ScreenRectangle initial = default;
+        ScreenPoint start = default;
+        handle.DragStarted += (_, _) =>
+        {
+            initial = desktop.Bounds;
+            start = Forms.Cursor.Position;
+        };
+        handle.DragDelta += (_, _) =>
+        {
+            if (!editingLayout) return;
+            var cursor = Forms.Cursor.Position;
+            var x = cursor.X - start.X;
+            var y = cursor.Y - start.Y;
+            var next = initial;
+            if (xEdge == 0 && yEdge == 0) next.Offset(x, y);
+            else
+            {
+                var minimum = DesktopTile.MinimumSize(Forms.Screen.FromRectangle(initial));
+                var left = xEdge < 0 ? Math.Min(initial.Left + x, initial.Right - minimum.Width) : initial.Left;
+                var right = xEdge > 0 ? Math.Max(initial.Right + x, initial.Left + minimum.Width) : initial.Right;
+                var top = yEdge < 0 ? Math.Min(initial.Top + y, initial.Bottom - minimum.Height) : initial.Top;
+                var bottom = yEdge > 0 ? Math.Max(initial.Bottom + y, initial.Top + minimum.Height) : initial.Bottom;
+                next = ScreenRectangle.FromLTRB(left, top, right, bottom);
+            }
+            try { desktop.Move(next, resizingOrMoving: true); }
+            catch (Win32Exception ex) { LayoutNotice.Text = ex.Message; }
+        };
+        handle.DragCompleted += (_, _) =>
+        {
+            if (!editingLayout || !desktop.IsConnected) return;
+            try { desktop.Move(desktop.Bounds); }
+            catch (Win32Exception ex) { LayoutNotice.Text = ex.Message; }
+        };
+    }
+}
