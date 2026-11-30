@@ -1,4 +1,5 @@
 using DayBox;
+using System.Text.Json;
 
 internal static class PcResourceTests
 {
@@ -32,15 +33,32 @@ internal static class PcResourceTests
         var tabId = Guid.NewGuid();
         using (var store = new CalendarStore(path))
         {
-            store.SaveHomeWidgets([new(HomeWidgetKind.PcResources, ResourceMetrics: PcMetric.Cpu | PcMetric.Ram)]);
+            store.SaveHomeWidgets([new(HomeWidgetKind.PcResources, ResourceMetrics: PcMetric.Cpu | PcMetric.Ram | PcMetric.Disk)]);
             store.SaveUserTabsAndPanelState([new(tabId, "성능", [
                 new(HomeWidgetKind.PcResources, FullWidth: true, ResourceMetrics: PcMetric.Vram)])], new(CustomTabId: tabId));
         }
         using var reopened = new CalendarStore(path);
-        Check(reopened.ReadHomeWidgets().Single().ResourceMetrics == (PcMetric.Cpu | PcMetric.Ram) &&
+        Check(reopened.ReadHomeWidgets().Single().ResourceMetrics == (PcMetric.Cpu | PcMetric.Ram | PcMetric.Disk) &&
               reopened.ReadPanelConfiguration().Tabs.Single().Widgets.Single() == new HomeWidget(
                   HomeWidgetKind.PcResources, FullWidth: true, ResourceMetrics: PcMetric.Vram),
             "홈과 사용자 탭의 PC 자원 표시 설정·폭이 독립적으로 복원됨");
+    }
+
+    public static void ReadThermalSensors()
+    {
+        using var fixture = JsonDocument.Parse("""
+            {"Children":[
+              {"HardwareId":"/lpc/test","Children":[{"Text":"CPU Package","Type":"Temperature","RawValue":65}]},
+              {"HardwareId":"/intelcpu/0","Children":[{"Text":"CPU Package","Type":"Temperature","RawValue":48}]},
+              {"HardwareId":"/gpu-nvidia/0","Text":"NVIDIA GeForce GTX 1660","Children":[{"Text":"GPU Core","Type":"Temperature","RawValue":30}]},
+              {"HardwareId":"/gpu-amd/0","Text":"AMD Radeon RX 7900","Children":[{"Text":"GPU Package","Type":"Temperature","Value":"46,5 °C"}]},
+              {"HardwareId":"/gpu-amd/1","Text":"Hotspot Only","Children":[{"Text":"GPU Hot Spot","Type":"Temperature","RawValue":55}]}
+            ]}
+            """);
+        var result = WindowsThermalReader.ParseMonitor(fixture.RootElement);
+        Check(result.Cpu == 48 && result.ForGpu("GeForce GTX 1660") == 30 &&
+            result.ForGpu("AMD Radeon RX 7900") == 46.5 && result.ForGpu("Hotspot Only") is null,
+            "정확한 CPU·GPU 온도 센서만 사용하고 대체 온도는 계산하지 않음");
     }
 
     private static void Check(bool passed, string description)

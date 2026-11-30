@@ -9,6 +9,7 @@ try
     BackupRespectsTheSelectedRestoreScope(folder);
     PcResourceTests.ShowOnlyDiscreteGraphics();
     PcResourceTests.RestoreMetricChoices(folder);
+    PcResourceTests.ReadThermalSensors();
     AgentWidgetTests.ReadCodexQuotaAndSession();
     AgentWidgetTests.ObserveClaudeAndRestoreSizes(folder);
     AgentWidgetTests.KeepEachClaudeLimitUntilReset(folder);

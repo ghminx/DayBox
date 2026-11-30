@@ -13,7 +13,7 @@ internal enum WidgetSize { Small, Medium, Large }
 internal enum AgentProvider { Codex = 1, Claude = 2, All = Codex | Claude }
 
 [Flags]
-internal enum PcMetric { Cpu = 1, Ram = 2, Gpu = 4, Vram = 8, All = Cpu | Ram | Gpu | Vram }
+internal enum PcMetric { Cpu = 1, Ram = 2, Gpu = 4, Vram = 8, Disk = 16, All = Cpu | Ram | Gpu | Vram | Disk }
 
 internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? NoteId = null,
