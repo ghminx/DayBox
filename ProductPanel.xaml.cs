@@ -33,10 +33,9 @@ internal partial class ProductPanel : UserControl
     {
         this.store = store;
         options = store.ReadOptions();
-        state = store.ReadPanelState();
+        (state, userTabs) = store.ReadPanelConfiguration();
         panelVisible = state.Visible;
         InitializeComponent();
-        userTabs = store.ReadUserTabs(state);
         InitializeDeckAndHome();
         PanelNavigation.SizeChanged += (_, _) => RenderTabStrip();
         BuiltinTabs.SizeChanged += (_, _) => RenderTabStrip();

@@ -97,11 +97,10 @@ internal partial class ProductPanel
                 "\n이 PC에서 실행 경로가 달라진 항목은 덱 설정에서 수정하세요.";
             if (full)
             {
-                state = store.ReadPanelState();
+                (state, userTabs) = store.ReadPanelConfiguration();
                 options = store.ReadOptions();
                 appearance = store.ReadAppearance();
                 homeWidgets = store.ReadHomeWidgets();
-                userTabs = store.ReadUserTabs(state);
                 deckPreferences = store.ReadDeckPreferences();
                 manageDeck = false;
                 DeckColumns.SelectedItem = deckPreferences.Columns;

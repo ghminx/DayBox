@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace DayBox;
@@ -24,8 +25,8 @@ internal sealed partial class CalendarStore
     {
         try
         {
-            using var database = OpenDatabase(path, mode);
-            using var command = database.CreateCommand();
+            using var store = new CalendarStore(OpenDatabase(path, mode));
+            using var command = store.connection.CreateCommand();
             command.CommandText = "PRAGMA quick_check(1)";
             if (!Equals(command.ExecuteScalar(), "ok")) return false;
 
@@ -37,9 +38,12 @@ internal sealed partial class CalendarStore
                 SELECT count(*) FROM pragma_table_list
                 WHERE schema='main' AND type='table' AND name IN ('schedules','settings','deck_entries')
                 """;
-            return Equals(command.ExecuteScalar(), 3L);
+            if (!Equals(command.ExecuteScalar(), 3L)) return false;
+            store.ReadPanelConfiguration();
+            return true;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26) { return false; }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException) { return false; }
     }
 
     public static string RecoverDatabase(string original, BackupPreview preview)

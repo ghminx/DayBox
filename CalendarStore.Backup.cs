@@ -46,17 +46,17 @@ internal sealed partial class CalendarStore
         var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".daybox-{Guid.NewGuid():N}.tmp");
         try
         {
-            using (var snapshot = OpenDatabase(temp, SqliteOpenMode.ReadWriteCreate))
+            using (var backup = new CalendarStore(OpenDatabase(temp, SqliteOpenMode.ReadWriteCreate)))
             {
-                connection.BackupDatabase(snapshot);
-                using var command = snapshot.CreateCommand();
+                connection.BackupDatabase(backup.connection);
+                using var command = backup.connection.CreateCommand();
                 command.CommandText = """
                     CREATE TABLE backup_info (created_utc TEXT NOT NULL);
                     INSERT INTO backup_info(created_utc) VALUES ($created);
                     """;
                 command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                 command.ExecuteNonQuery();
-                VerifyBackup(snapshot);
+                backup.VerifyBackup();
             }
             File.Move(temp, path, overwrite: true);
         }
@@ -84,9 +84,8 @@ internal sealed partial class CalendarStore
         try
         {
             input.BackupDatabase(snapshot);
-            var time = VerifyBackup(snapshot);
             var store = new CalendarStore(snapshot);
-            store.VerifyBackupContents();
+            var time = store.VerifyBackup();
             return new BackupPreview(store, time);
         }
         catch
@@ -170,9 +169,9 @@ internal sealed partial class CalendarStore
         if (version != SchemaVersion) throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
     }
 
-    private static DateTimeOffset VerifyBackup(SqliteConnection snapshot)
+    private DateTimeOffset VerifyBackup()
     {
-        using var command = snapshot.CreateCommand();
+        using var command = connection.CreateCommand();
         VerifyIdentity(command);
         command.CommandText = "PRAGMA integrity_check(1)";
         if (!Equals(command.ExecuteScalar(), "ok")) throw new InvalidDataException("백업 파일이 손상되었습니다.");
@@ -183,11 +182,15 @@ internal sealed partial class CalendarStore
             """;
         if (!Equals(command.ExecuteScalar(), 4L)) throw new InvalidDataException("필수 백업 데이터가 누락되었습니다.");
         command.CommandText = "SELECT created_utc FROM backup_info";
-        using var reader = command.ExecuteReader();
-        if (!reader.Read() || reader.IsDBNull(0) ||
-            !DateTimeOffset.TryParseExact(reader.GetString(0), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var createdAt) ||
-            reader.Read())
-            throw new InvalidDataException("백업 생성 시각을 읽을 수 없습니다.");
+        DateTimeOffset createdAt;
+        using (var reader = command.ExecuteReader())
+        {
+            if (!reader.Read() || reader.IsDBNull(0) ||
+                !DateTimeOffset.TryParseExact(reader.GetString(0), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out createdAt) ||
+                reader.Read())
+                throw new InvalidDataException("백업 생성 시각을 읽을 수 없습니다.");
+        }
+        VerifyBackupContents();
         return createdAt;
     }
 
@@ -219,7 +222,7 @@ internal sealed partial class CalendarStore
             throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
         ReadHomeWidgets();
         ReadAppearance();
-        ReadUserTabs(ReadPanelState());
+        ReadPanelConfiguration();
     }
 
     private void RejectLiveDatabase(string path)

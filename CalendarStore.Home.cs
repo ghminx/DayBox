@@ -30,6 +30,12 @@ internal sealed partial class CalendarStore
 
     public void SaveHomeWidgets(HomeWidget[] widgets) => SaveSetting("home-widgets", widgets);
 
+    public (PanelState State, UserTab[] Tabs) ReadPanelConfiguration()
+    {
+        var state = ReadPanelState();
+        return (state, ReadUserTabs(state));
+    }
+
     public UserTab[] ReadUserTabs(PanelState panelState)
     {
         var tabs = ReadSetting("user-tabs", Array.Empty<UserTab>());
