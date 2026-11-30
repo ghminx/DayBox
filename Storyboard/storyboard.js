@@ -36,6 +36,13 @@ const glyphs = {
   spark:"<path d='M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z'/>",
   code:"<path d='m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18'/>",
   globe:"<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z'/>",
+  sun:"<circle cx='12' cy='12' r='5'/><path d='M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19'/>",
+  moon:"<path d='M20 15.5A8.7 8.7 0 0 1 8.5 4 8.7 8.7 0 1 0 20 15.5Z'/>",
+  cloud:"<path d='M7 18h10a4 4 0 1 0-.6-8A5.5 5.5 0 0 0 6 11a3.6 3.6 0 0 0 1 7Z'/>",
+  fog:"<path d='M5 11a3 3 0 0 1 2-2 5 5 0 0 1 9-.5 3.5 3.5 0 0 1 4 3M4 15h16M7 19h10'/>",
+  rain:"<path d='M6 15a3 3 0 0 1 .5-6 5 5 0 0 1 9.5-1 3.5 3.5 0 1 1 2.5 7M9 16l-2 4m7-4-2 4m7-4-2 4'/>",
+  snow:"<path d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3'/>",
+  locate:"<circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/><path d='M12 3v3m0 12v3M3 12h3m12 0h3'/>",
   file:"<path d='M5 3h9l5 5v13H5zM14 3v5h5M8 12h8m-8 4h8'/>",
   volume:"<path d='M4 9v6h4l5 4V5L8 9H4m12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10'/>",
   mute:"<path d='M4 9v6h4l5 4V5L8 9H4m12 1 5 5m0-5-5 5'/>",
@@ -103,10 +110,19 @@ const iconOptions = {folder:"폴더",file:"문서",code:"앱",globe:"웹",volume
   calculator:"계산기",notepad:"메모장",calendar:"달력",checklist:"체크리스트",camera:"카메라·캡처",mail:"메일",mic:"마이크",monitor:"모니터"};
 const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","즐겨찾기"],clock:["clock","시계"],
   ai:["spark","AI 에이전트"],system:["metrics","PC 자원"],note:["editor","스티커 메모"],
+  "weather-summary":["sun","날씨"],
   map:["globe","네이버 지도"],smart:["home","SmartThings"]};
 const widgetDescriptions = {agenda:"오늘과 다음 일정",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM",note:"탭에 붙여 두는 짧은 메모",
+  "weather-summary":"현재 위치의 기온·시간별·주간 예보",
   map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
+const weatherSource = dayboxWeather.create({
+  locate: () => new Promise((resolve,reject) => {
+    if (!navigator.geolocation) { reject(); return; }
+    navigator.geolocation.getCurrentPosition(result=>resolve(result.coords),reject,{timeout:8000,maximumAge:120000});
+  }),
+  onChange: () => updateWeatherCard(canvas.querySelector(".weather-card"))
+});
 const webWidgets = new Set(["map","smart"]);
 const widgetColumns = {wide:6,narrow:3};
 const widgetEdges = {n:"위",s:"아래",w:"왼쪽",e:"오른쪽",nw:"왼쪽 위",ne:"오른쪽 위",sw:"왼쪽 아래",se:"오른쪽 아래"};
@@ -735,9 +751,61 @@ function renderWidgetGrid(widgets) {
 }
 function widgetCard(widget) {
   if(widget.key==="note")return `<section class="card note-card">${cardHeading("스티커 메모","editor")}<p>${esc(widget.text || "메모를 작성하세요.")}</p>${button("편집","note-edit","edit","quiet-button",`data-id="${esc(widgetKey(widget))}"`)}</section>`;
+  if(widget.key==="weather-summary")return `<section class="card weather-card">${weatherContent()}</section>`;
   if(webWidgets.has(widget.key))return `<section class="card web-card">${cardHeading(galleryWidgets[widget.key][1],galleryWidgets[widget.key][0])}
     <p class="muted">${widgetDescriptions[widget.key]} · 시연</p>${button("열기","web-widget","external","quiet-button",`data-id="${widget.key}"`)}</section>`;
   return homeCards()[widget.key];
+}
+function weatherContent() {
+  const {status,live,today,stale,forecast:{current,hourly,daily}} = weatherSource.view;
+  const last = stale || status === "forecast-error";
+  const stamp = `${Number(current.time.slice(5,7))}/${Number(current.time.slice(8,10))} ${current.time.slice(11)}`;
+  const messages = {
+    sample:"예시 데이터 · 위치 사용 가능", loading:stale ? `갱신 중 · ${stamp} 예보` : "날씨 불러오는 중",
+    denied:"위치 권한이 꺼져 있음 · 예시", "location-error":"위치 확인 실패 · 예시",
+    "forecast-error":live ? `조회 실패 · ${stamp} 예보` : "날씨 조회 실패 · 예시"
+  };
+  const temperature = value => value === null ? "–" : `${Math.round(value)}°`;
+  const chance = value => value === null ? "–" : `${value}%`;
+  const conditionIcon = ({icon:key,label}) => `<span class="weather-condition" role="img" aria-label="${label}" title="${label}">${icon(key)}</span>`;
+  const action = iconButton(live ? "현재 위치 날씨 새로고침" : "현재 위치 사용","weather-refresh",live ? "reset" : "locate",
+    status === "loading" ? 'aria-disabled="true"' : "");
+  const dayLabel = time => time === today ? "오늘" : `${Number(time.slice(5,7))}/${Number(time.slice(8,10))}`;
+  return `${cardHeading("날씨","sun",action)}
+    <div class="weather-now">
+      ${conditionIcon(current.condition)}<strong>${temperature(current.temperature)}</strong>
+      <div class="weather-now-label"><b>${current.condition.label}</b><span>${live ? (last ? "마지막 조회 위치" : "현재 위치") : "예시 지역"}</span></div>
+    </div>
+    <section class="weather-hourly" aria-label="시간별 예보">
+      <h4>${last && live ? "마지막 시간별 예보" : "앞으로 6시간"}</h4>
+      ${hourly.length ? `<ul>${hourly.map(entry=>`<li><time>${entry.time.slice(11)}</time>
+        ${conditionIcon(entry.condition)}<b>${temperature(entry.temperature)}</b><small aria-label="강수확률 ${chance(entry.chance)}">${chance(entry.chance)}</small></li>`).join("")}</ul>` : '<p class="muted">시간별 예보를 받을 수 없습니다.</p>'}
+    </section>
+    <section class="weather-week" aria-label="일별 예보">
+      <h4>7일 예보 <span>최저 / 최고 · 최대 강수확률</span></h4>
+      ${daily.length ? `<ul>${daily.map(entry=>`<li><time datetime="${entry.time}">${dayLabel(entry.time)}</time>
+        ${conditionIcon(entry.condition)}<span class="weather-range"><span>${temperature(entry.low)}</span><b>${temperature(entry.high)}</b></span>
+        <small aria-label="최대 강수확률 ${chance(entry.chance)}">${chance(entry.chance)}</small></li>`).join("")}</ul>` : '<p class="muted">일별 예보를 받을 수 없습니다.</p>'}
+    </section>
+    <footer class="weather-footer" data-weather-date="${today}" data-weather-stale="${stale}"><span role="status">${messages[status] ?? `${stamp} ${stale ? "이전 예보" : "기준"}`}</span>
+      ${live ? '<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>' : ""}</footer>`;
+}
+function updateWeatherCard(card) {
+  if (!card) return;
+  const restoreFocus = card.contains(document.activeElement);
+  card.innerHTML = weatherContent();
+  if (restoreFocus) card.querySelector("[data-action=weather-refresh]").focus({preventScroll:true});
+}
+async function restoreWeather() {
+  const visibleCard = () => !document.hidden && !hiddenPanel && !editing && !widgetDraft && scene !== "settings" && canvas.querySelector(".weather-card");
+  const card = visibleCard();
+  if (!card) return;
+  const {today,stale} = weatherSource.view;
+  const footer = card.querySelector(".weather-footer");
+  if (footer.dataset.weatherDate !== today || footer.dataset.weatherStale !== String(stale)) updateWeatherCard(card);
+  if (!weatherSource.shouldRefresh() || !navigator.permissions || !navigator.geolocation) return;
+  const permission = await navigator.permissions.query({name:"geolocation"}).catch(()=>null);
+  if (permission?.state === "granted" && visibleCard() && weatherSource.shouldRefresh()) void weatherSource.refresh();
 }
 function widgetEditHint() {
   return `${widgetBand()==="wide"?"넓은":"좁은"} 배치 · 카드를 끌어 이동하고 가장자리를 끌어 크기를 조절하세요.`;
@@ -802,6 +870,7 @@ function render() {
   else canvas.removeAttribute("aria-labelledby");
   updateAppearance();
   updateGeometry();
+  void restoreWeather();
 }
 function updateAppearance() {
   const p = scene === "settings" && settingsTab === "calendar" && prefsDraft ? prefsDraft : state.prefs;
@@ -1522,6 +1591,7 @@ const actions={
   "target-down":(_,control)=>{const row=control.closest(".project-row");row.nextElementSibling?.after(row);},
   "target-remove":(_,control)=>control.closest(".project-row").remove(),
   "agent-refresh":()=>{agentDemoReadAt=new Date();notice("사용량을 새로고침했습니다 · 시연");render();},
+  "weather-refresh":()=>{void weatherSource.refresh();},
   session:({tool,name})=>modal("AI 세션 다시 열기",`${esc(tool)} · ${esc(name)}`,`<p class="dialog-note">설치된 앱에서 해당 세션 ID를 여는 흐름의 시연입니다.</p><div class="dialog-actions">${button("닫기","close-dialog")}${button("세션 열기 시연","session-open","external","action-button",`data-name="${esc(name)}"`)}</div>`),
   "session-open":({name})=>{dialog.close();notice(`${name} 세션 열기 요청 (시연)`);},
   "settings-tab":({tab})=>{
@@ -1805,6 +1875,8 @@ if(state.layout)presetMode="custom";
 rect=state.layout?fitBox(state.layout):preset("wide");
 navigate(location.hash.slice(1)||"home",false);
 setInterval(tickClocks,1000);
+setInterval(restoreWeather,60000);
+document.addEventListener("visibilitychange",restoreWeather);
 
 })();
 
