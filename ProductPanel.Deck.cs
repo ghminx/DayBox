@@ -23,6 +23,9 @@ internal partial class ProductPanel
         DeckColumns.ItemsSource = Enumerable.Range(1, 6).ToArray();
         DeckColumns.SelectedItem = deckPreferences.Columns;
         homeTimer.Tick += (_, _) => UpdateHomeTime();
+        Loaded += (_, _) => UpdateResourceSampling();
+        Unloaded += (_, _) => StopResourceSampling();
+        Dispatcher.ShutdownStarted += (_, _) => StopResourceSampling();
         HomeCards.SizeChanged += (_, e) =>
         {
             if (HomePage.Visibility == Visibility.Visible && IsWideHomeLayout(e.PreviousSize.Width) != IsWideHomeLayout(e.NewSize.Width))
@@ -37,7 +40,11 @@ internal partial class ProductPanel
         UpdateHomeTimer();
     }
 
-    private void UpdateHomeTimer() => homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
+    private void UpdateHomeTimer()
+    {
+        homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
+        UpdateResourceSampling();
+    }
 
     private void UpdateDeckAndHomeLayout()
     {

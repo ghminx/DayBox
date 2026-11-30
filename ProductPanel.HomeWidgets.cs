@@ -37,6 +37,7 @@ internal partial class ProductPanel
     {
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
+        resourcePanel = null;
         var tab = ActiveUserTab;
         var widgets = tab?.Widgets ?? homeWidgets;
         EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -62,6 +63,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab!.Id, widget, NoteName(++noteNumber)),
+                HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             Grid.SetRow(card, row);
@@ -77,6 +79,7 @@ internal partial class ProductPanel
             }
             else column = 1;
         }
+        UpdateResourceSampling();
     }
 
     private void RenderHomeWidgetSettings(HomeWidget? focus = null)
@@ -110,6 +113,8 @@ internal partial class ProductPanel
             controls.Children.Add(changeWidth);
             controls.Children.Add(up);
             controls.Children.Add(down);
+            if (widget.Kind == HomeWidgetKind.PcResources)
+                controls.Children.Add(CommandButton("지표", "PC 자원 표시 지표", () => EditResourceMetrics(position)));
             controls.Children.Add(CommandButton("제거", $"{name} 제거", () =>
             {
                 if (widget.Kind != HomeWidgetKind.Note || ConfirmStickyNoteRemoval(name)) RemoveHomeWidget(position);
@@ -213,6 +218,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Favorites => "즐겨찾기",
         HomeWidgetKind.Clock => "시계",
         HomeWidgetKind.Note => "스티커 메모",
+        HomeWidgetKind.PcResources => "PC 자원",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

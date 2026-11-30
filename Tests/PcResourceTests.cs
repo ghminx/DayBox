@@ -1,0 +1,51 @@
+using DayBox;
+
+internal static class PcResourceTests
+{
+    public static void ShowOnlyDiscreteGraphics()
+    {
+        var snapshot = PcResourceSnapshot.Create(25, 8, 16, [
+            new("luid_0x00000000_0x00000001", "내장 그래픽", 512, true),
+            new("luid_0x00000000_0x00000002", "외장 GPU A", 8192, false),
+            new("luid_0x00000000_0x00000003", "외장 GPU B", 4096, false),
+            new("luid_0x00000000_0x00000004", "유형 미확인", 1024, null)
+        ], [
+            new("pid_1_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D", 15),
+            new("pid_2_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D", 25),
+            new("pid_1_luid_0x00000000_0x00000002_phys_0_eng_1_engtype_Copy", 30),
+            new("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", 99)
+        ], [new("luid_0x00000000_0x00000002_phys_0", 6144)]);
+
+        Check(snapshot.Gpus is [var first, var second] && first.Name == "외장 GPU A" &&
+              first.Utilization == 40 && first.DedicatedUsed == 6144 && first.DedicatedTotal == 8192 &&
+              second.Name == "외장 GPU B" && second.Utilization is null && second.DedicatedUsed is null,
+            "외장 GPU만 표시하고 엔진별 합계의 최댓값을 사용하며 측정 불가 값을 구분함");
+        var integratedOnly = PcResourceSnapshot.Create(0, 0, 16,
+            [new("luid_0x00000000_0x00000001", "내장 그래픽", 0, true)], [], []);
+        Check(integratedOnly.Gpus.Length == 0 && integratedOnly.Cpu == 0 && integratedOnly.RamUsed == 0,
+            "내장 GPU만 있을 때 CPU와 RAM의 유효한 0 값을 유지함");
+    }
+
+    public static void RestoreMetricChoices(string folder)
+    {
+        var path = Path.Combine(folder, "resources.db");
+        var tabId = Guid.NewGuid();
+        using (var store = new CalendarStore(path))
+        {
+            store.SaveHomeWidgets([new(HomeWidgetKind.PcResources, ResourceMetrics: PcMetric.Cpu | PcMetric.Ram)]);
+            store.SaveUserTabsAndPanelState([new(tabId, "성능", [
+                new(HomeWidgetKind.PcResources, FullWidth: true, ResourceMetrics: PcMetric.Vram)])], new(CustomTabId: tabId));
+        }
+        using var reopened = new CalendarStore(path);
+        Check(reopened.ReadHomeWidgets().Single().ResourceMetrics == (PcMetric.Cpu | PcMetric.Ram) &&
+              reopened.ReadPanelConfiguration().Tabs.Single().Widgets.Single() == new HomeWidget(
+                  HomeWidgetKind.PcResources, FullWidth: true, ResourceMetrics: PcMetric.Vram),
+            "홈과 사용자 탭의 PC 자원 표시 설정·폭이 독립적으로 복원됨");
+    }
+
+    private static void Check(bool passed, string description)
+    {
+        if (!passed) throw new InvalidOperationException(description);
+        Console.WriteLine($"PASS {description}");
+    }
+}

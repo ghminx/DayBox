@@ -6,6 +6,8 @@ try
     TwoNotesSurviveRestart(folder);
     DuplicateNoteIdsLeaveTheSavedTabIntact(folder);
     BackupRespectsTheSelectedRestoreScope(folder);
+    PcResourceTests.ShowOnlyDiscreteGraphics();
+    PcResourceTests.RestoreMetricChoices(folder);
 }
 finally
 {

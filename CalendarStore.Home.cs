@@ -6,11 +6,15 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4 }
+
+[Flags]
+internal enum PcMetric { Cpu = 1, Ram = 2, Gpu = 4, Vram = 8, All = Cpu | Ram | Gpu | Vram }
 
 internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? NoteId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NoteText = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NoteText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcMetric? ResourceMetrics = null);
 
 internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 {
@@ -83,6 +87,8 @@ internal sealed partial class CalendarStore
         foreach (var widget in widgets)
         {
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
+            if (widget.ResourceMetrics is { } metrics &&
+                (widget.Kind != HomeWidgetKind.PcResources || metrics == 0 || (metrics & ~PcMetric.All) != 0)) return false;
             if (widget.Kind == HomeWidgetKind.Note)
             {
                 if (!allowNotes || widget.NoteId is not { } id || id == Guid.Empty ||
