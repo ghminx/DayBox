@@ -43,15 +43,22 @@ internal sealed class WebPanelWidget : Border, IDisposable
         var content = new DockPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        actions.Children.Add(CalendarDialogs.DialogButton("새로고침", Refresh));
-        actions.Children.Add(CalendarDialogs.DialogButton("브라우저로 열기", OpenBrowser));
+        var refresh = CalendarDialogs.DialogButton("새로고침", Refresh);
+        refresh.Content = DayBoxIcons.Draw(DayBoxIcons.Refresh, 13);
+        refresh.ToolTip = "새로고침";
+        refresh.MinWidth = 28;
+        AutomationProperties.SetName(refresh, "새로고침");
+        actions.Children.Add(refresh);
+        var open = CalendarDialogs.DialogButton("브라우저로 열기", OpenBrowser);
+        DayBoxIcons.SetButtonLabel(open, "브라우저로 열기", DayBoxIcons.External);
+        actions.Children.Add(open);
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
-        header.Children.Add(new TextBlock
-        {
-            Text = site.Title, FontSize = 16, FontWeight = FontWeights.Bold,
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        var title = DayBoxIcons.Label(site.Title, site.KeepsSession ? DayBoxIcons.Home : DayBoxIcons.Map);
+        title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
+        title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(notice, Dock.Bottom);
         notice.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
@@ -236,8 +243,8 @@ internal sealed class WebPanelWidget : Border, IDisposable
                 {
                     using (deferral)
                     {
-                        if (web == view && MessageBox.Show("네이버 지도에서 이 PC의 위치를 사용하도록 허용할까요?", "DayBox · 위치 권한",
-                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && web == view)
+                        if (web == view && CalendarDialogs.Confirm("위치 권한", "네이버 지도에서 이 PC의 위치를 사용하도록 허용할까요?",
+                            "허용", browserWindow) && web == view)
                             args.State = CoreWebView2PermissionState.Allow;
                     }
                 });
