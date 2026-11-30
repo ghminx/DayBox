@@ -41,6 +41,7 @@ internal partial class ProductPanel
         };
         SizeChanged += (_, _) => UpdateWebWidgets();
         InitializeDeckAudio();
+        InitializeWeather();
         HomeCards.SizeChanged += (_, e) =>
         {
             if (!movingWidget && HomePage.Visibility == Visibility.Visible && e.WidthChanged) RenderHome();
@@ -64,6 +65,7 @@ internal partial class ProductPanel
         homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
         UpdateResourceSampling();
         UpdateAgentSampling();
+        UpdateWeatherSampling();
         UpdateWebWidgets();
         UpdateDeckAudio();
     }

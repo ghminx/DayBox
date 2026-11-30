@@ -13,6 +13,7 @@
     <Compile Include="../ClaudeAgentBridge.cs" />
     <Compile Include="../ProjectLauncher.cs" />
     <Compile Include="../WebWidgetSite.cs" />
+    <Compile Include="../WeatherForecast.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 </Project>

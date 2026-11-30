@@ -81,6 +81,7 @@ internal partial class ProductPanel
         HomeCards.ColumnDefinitions.Clear();
         resourcePanel = null;
         agentPanel = null;
+        weatherPanel = null;
         PruneWebWidgets();
         var width = HomeCards.ActualWidth > 0 ? HomeCards.ActualWidth : Math.Max(1, ActualWidth - 40);
         var wide = IsWideHomeLayout(width);
@@ -95,7 +96,7 @@ internal partial class ProductPanel
         {
             var widget = widgets[index];
             var cell = slots[index];
-            var density = WidgetGrid.Density(width / columns * cell.Width - 8, WidgetRowHeight * cell.Height - 8);
+            var density = WidgetGrid.Density(width / columns * cell.Width - 8, WidgetRowHeight * cell.Height - 8, widget.Kind);
             var card = widget.Kind switch
             {
                 HomeWidgetKind.Agenda => HomeAgendaCard,
@@ -104,6 +105,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, density),
                 HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
+                HomeWidgetKind.Weather => CreateWeatherCard(density),
                 _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : (FrameworkElement)GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
@@ -125,6 +127,7 @@ internal partial class ProductPanel
         }
         UpdateResourceSampling();
         UpdateAgentSampling();
+        UpdateWeatherSampling();
         UpdateWebWidgets();
     }
 
@@ -274,12 +277,14 @@ internal partial class ProductPanel
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.PcResources => "PC 자원",
         HomeWidgetKind.Agents => "AI 에이전트",
+        HomeWidgetKind.Weather => "날씨",
         _ => WebWidgetSite.For(kind).Title
     };
 
     private static (FrameworkElement Glyph, string Description) WidgetPresentation(HomeWidgetKind kind, double size)
     {
         if (WebWidgetSite.Find(kind) is { } site) return (DayBoxIcons.Draw(site.Symbol, size), site.Description);
+        if (kind == HomeWidgetKind.Weather) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "현재 위치의 기온과 시간별·주간 예보를 표시합니다.");
         var (icon, description) = kind switch
         {
             HomeWidgetKind.Agenda => ("calendar", "오늘과 다음 일정을 확인합니다."),

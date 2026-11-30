@@ -96,7 +96,7 @@ internal static class WidgetGrid
         return new(left, top, right - left, bottom - top);
     }
 
-    internal static WidgetSize Density(double width, double height) =>
+    internal static WidgetSize Density(double width, double height, HomeWidgetKind? kind = null) =>
         width >= 304 && height >= 239 ? WidgetSize.Large :
-        width >= 224 && height >= 151 ? WidgetSize.Medium : WidgetSize.Small;
+        width >= 224 && height >= (kind == HomeWidgetKind.Weather ? 175 : 151) ? WidgetSize.Medium : WidgetSize.Small;
 }

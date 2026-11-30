@@ -1,0 +1,290 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Windows.Devices.Geolocation;
+
+namespace DayBox;
+
+internal partial class ProductPanel
+{
+    private readonly DispatcherTimer weatherTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private StackPanel? weatherPanel;
+    private WidgetSize weatherSize;
+    private bool weatherShowHourly, weatherAllowed;
+    private CancellationTokenSource? weatherLoad;
+    private WeatherForecast? forecast;
+    private (double Latitude, double Longitude)? forecastLocation;
+    private DateTimeOffset lastWeatherAttempt, lastWeatherSuccess;
+    private string? weatherError;
+
+    private void InitializeWeather()
+    {
+        weatherAllowed = File.Exists(store.WeatherLocationPreference);
+        weatherTimer.Tick += (_, _) => UpdateWeatherSampling();
+        Loaded += (_, _) => UpdateWeatherSampling();
+        Unloaded += (_, _) => StopWeatherSampling();
+        LayoutEditor.IsVisibleChanged += (_, _) => UpdateWeatherSampling();
+        Dispatcher.ShutdownStarted += (_, _) => StopWeatherSampling();
+    }
+
+    private Border CreateWeatherCard(WidgetSize size)
+    {
+        var content = new StackPanel();
+        var card = new Border { Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        card.SetResourceReference(StyleProperty, "PanelCard");
+        card.Padding = new Thickness(10, 8, 10, 8);
+        weatherPanel = content;
+        weatherSize = size;
+        weatherShowHourly = size == WidgetSize.Medium;
+        card.SizeChanged += (_, e) =>
+        {
+            if (content != weatherPanel) return;
+            var next = WidgetGrid.Density(e.NewSize.Width, e.NewSize.Height, HomeWidgetKind.Weather);
+            var hourly = next == WidgetSize.Medium || next == WidgetSize.Large && e.NewSize.Height >= 325;
+            if (next == weatherSize && hourly == weatherShowHourly) return;
+            weatherSize = next;
+            weatherShowHourly = hourly;
+            RenderWeather();
+        };
+        RenderWeather();
+        return card;
+    }
+
+    private bool WeatherVisible => IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible &&
+        widgetDraft is null && !editingLayout && settingsSection is null && weatherPanel is not null;
+
+    private bool WeatherStale(DateTimeOffset now) => forecast is { } reading &&
+        (now - lastWeatherSuccess >= WeatherForecast.RefreshAfter || reading.Today(now) != reading.Current.LocalTime.Date);
+
+    private void UpdateWeatherSampling()
+    {
+        if (!WeatherVisible) { StopWeatherSampling(); return; }
+        var now = DateTimeOffset.UtcNow;
+        weatherTimer.IsEnabled = weatherAllowed;
+        if (weatherAllowed && weatherLoad is null && now - lastWeatherAttempt >= TimeSpan.FromMinutes(2) &&
+            (forecast is null || weatherError is not null || WeatherStale(now))) _ = RefreshWeather();
+        else if (WeatherStale(now)) RenderWeather();
+    }
+
+    private void StopWeatherSampling()
+    {
+        weatherTimer.Stop();
+        weatherLoad?.Cancel();
+    }
+
+    private void ChooseWeatherLocation()
+    {
+        if (weatherAllowed) { _ = RefreshWeather(); return; }
+        var form = new StackPanel { Margin = new Thickness(18) };
+        var (dialog, error) = CalendarDialogs.CreateWindow("현재 위치 사용", form, 410, null);
+        form.Children.Add(new TextBlock
+        {
+            Text = "Windows에서 위치를 허용하면 주변 예보를 표시합니다. Open-Meteo에 소수점 두 자리로 줄인 좌표를 보냅니다.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        var settings = CalendarDialogs.DialogButton("Windows 위치 설정", () =>
+        {
+            try { using var process = Process.Start(new ProcessStartInfo("ms-settings:privacy-location") { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { error.Text = "Windows 설정을 열 수 없습니다."; }
+        });
+        settings.HorizontalAlignment = HorizontalAlignment.Left;
+        settings.Margin = new Thickness(0, 10, 0, 0);
+        form.Children.Add(settings);
+        form.Children.Add(error);
+        Button allow = null!;
+        var actions = CalendarDialogs.AddActions(form, dialog, "위치 사용", async () =>
+        {
+            allow.IsEnabled = false;
+            try
+            {
+                if (await Geolocator.RequestAccessAsync() != GeolocationAccessStatus.Allowed)
+                {
+                    error.Text = "Windows 위치 설정에서 위치 서비스 및 데스크톱 앱의 위치 액세스를 허용하세요.";
+                    return;
+                }
+                if (!dialog.IsVisible) return;
+                File.WriteAllText(store.WeatherLocationPreference, "1");
+                weatherAllowed = true;
+                weatherError = null;
+                dialog.DialogResult = true;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or InvalidOperationException or IOException)
+            { error.Text = "위치 권한이나 이 PC의 저장 설정을 확인하세요."; }
+            finally { allow.IsEnabled = true; }
+        });
+        allow = (Button)actions.Children[1];
+        allow.IsDefault = false;
+        if (dialog.ShowDialog() == true) UpdateWeatherSampling();
+    }
+
+    private async Task RefreshWeather()
+    {
+        if (!WeatherVisible || !weatherAllowed || weatherLoad is not null) return;
+        using var request = new CancellationTokenSource();
+        weatherLoad = request;
+        lastWeatherAttempt = DateTimeOffset.UtcNow;
+        RenderWeather();
+        (double Latitude, double Longitude)? position = null;
+        try
+        {
+            var locator = new Geolocator { DesiredAccuracy = PositionAccuracy.Default };
+            var result = await locator.GetGeopositionAsync(TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(8)).AsTask(request.Token);
+            if (locator.LocationStatus is PositionStatus.Disabled or PositionStatus.NotAvailable)
+                throw new UnauthorizedAccessException();
+            var point = result.Coordinate.Point.Position;
+            position = (Math.Round(point.Latitude, 2), Math.Round(point.Longitude, 2));
+            var fetched = await WeatherForecast.LoadAsync(position.Value.Latitude, position.Value.Longitude, request.Token);
+            if (request.IsCancellationRequested) return;
+            forecast = fetched;
+            forecastLocation = position;
+            lastWeatherSuccess = DateTimeOffset.UtcNow;
+            weatherError = null;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { lastWeatherAttempt = default; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070005))
+        {
+            forecast = null;
+            weatherAllowed = false;
+            weatherError = "Windows 위치 권한을 확인하세요.";
+            try { File.Delete(store.WeatherLocationPreference); }
+            catch (Exception fileError) when (fileError is IOException or UnauthorizedAccessException)
+            { weatherError = "Windows 위치 권한 및 이 PC의 저장 설정을 확인하세요."; }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or HttpRequestException or IOException or JsonException or OperationCanceledException)
+        {
+            if (position != forecastLocation) forecast = null;
+            weatherError = position.HasValue ? "날씨를 조회하지 못했습니다." : "현재 위치를 확인할 수 없습니다.";
+        }
+        finally
+        {
+            weatherLoad = null;
+            if (WeatherVisible)
+            {
+                weatherTimer.IsEnabled = weatherAllowed;
+                RenderWeather();
+            }
+        }
+    }
+
+    private void RenderWeather()
+    {
+        if (weatherPanel is not { } panel) return;
+        panel.Children.Clear();
+        var title = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var command = weatherAllowed ? "날씨 새로고침" : "현재 위치 사용";
+        var refresh = CommandButton("", command, ChooseWeatherLocation);
+        refresh.Content = DayBoxIcons.Draw(weatherAllowed ? DayBoxIcons.Refresh : DayBoxIcons.Locate, 14);
+        refresh.MinWidth = 26;
+        refresh.MinHeight = 24;
+        refresh.Padding = new Thickness(0);
+        refresh.IsEnabled = weatherLoad is null;
+        refresh.ToolTip = command;
+        DockPanel.SetDock(refresh, Dock.Right);
+        title.Children.Add(refresh);
+        title.Children.Add(DayBoxIcons.Label("날씨", DayBoxIcons.WeatherSun, bold: true));
+        panel.Children.Add(title);
+
+        var now = DateTimeOffset.UtcNow;
+        var stale = WeatherStale(now) || weatherError is not null;
+        if (forecast is { } reading)
+        {
+            var main = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            main.Children.Add(DayBoxIcons.Badge(WeatherIcon(reading.Current.Code)));
+            main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 27, Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold });
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            labels.Children.Add(new TextBlock { Text = WeatherForecast.Condition(reading.Current.Code), FontWeight = FontWeights.Bold });
+            labels.Children.Add(WeatherDetail(stale ? "마지막 조회 위치" : "현재 위치"));
+            main.Children.Add(labels);
+            panel.Children.Add(main);
+            if (weatherShowHourly) ShowHours(panel, reading, stale);
+            if (weatherSize == WidgetSize.Large) ShowDays(panel, reading, now);
+        }
+
+        var status = weatherLoad is not null ? "날씨 불러오는 중" : weatherError;
+        var reference = forecast is { } latest ? $"{latest.Current.LocalTime:M/d HH:mm} {(stale ? "이전 예보" : "기준")}" : null;
+        var footer = new DockPanel();
+        if (forecast is not null)
+        {
+            var source = CalendarDialogs.DialogButton("Open-Meteo", () =>
+            {
+                try { using var process = Process.Start(new ProcessStartInfo("https://open-meteo.com/") { UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception) { }
+            });
+            source.Padding = new Thickness(3, 0, 3, 0);
+            source.MinHeight = 17;
+            source.FontSize = 10;
+            DockPanel.SetDock(source, Dock.Right);
+            footer.Children.Add(source);
+        }
+        var line = WeatherDetail(status is null ? reference ?? "현재 위치를 연결해 주변 예보를 확인하세요." :
+            reference is null ? status : $"{status} · {reference}");
+        line.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
+        footer.Children.Add(line);
+        panel.Children.Add(footer);
+    }
+
+    private static void ShowHours(Panel panel, WeatherForecast reading, bool stale)
+    {
+        panel.Children.Add(WeatherDetail(stale ? "마지막 시간별 예보" : "앞으로 6시간"));
+        if (reading.Hourly.Length == 0) { panel.Children.Add(WeatherDetail("시간별 예보를 받을 수 없습니다.")); return; }
+        var hours = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 6 };
+        foreach (var hour in reading.Hourly)
+        {
+            var piece = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            piece.Children.Add(WeatherDetail($"{hour.LocalTime:HH:mm}"));
+            piece.Children.Add(DayBoxIcons.Draw(WeatherIcon(hour.Code), 13, "SuccessBrush"));
+            piece.Children.Add(new TextBlock { Text = Temperature(hour.Temperature), FontSize = 11, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center });
+            piece.Children.Add(WeatherDetail(Chance(hour.RainChance)));
+            var tile = new Border { Child = piece, Padding = new Thickness(1, 2, 1, 2), CornerRadius = new CornerRadius(5), Margin = new Thickness(1) };
+            tile.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            hours.Children.Add(tile);
+        }
+        panel.Children.Add(hours);
+    }
+
+    private static void ShowDays(Panel panel, WeatherForecast reading, DateTimeOffset now)
+    {
+        panel.Children.Add(WeatherDetail("7일 예보 · 최저 / 최고 · 최대 강수확률"));
+        if (reading.Daily.Length == 0) { panel.Children.Add(WeatherDetail("일별 예보를 받을 수 없습니다.")); return; }
+        var today = reading.Today(now);
+        foreach (var day in reading.Daily)
+        {
+            var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 4, MinHeight = 16 };
+            row.Children.Add(WeatherDetail(day.LocalTime == today ? "오늘" : $"{day.LocalTime:M/d}"));
+            var condition = DayBoxIcons.Draw(WeatherIcon(day.Code), 13, "SuccessBrush");
+            condition.ToolTip = WeatherForecast.Condition(day.Code);
+            row.Children.Add(condition);
+            row.Children.Add(WeatherDetail($"{Temperature(day.Low)} / {Temperature(day.High)}"));
+            row.Children.Add(WeatherDetail(Chance(day.RainChance)));
+            panel.Children.Add(row);
+        }
+    }
+
+    private static TextBlock WeatherDetail(string text)
+    {
+        var line = new TextBlock { Text = text, FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis };
+        line.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        return line;
+    }
+
+    private static string Temperature(double? value) => value is { } temperature ? $"{temperature:0}°" : "–";
+    private static string Chance(int? value) => value is { } chance ? $"{chance}%" : "–";
+    private static string WeatherIcon(int? code) => code switch
+    {
+        0 => DayBoxIcons.WeatherSun,
+        >= 51 and <= 67 or >= 80 and <= 82 => DayBoxIcons.WeatherRain,
+        >= 71 and <= 77 or 85 or 86 => DayBoxIcons.WeatherSnow,
+        >= 95 and <= 99 => DayBoxIcons.Spark,
+        _ => DayBoxIcons.WeatherCloud
+    };
+}

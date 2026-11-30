@@ -35,6 +35,11 @@ internal static class DayBoxIcons
     internal const string Eye = "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0";
     internal const string Power = "M12 3v9 M18 6a9 9 0 1 1-12 0";
     internal const string Clock = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2";
+    internal const string Locate = "M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M12 3v3 M12 18v3 M3 12h3 M18 12h3";
+    internal const string WeatherSun = "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5l1.5 1.5 M19 5l-1.5 1.5 M6.5 17.5L5 19";
+    internal const string WeatherCloud = "M7 18h10a4 4 0 1 0-.6-8A5.5 5.5 0 0 0 6 11a3.6 3.6 0 0 0 1 7Z";
+    internal const string WeatherRain = "M6 15a3 3 0 0 1 .5-6 5 5 0 0 1 9.5-1 3.5 3.5 0 1 1 2.5 7 M9 16l-2 4 M14 16l-2 4 M19 16l-2 4";
+    internal const string WeatherSnow = "M12 2v20 M3.3 7l17.4 10 M3.3 17 20.7 7 M9 4l3 3 3-3 M9 20l3-3 3 3";
     internal const string Metrics = "M4 4v16h17 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5";
 
     internal static Path Draw(string data, double size = 15, string color = "TextBrush")

@@ -25,6 +25,7 @@ try
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
     WebWidgetBackupKeepsProfilesLocal(folder);
     WebWidgetNavigationKeepsSiteBoundaries();
+    await WeatherForecastTests.ReadForecastAndRestoreLayout(folder);
 }
 finally
 {
