@@ -225,8 +225,8 @@ internal partial class ProductPanel
             if (selected == 0) { error.Text = "표시할 제공자를 하나 이상 선택하세요."; return; }
             var next = (HomeWidget[])widgets.Clone();
             next[position] = current with { AgentProviders = selected };
-            if (SaveHomeWidgets(next, next[position])) window.DialogResult = true;
-            else error.Text = HomeWidgetNotice.Text;
+            StageHomeWidgets(next);
+            window.DialogResult = true;
         });
         window.ShowDialog();
     }

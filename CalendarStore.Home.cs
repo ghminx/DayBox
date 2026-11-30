@@ -20,7 +20,9 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NoteText = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcMetric? ResourceMetrics = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetSize? Size = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentProvider? AgentProviders = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentProvider? AgentProviders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? WideCell = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? NarrowCell = null);
 
 internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 {
@@ -37,14 +39,19 @@ internal sealed partial class CalendarStore
 
     public HomeWidget[] ReadHomeWidgets()
     {
-        HomeWidget[] defaults = [new(HomeWidgetKind.Agenda), new(HomeWidgetKind.Favorites)];
+        HomeWidget[] defaults = [new(HomeWidgetKind.Agenda), new(HomeWidgetKind.Favorites),
+            new(HomeWidgetKind.Agents), new(HomeWidgetKind.PcResources)];
         var widgets = ReadSetting("home-widgets", defaults);
         if (!ValidWidgets(widgets))
             throw new InvalidDataException("홈 위젯 구성을 읽을 수 없습니다.");
         return widgets;
     }
 
-    public void SaveHomeWidgets(HomeWidget[] widgets) => SaveSetting("home-widgets", widgets);
+    public void SaveHomeWidgets(HomeWidget[] widgets)
+    {
+        if (!ValidWidgets(widgets)) throw new InvalidOperationException("홈 위젯 구성을 저장할 수 없습니다.");
+        SaveSetting("home-widgets", widgets);
+    }
 
     public (PanelState State, UserTab[] Tabs) ReadPanelConfiguration()
     {
@@ -96,6 +103,8 @@ internal sealed partial class CalendarStore
         foreach (var widget in widgets)
         {
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
+            if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
+                widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
             if (WebWidgetSite.Supports(widget.Kind) && (!userTab || !widget.FullWidth || widget.Size is not null)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
             if (widget.AgentProviders is { } agents &&
@@ -104,7 +113,7 @@ internal sealed partial class CalendarStore
                 (widget.Kind != HomeWidgetKind.PcResources || metrics == 0 || (metrics & ~PcMetric.All) != 0)) return false;
             if (widget.Kind == HomeWidgetKind.Note)
             {
-                if (!userTab || widget.NoteId is not { } id || id == Guid.Empty ||
+                if (widget.NoteId is not { } id || id == Guid.Empty ||
                     widget.NoteText is null || !notes.Add(id)) return false;
             }
             else if (widget.NoteId is not null || widget.NoteText is not null || !kinds.Add(widget.Kind))

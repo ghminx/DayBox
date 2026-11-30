@@ -18,6 +18,37 @@ internal sealed class App : Application
 {
     internal static FontFamily UiFont => (FontFamily)Current.Resources["DayBoxFont"];
     internal static FontFamily UiSemiBold => (FontFamily)Current.Resources["DayBoxSemiBold"];
+    private static bool? usesLightTheme;
+
+    internal static Brush ThemeBrush(string key) => (Brush)Current.FindResource(key);
+
+    internal static bool ApplyTheme(DayBoxTheme theme)
+    {
+        var light = theme == DayBoxTheme.Light || theme == DayBoxTheme.System &&
+            Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is 1;
+        if (usesLightTheme == light) return false;
+        usesLightTheme = light;
+        Set("PanelBrush", "#F3F4F5", "#181A1C");
+        Set("CalendarEventBrush", "#373C43", "#E0E3E7");
+        Set("CardBrush", "#FFFFFF", "#232629");
+        Set("RaisedBrush", "#F6F7F8", "#282C30");
+        Set("OutlineBrush", "#D5D9DE", "#3B4148");
+        Set("TextBrush", "#25282C", "#F1F2F4");
+        Set("MutedBrush", "#59616A", "#B2BAC4");
+        Set("AccentBrush", "#694EAF", "#B7A3F1");
+        Set("OnAccentBrush", "#FFFFFF", "#211933");
+        Set("SelectionBrush", "#EEE8F8", "#362D48");
+        Set("FocusBrush", "#8C70D0", "#A890EE");
+        Set("SuccessBrush", "#21674F", "#A2DFC8");
+        Set("SuccessFill", "#D8F0E5", "#224239");
+        Set("ErrorBrush", "#A32E44", "#FFAAB7");
+        Set("ScrollBrush", "#A0A8B2", "#6E7681");
+        return true;
+
+        void Set(string key, string lightColor, string darkColor) =>
+            Current.Resources[key] = ProductPanel.BrushFrom(light ? lightColor : darkColor);
+    }
 
     [STAThread]
     private static void Main(string[] args)
@@ -73,6 +104,7 @@ internal sealed class App : Application
     private void RunPanel(string path, bool allowLoginRegistration)
     {
         using var store = new CalendarStore(path);
+        ApplyTheme(store.ReadTheme().Mode);
         var panel = new ProductPanel(store);
         var appearance = store.ReadAppearance();
         using var host = new DesktopTile("DayBox.Panel", panel);
@@ -164,12 +196,12 @@ internal sealed class App : Application
 
         void RefreshLoginStartup()
         {
-            startup.Enabled = panel.LoginStartupItem.IsEnabled = allowLoginRegistration;
+            startup.Enabled = panel.CanChangeLoginStartup = allowLoginRegistration;
             if (!allowLoginRegistration) return;
-            try { startup.Checked = panel.LoginStartupItem.IsChecked = LoginStartup.IsEnabled(); }
+            try { startup.Checked = panel.IsLoginStartupEnabled = LoginStartup.IsEnabled(); }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
             {
-                startup.Enabled = panel.LoginStartupItem.IsEnabled = false;
+                startup.Enabled = panel.CanChangeLoginStartup = false;
             }
         }
 

@@ -1,10 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Markup;
 using Microsoft.Data.Sqlite;
 
 namespace DayBox;
@@ -12,12 +17,11 @@ namespace DayBox;
 internal static class CalendarDialogs
 {
     private static readonly CultureInfo Korean = CultureInfo.GetCultureInfo("ko-KR");
-    private const string DatePattern = "yyyy-MM-dd";
-
     internal static bool Edit(CalendarStore store, DateTime day, Schedule? item, Window? owner = null)
     {
         var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", form, 460, owner);
+        var dateLabel = new TextBlock { Text = day.ToString("M월 d일 dddd", Korean) };
+        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", form, 500, owner, dateLabel);
         var allDay = new CheckBox { Content = "종일", IsChecked = item?.AllDay ?? true, Margin = new Thickness(0, 6, 0, 8) };
         var start = item?.Start ?? day;
         var end = item?.End ?? day.AddDays(1);
@@ -27,27 +31,26 @@ internal static class CalendarDialogs
         AddField(form, "일정 내용", text);
         form.Children.Add(allDay);
         var row = dates.Row();
-        var startDate = Input(start.ToString(DatePattern, CultureInfo.InvariantCulture));
-        var endDate = Input(finish.ToString(DatePattern, CultureInfo.InvariantCulture));
-        row.Left("시작 날짜 (YYYY-MM-DD)", startDate);
-        row.Right("마지막 날짜 (YYYY-MM-DD)", endDate);
+        var startDate = new DatePicker { SelectedDate = start.Date, Language = XmlLanguage.GetLanguage("ko-KR") };
+        var endDate = new DatePicker { SelectedDate = finish.Date, Language = XmlLanguage.GetLanguage("ko-KR") };
+        row.Left("시작 날짜", startDate);
+        row.Right("마지막 날짜", endDate);
         var times = dates.Row();
-        var startTime = Input(item is { AllDay: false } ? start.ToString("HH:mm") : "09:00");
-        var endTime = Input(item is { AllDay: false } ? end.ToString("HH:mm") : "10:00");
-        times.Left("시작 시각 (HH:mm)", startTime);
-        times.Right("종료 시각 (HH:mm)", endTime);
+        var (startTime, startInput) = TimeInput(item is { AllDay: false } ? start.ToString("HH:mm") : "09:00", "시작 시각");
+        var (endTime, endInput) = TimeInput(item is { AllDay: false } ? end.ToString("HH:mm") : "10:00", "종료 시각");
+        times.Left("시작 시각", startInput);
+        times.Right("종료 시각", endInput);
         times.Container.Visibility = allDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         allDay.Checked += (_, _) => times.Container.Visibility = Visibility.Collapsed;
         allDay.Unchecked += (_, _) => times.Container.Visibility = Visibility.Visible;
         form.Children.Add(error);
-        AddActions(form, window, "저장", () =>
+        var actions = AddActions(form, window, "저장", () =>
         {
             var title = text.Text.Trim();
             if (title.Length == 0) { error.Text = "일정 내용을 입력하세요."; Keyboard.Focus(text); return; }
-            if (!DateTime.TryParseExact(startDate.Text.Trim(), DatePattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var startsAt) ||
-                !DateTime.TryParseExact(endDate.Text.Trim(), DatePattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var endsAt))
+            if (startDate.SelectedDate is not { } startsAt || endDate.SelectedDate is not { } endsAt)
             {
-                error.Text = "날짜는 YYYY-MM-DD 형식으로 입력하세요.";
+                error.Text = "시작 날짜와 마지막 날짜를 선택하세요.";
                 return;
             }
 
@@ -71,6 +74,16 @@ internal static class CalendarDialogs
             if (TrySave(error, () => store.SaveSchedule(new Schedule(item?.Id ?? 0, title, allDay.IsChecked == true, startsAt, endsAt))))
                 window.DialogResult = true;
         });
+        if (item is not null)
+        {
+            var delete = DialogButton("삭제", () =>
+            {
+                if (Confirm("일정 삭제", "이 일정을 삭제할까요?", "삭제", window) &&
+                    TrySave(error, () => store.DeleteSchedule(item.Id))) window.DialogResult = true;
+            });
+            delete.SetResourceReference(Control.ForegroundProperty, "ErrorBrush");
+            actions.Children.Insert(0, delete);
+        }
         FocusManager.SetFocusedElement(window, text);
         window.ContentRendered += (_, _) => { window.Activate(); Keyboard.Focus(text); };
         return window.ShowDialog() == true;
@@ -78,153 +91,312 @@ internal static class CalendarDialogs
 
     internal static void ViewDay(CalendarStore store, DateTime day)
     {
-        var form = new DockPanel { Margin = new Thickness(18), LastChildFill = true };
-        var (window, error) = CreateWindow(day.ToString("M월 d일 dddd 일정", Korean), form, 530, null);
-        window.Height = 435;
-        window.SizeToContent = SizeToContent.Manual;
+        var form = new DockPanel { Margin = new Thickness(18) };
+        var count = new TextBlock();
+        var (window, _) = CreateWindow(day.ToString("M월 d일 dddd", Korean), form, 560, null, count);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(footer, Dock.Bottom);
         form.Children.Add(footer);
-        DockPanel.SetDock(error, Dock.Bottom);
-        form.Children.Add(error);
-        var empty = new TextBlock { Text = "등록된 일정이 없습니다.", Margin = new Thickness(6) };
-        DockPanel.SetDock(empty, Dock.Top);
-        form.Children.Add(empty);
-        var list = new ListBox { HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-        list.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "DayAgendaItem");
-        AutomationProperties.SetName(list, "등록된 일정");
-        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-        form.Children.Add(list);
-        var modify = DialogButton("수정", () =>
-        {
-            if (list.SelectedItem is ListBoxItem { Tag: Schedule item } && Edit(store, day, item, window)) Refresh();
-        });
-        var delete = DialogButton("삭제", () =>
-        {
-            if (list.SelectedItem is not ListBoxItem { Tag: Schedule item }) return;
-            var confirmed = MessageBox.Show(window, "이 일정을 삭제할까요?", "DayBox", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (confirmed == MessageBoxResult.Yes && TrySave(error, () => store.DeleteSchedule(item.Id))) Refresh();
-        });
-        modify.IsEnabled = delete.IsEnabled = false;
-        footer.Children.Add(DialogButton("일정 추가", () => { if (Edit(store, day, null, window)) Refresh(); }));
-        footer.Children.Add(modify);
-        footer.Children.Add(delete);
         var close = DialogButton("닫기", () => window.DialogResult = false);
         close.IsCancel = true;
         footer.Children.Add(close);
-        list.SelectionChanged += (_, _) => modify.IsEnabled = delete.IsEnabled = list.SelectedItem is not null;
-        list.MouseDoubleClick += (_, _) => { if (modify.IsEnabled && list.IsMouseOver && list.SelectedItem is ListBoxItem { IsMouseOver: true, Tag: Schedule item } && Edit(store, day, item, window)) Refresh(); };
+        var list = new StackPanel();
+        var add = DialogButton("일정 추가", () => { if (Edit(store, day, null, window)) Refresh(); });
+        DayBoxIcons.SetButtonLabel(add, "일정 추가", DayBoxIcons.Plus);
+        add.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        footer.Children.Add(add);
+        form.Children.Add(new ScrollViewer { Content = list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Refresh();
         window.ShowDialog();
 
         void Refresh()
         {
-            error.Text = "";
-            list.Items.Clear();
-            foreach (var item in store.ReadSchedules(day, day.AddDays(1)))
+            list.Children.Clear();
+            var entries = store.ReadSchedules(day, day.AddDays(1));
+            count.Text = $"일정 {entries.Count}건";
+            if (entries.Count == 0)
             {
-                var label = item.AllDay
-                    ? (item.End - item.Start).TotalDays == 1 ? "종일" : $"종일 · {item.Start:M/d}–{item.End.AddDays(-1):M/d}"
-                    : $"{item.Start:M/d HH:mm} – {item.End:M/d HH:mm}";
-                var description = $"{label}\n{item.Text}";
-                var rowContent = new DockPanel();
-                var time = new TextBlock { Text = item.AllDay ? "종일" : item.Start.ToString("HH:mm"), Width = 58, FontWeight = FontWeights.SemiBold };
-                time.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-                rowContent.Children.Add(time);
-                var text = new StackPanel();
-                text.Children.Add(new TextBlock { Text = item.Text, TextWrapping = TextWrapping.Wrap });
-                if (!item.AllDay || item.End > item.Start.AddDays(1))
-                {
-                    var period = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
-                    period.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-                    text.Children.Add(period);
-                }
-                rowContent.Children.Add(text);
-                var row = new ListBoxItem { Content = rowContent, Tag = item };
-                AutomationProperties.SetName(row, description);
-                list.Items.Add(row);
+                var empty = new Border { Child = new TextBlock { Text = "등록된 일정이 없습니다.", TextWrapping = TextWrapping.Wrap } };
+                empty.SetResourceReference(FrameworkElement.StyleProperty, "PanelCard");
+                list.Children.Add(empty);
             }
-            empty.Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            foreach (var item in entries)
+            {
+                var row = new DockPanel();
+                var arrow = DayBoxIcons.Draw(DayBoxIcons.Right, 12, "MutedBrush");
+                arrow.Margin = new Thickness(9, 0, 0, 0);
+                DockPanel.SetDock(arrow, Dock.Right);
+                row.Children.Add(arrow);
+                var date = item.AllDay ? "종일" : item.Start.ToString("HH:mm");
+                var time = new TextBlock { Text = date, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
+                time.SetResourceReference(TextBlock.ForegroundProperty, "FocusBrush");
+                var badge = new Border { Child = time, Width = 49, Padding = new Thickness(4), CornerRadius = new CornerRadius(5),
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
+                badge.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
+                DockPanel.SetDock(badge, Dock.Left);
+                row.Children.Add(badge);
+                var text = new StackPanel();
+                var parts = item.Text.Split('\n', 2);
+                text.Children.Add(new TextBlock { Text = parts[0].TrimEnd(), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
+                if (parts.Length == 2)
+                {
+                    var notes = new TextBlock { Text = parts[1], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+                    notes.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    text.Children.Add(notes);
+                }
+                var period = item.AllDay ? item.End > item.Start.AddDays(1) ? $"{item.Start:M/d}–{item.End.AddDays(-1):M/d}" : "" :
+                    $"{item.Start:M/d HH:mm} – {item.End:M/d HH:mm}";
+                if (period.Length != 0)
+                {
+                    var detail = new TextBlock { Text = period, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+                    detail.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    text.Children.Add(detail);
+                }
+                row.Children.Add(text);
+                var button = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6) };
+                AutomationProperties.SetName(button, $"{date} {item.Text} 편집");
+                button.Click += (_, _) => { if (Edit(store, day, item, window)) Refresh(); };
+                list.Children.Add(button);
+            }
         }
     }
 
-    internal static void Settings(CalendarStore store, CalendarOptions current, Action<CalendarOptions> preview)
+    internal static (FrameworkElement Body, Panel Actions) Settings(CalendarStore store, CalendarOptions current, PanelAppearance appearance,
+        Action cancel, Action<CalendarOptions, PanelAppearance> applied, Action<PanelAppearance> previewAppearance)
     {
-        var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CreateWindow("달력 표시 설정", form, 480, null);
-        var row = new UniformGridForm(form);
-        var view = new ComboBox { ItemsSource = new[] { "이어 보기", "월간 보기" }, SelectedIndex = current.MonthView ? 1 : 0 };
-        var start = new ComboBox { ItemsSource = Korean.DateTimeFormat.DayNames, SelectedIndex = (int)current.WeekStart };
-        var layout = row.Row();
-        layout.Left("기본 보기", view);
-        layout.Right("주 시작 요일", start);
-        var period = row.Row();
-        var weeks = Input(current.Weeks.ToString());
-        var pastWeeks = Input(current.PastWeeks.ToString());
-        period.Left("표시 주 수 (2–8)", weeks);
-        period.Right("지나간 주 수", pastWeeks);
-        var fonts = new ComboBox { ItemsSource = new[] { CalendarOptions.DefaultFont, "Malgun Gothic", "Batang", "Gulim" }, SelectedItem = current.Font };
+        var form = new StackPanel();
+        var error = ErrorText();
+        var layoutContent = new StackPanel();
+        var appearanceContent = new StackPanel();
+        var layoutCard = SettingsGroup("표시 범위와 강조", DayBoxIcons.Calendar, layoutContent);
+        var appearanceCard = SettingsGroup("배경과 글자", DayBoxIcons.Tune, appearanceContent);
+        var groups = new Grid();
+        groups.ColumnDefinitions.Add(new ColumnDefinition());
+        groups.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        groups.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        groups.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        groups.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        groups.Children.Add(appearanceCard);
+        groups.Children.Add(layoutCard);
+        Grid.SetRow(layoutCard, 1);
+        groups.SizeChanged += (_, e) =>
+        {
+            var wide = e.NewSize.Width >= 620;
+            Grid.SetColumn(layoutCard, wide ? 2 : 0);
+            Grid.SetRow(layoutCard, wide ? 0 : 1);
+            groups.ColumnDefinitions[1].Width = new GridLength(wide ? 8 : 0);
+            groups.ColumnDefinitions[2].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        };
+        form.Children.Add(groups);
+        var row = new UniformGridForm(layoutContent);
+        var appearanceRow = new UniformGridForm(appearanceContent);
+        var fonts = Choice(new[] {
+            KeyValuePair.Create(CalendarOptions.DefaultFont, "나눔스퀘어"), KeyValuePair.Create("Malgun Gothic", "시스템 고딕"),
+            KeyValuePair.Create("Batang", "명조"), KeyValuePair.Create("Consolas", "고정폭")
+        }, current.Font, current.Font);
         var gap = Input(current.Gap.ToString());
         var style = row.Row();
-        style.Left("달력 글꼴", fonts);
-        style.Right("셀 간격 (0–10)", gap);
-        var sizes = row.Row();
-        var dateSize = Input(current.DateSize.ToString());
-        var eventSize = Input(current.EventSize.ToString());
-        sizes.Left("날짜 글자 (10–20)", dateSize);
-        sizes.Right("일정 글자 (9–18)", eventSize);
-        var colors = row.Row();
-        var dateColor = Input(current.DateColor);
-        var eventColor = Input(current.EventColor);
-        colors.Left("날짜 색 (#RRGGBB)", dateColor);
-        colors.Right("일정 색 (#RRGGBB)", eventColor);
-        var highlight = row.Row();
-        var cellColor = Input(current.CellColor);
-        highlight.Left("셀 배경색 (#RRGGBB)", cellColor);
+        style.Left("글꼴", fonts);
+        style.Right("셀 간격", gap);
+
+        var days = new[] { DayOfWeek.Sunday, DayOfWeek.Monday }.Select(day => KeyValuePair.Create(day, Korean.DateTimeFormat.GetDayName(day)));
+        var start = Choice(days, current.WeekStart, Korean.DateTimeFormat.GetDayName(current.WeekStart));
+        var weekRow = row.Row();
+        weekRow.Left("시작 요일", start);
         var today = new CheckBox { Content = "오늘 강조", IsChecked = current.HighlightToday };
         var weekend = new CheckBox { Content = "주말 강조", IsChecked = current.HighlightWeekend };
-        var flags = new StackPanel();
+        var flags = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
         flags.Children.Add(today);
         flags.Children.Add(weekend);
-        highlight.Right("날짜 강조", flags);
-        form.Children.Add(error);
-        var saved = false;
-        var buttons = AddActions(form, window, "적용", () =>
+        Grid.SetColumn(flags, 2);
+        weekRow.Container.Children.Add(flags);
+        var divider = new Border { Height = 1, Margin = new Thickness(0, 4, 0, 8) };
+        divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+        layoutContent.Children.Add(divider);
+        layoutContent.Children.Add(new TextBlock { Text = "이어 보기 범위", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 5) });
+        var period = row.Row();
+        var weeks = Choice(Enumerable.Range(3, 4).Select(value => KeyValuePair.Create(value, $"{value}주")), current.Weeks, $"{current.Weeks}주");
+        var pastWeeks = Choice(new[] { KeyValuePair.Create(0, "이번 주부터"), KeyValuePair.Create(1, "1주 전부터"), KeyValuePair.Create(2, "2주 전부터") },
+            current.PastWeeks, $"{current.PastWeeks}주 전부터");
+        period.Left("표시할 전체 주 수", weeks);
+        period.Right("표시 시작 주", pastWeeks);
+
+        var background = appearanceRow.Row();
+        var panelColor = new DayBoxColorField(appearance.BackgroundColor, "PanelBrush");
+        background.Left("패널 배경색", panelColor);
+        var opacity = new Slider
         {
-            if (!TryBuildOptions(out var next) || !TrySave(error, () => store.SaveOptions(next))) return;
-            saved = true;
-            preview(next);
-            window.DialogResult = true;
+            Minimum = Math.Min(35, appearance.BackgroundOpacity), Maximum = 100, TickFrequency = 1,
+            IsSnapToTickEnabled = true, Value = appearance.BackgroundOpacity, Height = 34
+        };
+        var opacityLabel = new TextBlock { Margin = new Thickness(0, 2, 0, 3), FontWeight = FontWeights.Bold };
+        var opacityField = new StackPanel();
+        opacityField.Children.Add(opacityLabel);
+        opacityField.Children.Add(opacity);
+        Grid.SetColumn(opacityField, 2);
+        background.Container.Children.Add(opacityField);
+        AutomationProperties.SetName(opacity, "배경 불투명도");
+
+        var colors = appearanceRow.Row();
+        var dateColor = new DayBoxColorField(ThemeColor(current.DateColor, CalendarOptions.DefaultDateColor), "TextBrush");
+        var eventColor = new DayBoxColorField(ThemeColor(current.EventColor, CalendarOptions.DefaultEventColor), "CalendarEventBrush");
+        colors.Left("날짜 색", dateColor);
+        colors.Right("일정 글자 색", eventColor);
+        var sizes = appearanceRow.Row();
+        var dateSize = Input(current.DateSize.ToString());
+        var eventSize = Input(current.EventSize.ToString());
+        sizes.Left("날짜 글자 크기", dateSize);
+        sizes.Right("일정 글자 크기", eventSize);
+        var reset = DialogButton("테마 기본 색으로 되돌리기", () =>
+        {
+            panelColor.Value = null;
+            dateColor.Value = null;
+            eventColor.Value = null;
         });
-        buttons.Children.Insert(0, DialogButton("미리 보기", () => { if (TryBuildOptions(out var next)) preview(next); }));
-        window.Closed += (_, _) => { if (!saved) preview(current); };
-        window.ShowDialog();
+        DayBoxIcons.SetButtonLabel(reset, "테마 기본 색으로 되돌리기", DayBoxIcons.Refresh);
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Margin = new Thickness(0, 2, 0, 0);
+        appearanceContent.Children.Add(reset);
+
+        var reference = DateTime.Today;
+        var previewEvents = store.ReadSchedules(reference.AddDays(-55), reference.AddDays(56));
+        var previewBody = new StackPanel();
+        var previewCard = SettingsGroup("이어 보기 미리보기", DayBoxIcons.Eye, previewBody);
+        form.Children.Add(previewCard);
+        foreach (var field in new[] { gap, dateSize, eventSize })
+            field.TextChanged += (_, _) => RefreshPreview();
+        foreach (var field in new[] { start, fonts, weeks, pastWeeks })
+            field.SelectionChanged += (_, _) => RefreshPreview();
+        foreach (var field in new[] { panelColor, dateColor, eventColor })
+            field.ColorChanged += (_, _) => RefreshPreview();
+        foreach (var field in new[] { today, weekend })
+        {
+            field.Checked += (_, _) => RefreshPreview();
+            field.Unchecked += (_, _) => RefreshPreview();
+        }
+        opacity.ValueChanged += (_, _) => RefreshPreview();
+        RefreshPreview();
+        form.Children.Add(error);
+        var actions = ActionButtons("적용", cancel, () =>
+        {
+            var nextAppearance = DraftAppearance();
+            if (!TryBuildOptions(out var next) || !TrySave(error, () => store.SaveCalendarAppearance(next, nextAppearance))) return;
+            applied(next, nextAppearance);
+        });
+        return (form, actions);
+
+        PanelAppearance DraftAppearance() => appearance with { BackgroundOpacity = (int)opacity.Value, BackgroundColor = panelColor.Value };
+
+        void RefreshPreview()
+        {
+            opacityLabel.Text = $"배경 불투명도 {opacity.Value:0}%";
+            previewAppearance(DraftAppearance());
+            if (!TryBuildOptions(out var next)) return;
+            var (first, count) = DisplayRange(reference, next with { MonthView = false });
+            var last = first.AddDays(count * 7 - 1);
+            var font = next.Font == CalendarOptions.DefaultFont ? App.UiFont : new FontFamily(next.Font);
+            previewBody.Children.Clear();
+            var relative = new[] { next.PastWeeks == 0 ? "" : $"지난 {next.PastWeeks}주", "이번 주",
+                count - next.PastWeeks == 1 ? "" : $"다음 {count - next.PastWeeks - 1}주" };
+            previewBody.Children.Add(new TextBlock { Text = $"{first:M월 d일} – {last:M월 d일}   {string.Join(" + ", relative.Where(s => s.Length != 0))}",
+                FontWeight = FontWeights.Bold, Margin = new Thickness(2, 0, 2, 8), TextWrapping = TextWrapping.Wrap });
+            var weekdays = new UniformGrid { Columns = 7, Rows = 1, Margin = new Thickness(0, 0, 0, 4) };
+            for (var column = 0; column < 7; column++)
+                weekdays.Children.Add(new TextBlock { Text = Korean.DateTimeFormat.GetShortestDayName(first.AddDays(column).DayOfWeek),
+                    HorizontalAlignment = HorizontalAlignment.Center });
+            previewBody.Children.Add(weekdays);
+            var grid = new UniformGrid { Columns = 7 };
+            previewBody.Children.Add(grid);
+            for (var day = first; day <= last; day = day.AddDays(1))
+            {
+                var date = day.Day == 1 ? $"{day.Month}/{day.Day}" : $"{day.Day}";
+                var sample = previewEvents.FirstOrDefault(item => item.Overlaps(day))?.Text;
+                var labels = new StackPanel { Margin = new Thickness(4), ClipToBounds = true };
+                AddPreviewLabel(date, next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
+                AddPreviewLabel(sample ?? (day == reference ? "예시 일정" : ""), next.EventSize, next.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush");
+                var inner = new Grid();
+                var fill = new Border { Opacity = opacity.Value / 100, CornerRadius = new CornerRadius(4) };
+                if (next.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                    fill.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+                else if (string.Equals(next.CellColor, CalendarOptions.DefaultCellColor, StringComparison.OrdinalIgnoreCase))
+                    fill.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+                else fill.Background = ProductPanel.BrushFrom(next.CellColor);
+                inner.Children.Add(fill);
+                inner.Children.Add(labels);
+                var cell = new Border { Child = inner, CornerRadius = new CornerRadius(5),
+                    Margin = new Thickness(next.Gap / 2.0), BorderThickness = new Thickness(1) };
+                cell.SetResourceReference(Border.BorderBrushProperty, next.HighlightToday && day == reference ? "SuccessBrush" : "OutlineBrush");
+                grid.Children.Add(cell);
+
+                void AddPreviewLabel(string value, double size, string color, string themeDefault, string themeKey)
+                {
+                    var text = new TextBlock { Text = value, FontFamily = font, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis };
+                    if (ThemeColor(color, themeDefault) is null)
+                        text.SetResourceReference(TextBlock.ForegroundProperty, themeKey);
+                    else text.Foreground = ProductPanel.BrushFrom(color);
+                    labels.Children.Add(text);
+                }
+            }
+        }
 
         bool TryBuildOptions(out CalendarOptions result)
         {
             result = current;
-            if (!Within(weeks, 2, 8, out var weekCount) || !Within(pastWeeks, 0, weekCount - 1, out var pastCount) ||
-                !Within(gap, 0, 10, out var space) || !Within(dateSize, 10, 20, out var daySize) || !Within(eventSize, 9, 18, out var textSize))
+            if (weeks.SelectedValue is not int weekCount || pastWeeks.SelectedValue is not int pastCount || pastCount >= weekCount ||
+                !Within(gap, 0, Math.Max(9, current.Gap), out var space) ||
+                !Within(dateSize, 9, 24, out var daySize) || !Within(eventSize, 9, 22, out var textSize))
             {
-                error.Text = "숫자 범위를 확인하세요. 지나간 주 수는 표시 주 수보다 작아야 합니다.";
-                return false;
-            }
-            if (!CalendarOptions.IsColor(dateColor.Text) || !CalendarOptions.IsColor(eventColor.Text) || !CalendarOptions.IsColor(cellColor.Text))
-            {
-                error.Text = "색상은 #RRGGBB 형식으로 입력하세요.";
+                error.Text = "표시 주 범위, 셀 간격 또는 글자 크기를 확인하세요.";
                 return false;
             }
             error.Text = "";
             result = new CalendarOptions
             {
-                MonthView = view.SelectedIndex == 1, WeekStart = (DayOfWeek)start.SelectedIndex,
-                Weeks = weekCount, PastWeeks = pastCount, Gap = space, Font = (string?)fonts.SelectedItem ?? current.Font,
-                DateSize = daySize, EventSize = textSize, DateColor = dateColor.Text.Trim(), EventColor = eventColor.Text.Trim(),
-                CellColor = cellColor.Text.Trim(), HighlightToday = today.IsChecked == true, HighlightWeekend = weekend.IsChecked == true
+                MonthView = current.MonthView, WeekStart = (DayOfWeek)start.SelectedValue,
+                Weeks = weekCount, PastWeeks = pastCount, Gap = space, Font = (string)fonts.SelectedValue,
+                DateSize = daySize, EventSize = textSize, DateColor = dateColor.Value ?? CalendarOptions.DefaultDateColor,
+                EventColor = eventColor.Value ?? CalendarOptions.DefaultEventColor, CellColor = current.CellColor,
+                HighlightToday = today.IsChecked == true, HighlightWeekend = weekend.IsChecked == true
             };
             return true;
         }
+    }
+
+    private static string? ThemeColor(string value, string original) =>
+        string.Equals(value, original, StringComparison.OrdinalIgnoreCase) ? null : value;
+
+    private static ComboBox Choice<T>(IEnumerable<KeyValuePair<T, string>> options, T selected, string selectedLabel)
+    {
+        var entries = options.ToList();
+        if (!entries.Any(entry => EqualityComparer<T>.Default.Equals(entry.Key, selected)))
+            entries.Add(KeyValuePair.Create(selected, selectedLabel));
+        return new ComboBox { ItemsSource = entries, DisplayMemberPath = "Value", SelectedValuePath = "Key", SelectedValue = selected };
+    }
+
+    private static Border SettingsGroup(string title, string icon, StackPanel content)
+    {
+        var root = new StackPanel();
+        var heading = DayBoxIcons.Label(title, icon);
+        heading.SetValue(TextElement.FontWeightProperty, FontWeights.Bold);
+        heading.SetValue(TextElement.FontSizeProperty, 16.0);
+        heading.Margin = new Thickness(0, 0, 0, 9);
+        root.Children.Add(heading);
+        root.Children.Add(content);
+        var card = new Border { Child = root, Margin = new Thickness(0, 0, 0, 8) };
+        card.SetResourceReference(FrameworkElement.StyleProperty, "PanelCard");
+        return card;
+    }
+
+    internal static DateTime WeekStart(DateTime day, DayOfWeek start) => day.Date.AddDays(-((7 + (int)day.DayOfWeek - (int)start) % 7));
+
+    internal static (DateTime First, int Weeks) DisplayRange(DateTime anchor, CalendarOptions options)
+    {
+        if (!options.MonthView) return (WeekStart(anchor, options.WeekStart).AddDays(-options.PastWeeks * 7), options.Weeks);
+        var month = new DateTime(anchor.Year, anchor.Month, 1);
+        var first = WeekStart(month, options.WeekStart);
+        var last = WeekStart(month.AddMonths(1).AddDays(-1), options.WeekStart);
+        return (first, (last - first).Days / 7 + 1);
     }
 
     private static bool Within(TextBox field, int min, int max, out int value) => int.TryParse(field.Text, out value) && value >= min && value <= max;
@@ -239,20 +411,68 @@ internal static class CalendarDialogs
         }
     }
 
-    internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner)
+    internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner, TextBlock? subtitle = null)
     {
-        var error = new TextBlock { Foreground = (Brush)Application.Current.FindResource("ErrorBrush"), TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
         var window = new Window
         {
-            Title = $"DayBox · {title}", Content = content, Width = width, SizeToContent = SizeToContent.Height,
+            Title = $"DayBox · {title}", Width = width, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, FontFamily = App.UiFont, FontSize = 13,
-            Background = (Brush)Application.Current.FindResource("PanelBrush"), Foreground = (Brush)Application.Current.FindResource("TextBrush"),
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+            MaxHeight = SystemParameters.WorkArea.Height, MaxWidth = SystemParameters.WorkArea.Width,
             WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
             ShowInTaskbar = owner is null
         };
+        window.SetResourceReference(Control.ForegroundProperty, "TextBrush");
         if (owner is not null) window.Owner = owner;
-        return (window, error);
+
+        var body = new DockPanel();
+        window.Content = new Border { Child = body, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14) };
+        ((Border)window.Content).SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+        ((Border)window.Content).SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+        var header = new DockPanel { Margin = new Thickness(18, 16, 18, 0) };
+        DockPanel.SetDock(header, Dock.Top);
+        body.Children.Add(header);
+        var close = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Close, 12), Width = 33, Height = 33, Padding = new Thickness(0), IsCancel = true };
+        AutomationProperties.SetName(close, "닫기");
+        close.ToolTip = "닫기";
+        close.Click += (_, _) => window.Close();
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var labels = new StackPanel { Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
+        if (subtitle is not null)
+        {
+            subtitle.Margin = new Thickness(0, 4, 0, 0);
+            subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            labels.Children.Add(subtitle);
+        }
+        labels.MouseLeftButtonDown += (_, e) => { if (e.LeftButton == MouseButtonState.Pressed) window.DragMove(); };
+        header.Children.Add(labels);
+        var divider = new Border { Height = 1, Margin = new Thickness(18, 11, 18, 0) };
+        divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+        DockPanel.SetDock(divider, Dock.Top);
+        body.Children.Add(divider);
+        body.Children.Add(content);
+        return (window, ErrorText());
+    }
+
+    internal static bool Confirm(string title, string message, string action, Window? owner = null)
+    {
+        var body = new StackPanel { Margin = new Thickness(18) };
+        var (window, _) = CreateWindow(title, body, 410, owner);
+        body.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var actions = AddActions(body, window, action, () => window.DialogResult = true);
+        ((Button)actions.Children[1]).IsDefault = false;
+        window.ContentRendered += (_, _) => ((Button)actions.Children[0]).Focus();
+        return window.ShowDialog() == true;
+    }
+
+    internal static TextBlock ErrorText()
+    {
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
+        return error;
     }
 
     internal static TextBox Input(string text, int height = 28, bool multiline = false) => new()
@@ -261,6 +481,46 @@ internal static class CalendarDialogs
         AcceptsReturn = multiline, TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
         VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled
     };
+
+    private static (TextBox Text, DockPanel Field) TimeInput(string value, string label)
+    {
+        var field = new DockPanel();
+        var text = Input(value);
+        AutomationProperties.SetName(text, label);
+        var choose = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Clock, 14), Width = 34, Padding = new Thickness(0),
+            Margin = new Thickness(4, 0, 0, 0), ToolTip = label + " 선택" };
+        AutomationProperties.SetName(choose, label + " 선택");
+        var popup = new Popup { PlacementTarget = choose, Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = false };
+        var body = new StackPanel { Margin = new Thickness(4) };
+        var values = new WrapPanel();
+        var hours = new ListBox { ItemsSource = Enumerable.Range(0, 24).Select(i => i.ToString("00")), Width = 58, Height = 130, Margin = new Thickness(0, 0, 4, 0) };
+        var minutes = new ListBox { ItemsSource = Enumerable.Range(0, 60).Select(i => i.ToString("00")), Width = 58, Height = 130 };
+        AutomationProperties.SetName(hours, "시");
+        AutomationProperties.SetName(minutes, "분");
+        values.Children.Add(hours);
+        values.Children.Add(minutes);
+        body.Children.Add(values);
+        body.Children.Add(DialogButton("적용", () => { text.Text = $"{hours.SelectedItem}:{minutes.SelectedItem}"; popup.IsOpen = false; choose.Focus(); }));
+        var frame = new Border { Child = body, Padding = new Thickness(4), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        frame.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+        frame.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+        popup.Child = frame;
+        body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; popup.IsOpen = false; choose.Focus(); } };
+        choose.Click += (_, _) =>
+        {
+            TimeOnly.TryParse(text.Text, CultureInfo.InvariantCulture, out var initial);
+            hours.SelectedIndex = initial.Hour;
+            minutes.SelectedIndex = initial.Minute;
+            popup.IsOpen = true;
+            hours.ScrollIntoView(hours.SelectedItem);
+            minutes.ScrollIntoView(minutes.SelectedItem);
+            hours.Focus();
+        };
+        DockPanel.SetDock(choose, Dock.Right);
+        field.Children.Add(choose);
+        field.Children.Add(text);
+        return (text, field);
+    }
 
     internal static Button DialogButton(string title, Action click)
     {
@@ -271,15 +531,23 @@ internal static class CalendarDialogs
 
     internal static StackPanel AddActions(Panel form, Window window, string label, Action save)
     {
+        var actions = ActionButtons(label, () => window.DialogResult = false, save);
+        form.Children.Add(actions);
+        ((Button)actions.Children[0]).IsCancel = true;
+        ((Button)actions.Children[1]).IsDefault = true;
+        return actions;
+    }
+
+    private static StackPanel ActionButtons(string label, Action onCancel, Action save)
+    {
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = DialogButton("취소", () => window.DialogResult = false);
-        cancel.IsCancel = true;
+        var cancel = DialogButton("취소", onCancel);
+        DayBoxIcons.SetButtonLabel(cancel, "취소", DayBoxIcons.Close);
         actions.Children.Add(cancel);
         var apply = DialogButton(label, save);
+        DayBoxIcons.SetButtonLabel(apply, label, DayBoxIcons.Check);
         apply.Style = (Style)Application.Current.FindResource("PrimaryButton");
-        apply.IsDefault = true;
         actions.Children.Add(apply);
-        form.Children.Add(actions);
         return actions;
     }
 

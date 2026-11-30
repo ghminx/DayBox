@@ -4,6 +4,7 @@ var folder = Directory.CreateTempSubdirectory("daybox-notes-").FullName;
 try
 {
     TwoNotesSurviveRestart(folder);
+    HomeNotesSurviveRestart(folder);
     DuplicateNoteIdsLeaveTheSavedTabIntact(folder);
     BackupRespectsTheSelectedRestoreScope(folder);
     PcResourceTests.ShowOnlyDiscreteGraphics();
@@ -14,6 +15,8 @@ try
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
+    WidgetLayoutsSurviveRestartAndRestore(folder);
+    DeckLayoutSavesAsOneTransaction(folder);
     BackupFormatTests.UpgradeV2AndReadItsBackup(folder);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
     WebWidgetBackupKeepsProfilesLocal(folder);
@@ -65,6 +68,17 @@ static void DuplicateNoteIdsLeaveTheSavedTabIntact(string folder)
     }
     Check(rejected && store.ReadPanelConfiguration().Tabs.Single().Widgets.Single() == note,
         "같은 메모 ID의 저장을 거부하고 이전 데이터 유지");
+}
+
+static void HomeNotesSurviveRestart(string folder)
+{
+    var path = Path.Combine(folder, "home-note.db");
+    var note = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "홈 메모\n두 번째 줄");
+    using (var store = new CalendarStore(path))
+        store.SaveHomeWidgets([new(HomeWidgetKind.Agenda), note]);
+    using var reopened = new CalendarStore(path);
+    Check(reopened.ReadHomeWidgets().Single(widget => widget.Kind == HomeWidgetKind.Note) == note,
+        "Home의 스티커 메모를 다른 카드와 함께 저장하고 재실행 후 복원함");
 }
 
 static void BackupRespectsTheSelectedRestoreScope(string folder)
@@ -144,6 +158,72 @@ static void WebWidgetNavigationKeepsSiteBoundaries()
           map.BrowserAddress(place) == place && map.AllowsLocation(place.AbsoluteUri) &&
           !map.AllowsNavigation(signIn.AbsoluteUri, out _),
           "각 사이트의 공식 HTTPS 주소만 열고 삼성 로그인 URL을 외부 브라우저에 넘기지 않음");
+}
+
+static void WidgetLayoutsSurviveRestartAndRestore(string folder)
+{
+    var sourcePath = Path.Combine(folder, "widget-layout.db");
+    var backupPath = Path.Combine(folder, "widget-layout.daybox");
+    var cell = new WidgetCell(2, 1, 3, 5);
+    var agent = new HomeWidget(HomeWidgetKind.Agents, WideCell: cell);
+    var clock = new HomeWidget(HomeWidgetKind.Clock, WideCell: new(0, 0, 2, 3));
+    var tab = new UserTab(Guid.NewGuid(), "배치 시험", [agent, clock]);
+    var narrow = WidgetGrid.Arrange([agent, clock], wide: false);
+    Check(agent.NarrowCell is null && !narrow[0].Overlaps(narrow[1]) && narrow[0].Width <= 3 && agent.WideCell == cell,
+        "좁은 자동 배치가 겹치지 않고 넓은 배치를 그대로 유지함");
+    Check(WidgetGrid.Transform(cell, true, agent.Kind, 1, 0, -1, 4) == new WidgetCell(2, 1, 2, 5) &&
+          WidgetGrid.Transform(cell, true, agent.Kind, 0, 1, 2, 1) == new WidgetCell(2, 1, 3, 6) &&
+          WidgetGrid.Transform(cell, true, agent.Kind, -1, -1, -1, -1) == new WidgetCell(1, 0, 4, 6) &&
+          WidgetGrid.Transform(cell, true, agent.Kind, -1, 0, 20, 0).Width == 2 &&
+          WidgetGrid.Density(200, 270) == WidgetSize.Small && WidgetGrid.Density(250, 170) == WidgetSize.Medium &&
+          WidgetGrid.Density(350, 250) == WidgetSize.Large, "가로·세로·모서리 조절, 최소 너비 및 표시 정보량");
+    agent = agent with { NarrowCell = new(1, 4, 2, 3) };
+    using (var source = new CalendarStore(sourcePath))
+    {
+        source.SaveHomeWidgets([agent, clock]);
+        source.SaveUserTabs([tab with { Widgets = [agent, clock] }]);
+        source.SaveTheme(new(DayBoxTheme.Light));
+        source.ExportBackup(backupPath);
+    }
+    using (var reopened = new CalendarStore(sourcePath))
+    {
+        Check(reopened.ReadTheme().Mode == DayBoxTheme.Light && reopened.ReadHomeWidgets()[0] == agent &&
+              reopened.ReadPanelConfiguration().Tabs[0].Widgets[0] == agent &&
+              WidgetGrid.Arrange(reopened.ReadHomeWidgets(), true)[0] == cell &&
+              WidgetGrid.Arrange(reopened.ReadHomeWidgets(), false)[0] == agent.NarrowCell,
+            "Home·사용자 탭과 넓은·좁은 배치 및 테마가 재실행 후 유지됨");
+    }
+    using var other = new CalendarStore(Path.Combine(folder, "widget-target.db"));
+    other.SaveTheme(new(DayBoxTheme.Dark));
+    using (var input = other.OpenBackup(backupPath)) other.RestoreBackup(input, full: false);
+    Check(other.ReadTheme().Mode == DayBoxTheme.Dark && other.ReadHomeWidgets().All(widget => widget.WideCell is null),
+        "다른 PC에서 가져오기는 이 PC의 테마와 위젯 배치를 유지함");
+    using (var input = other.OpenBackup(backupPath)) other.RestoreBackup(input, full: true);
+    Check(other.ReadTheme().Mode == DayBoxTheme.Light && other.ReadHomeWidgets()[0] == agent,
+        "전체 복원은 테마와 위젯 배치를 복원함");
+}
+
+static void DeckLayoutSavesAsOneTransaction(string folder)
+{
+    var path = Path.Combine(folder, "deck-layout.db");
+    using var store = new CalendarStore(path);
+    var tile = new DeckEntry(0, "A", DeckAction.Url, "https://example.com/", "calendar", "#C8B8FF", true);
+    store.SaveDeckLayout([tile, tile with { Name = "B", Icon = "mail" }, tile with { Name = "C" }]);
+    var original = store.ReadDeck();
+    try
+    {
+        store.SaveDeckLayout([original[1] with { Name = "임시 변경" }, original[0] with { Id = long.MaxValue }]);
+        throw new Exception("실행 버튼 저장 오류가 발생해야 함");
+    }
+    catch (InvalidOperationException) { }
+    Check(store.ReadDeck().SequenceEqual(original), "덱 일괄 저장 실패 시 편집과 삭제를 모두 롤백함");
+    store.SaveDeckLayout([original[1], original[0] with { Icon = "mic" }, tile with { Icon = "monitor", Name = "D" }]);
+    using var reopened = new CalendarStore(path);
+    var saved = reopened.ReadDeck();
+    Check(saved.Select(item => item.Name).SequenceEqual(["B", "A", "D"]) &&
+          saved.Select(item => item.Icon).SequenceEqual(["mail", "mic", "monitor"]) &&
+          saved[0].Id == original[1].Id && saved[1].Id == original[0].Id,
+        "덱 버튼 추가·편집·삭제·재정렬과 아이콘이 한 번에 저장됨");
 }
 
 static void Check(bool passed, string name)

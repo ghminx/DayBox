@@ -36,14 +36,38 @@ internal sealed partial class CalendarStore
         return entries;
     }
 
-    public void SaveDeckEntry(DeckEntry entry)
+    public void SaveDeckEntry(DeckEntry entry) => SaveDeckEntry(entry, null, null);
+
+    public void SaveDeckLayout(IReadOnlyList<DeckEntry> entries)
+    {
+        var editedIds = entries.Where(entry => entry.Id != 0).Select(entry => entry.Id).ToArray();
+        if (editedIds.Distinct().Count() != editedIds.Length)
+            throw new InvalidOperationException("중복된 실행 버튼을 저장할 수 없습니다.");
+        using var transaction = connection.BeginTransaction();
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT id FROM deck_entries";
+        var removed = new List<long>();
+        using (var reader = read.ExecuteReader())
+            while (reader.Read())
+            {
+                var id = reader.GetInt64(0);
+                if (!editedIds.Contains(id)) removed.Add(id);
+            }
+        foreach (var id in removed) DeleteDeckEntry(id, transaction);
+        for (var index = 0; index < entries.Count; index++) SaveDeckEntry(entries[index], transaction, index);
+        transaction.Commit();
+    }
+
+    private void SaveDeckEntry(DeckEntry entry, SqliteTransaction? transaction, int? position)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = entry.Id == 0 ? """
             INSERT INTO deck_entries(name,kind,target,icon,color,favorite,position)
-            VALUES ($name,$kind,$target,$icon,$color,$favorite,(SELECT coalesce(max(position),-1)+1 FROM deck_entries))
+            VALUES ($name,$kind,$target,$icon,$color,$favorite,coalesce($position,(SELECT coalesce(max(position),-1)+1 FROM deck_entries)))
             """ : """
-            UPDATE deck_entries SET name=$name,kind=$kind,target=$target,icon=$icon,color=$color,favorite=$favorite
+            UPDATE deck_entries SET name=$name,kind=$kind,target=$target,icon=$icon,color=$color,favorite=$favorite,position=coalesce($position,position)
             WHERE id=$id
             """;
         if (entry.Id != 0) command.Parameters.AddWithValue("$id", entry.Id);
@@ -54,6 +78,7 @@ internal sealed partial class CalendarStore
         command.Parameters.AddWithValue("$icon", entry.Icon);
         command.Parameters.AddWithValue("$color", entry.Color);
         command.Parameters.AddWithValue("$favorite", entry.Favorite);
+        command.Parameters.AddWithValue("$position", (object?)position ?? DBNull.Value);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
     }
 
@@ -65,9 +90,12 @@ internal sealed partial class CalendarStore
         return targets;
     }
 
-    public void DeleteDeckEntry(long id)
+    public void DeleteDeckEntry(long id) => DeleteDeckEntry(id, null);
+
+    private void DeleteDeckEntry(long id, SqliteTransaction? transaction)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "DELETE FROM deck_entries WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");

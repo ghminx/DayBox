@@ -15,6 +15,9 @@ internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Star
 internal sealed record CalendarOptions
 {
     public const string DefaultFont = "NanumSquare";
+    public const string DefaultDateColor = "#F8F4FF";
+    public const string DefaultEventColor = "#E2D8F8";
+    public const string DefaultCellColor = "#2D2743";
     public bool MonthView { get; init; }
     public int Weeks { get; init; } = 5;
     public int PastWeeks { get; init; } = 1;
@@ -23,9 +26,9 @@ internal sealed record CalendarOptions
     public string Font { get; init; } = DefaultFont;
     public int DateSize { get; init; } = 14;
     public int EventSize { get; init; } = 12;
-    public string DateColor { get; init; } = "#F8F4FF";
-    public string EventColor { get; init; } = "#E2D8F8";
-    public string CellColor { get; init; } = "#2D2743";
+    public string DateColor { get; init; } = DefaultDateColor;
+    public string EventColor { get; init; } = DefaultEventColor;
+    public string CellColor { get; init; } = DefaultCellColor;
     public bool HighlightToday { get; init; } = true;
     public bool HighlightWeekend { get; init; } = true;
 
@@ -193,6 +196,14 @@ internal sealed partial class CalendarStore : IDisposable
         return options.Font == "Paperlogy" ? options with { Font = CalendarOptions.DefaultFont } : options;
     }
     public void SaveOptions(CalendarOptions options) => SaveSetting("calendar", options);
+
+    public void SaveCalendarAppearance(CalendarOptions options, PanelAppearance appearance)
+    {
+        using var transaction = connection.BeginTransaction();
+        SaveSetting("calendar", options, transaction);
+        SaveSetting("panel-appearance", appearance, transaction);
+        transaction.Commit();
+    }
 
     private T ReadSetting<T>(string key, T fallback) where T : class
     {

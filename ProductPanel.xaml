@@ -20,15 +20,18 @@
                                Width="42" Margin="6,0,0,0" VerticalAlignment="Center" />
                 </WrapPanel>
                 </Border>
-                <Button DockPanel.Dock="Right" Content="취소" Click="CancelLayout_Click" />
+                <Button x:Name="CancelLayoutButton" DockPanel.Dock="Right" Content="취소" Click="CancelLayout_Click" />
                 <Button x:Name="ApplyLayoutButton" DockPanel.Dock="Right" Content="적용" Click="ApplyLayout_Click" Style="{DynamicResource PrimaryButton}" />
                 <Thumb x:Name="MovePanel" Cursor="SizeAll" AutomationProperties.Name="패널 이동">
                     <Thumb.Template>
                         <ControlTemplate TargetType="Thumb">
                             <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource OutlineBrush}"
                                     BorderThickness="1" CornerRadius="9" Padding="8,0" Margin="2">
-                                <TextBlock Text="✥  패널 이동" FontWeight="SemiBold" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource TextBrush}"
+                                          Data="M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3" Margin="0,0,6,0"/>
+                                    <TextBlock Text="패널 이동" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Border>
                         </ControlTemplate>
                     </Thumb.Template>
@@ -37,23 +40,13 @@
             <DockPanel x:Name="PanelNavigation" DockPanel.Dock="Top" Margin="0,0,0,8">
                 <StackPanel x:Name="PanelTools" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Content="+" AutomationProperties.Name="탭 추가" ToolTip="탭 추가" Width="34" Padding="0" Click="AddUserTab_Click" />
-                    <Button ToolTip="설정" AutomationProperties.Name="설정" Click="OpenMenu_Click" Padding="8,6" MinWidth="34">
+                    <Button ToolTip="설정" AutomationProperties.Name="설정" Click="Settings_Click" Padding="8,6" MinWidth="34">
                         <Viewbox Width="18" Height="18">
                             <Canvas Width="24" Height="24">
                                 <Path Data="M9.5 3.5h5l.6 2.4 1.1.6 2.4-.7 2.5 4.3-1.8 1.7v1.2l1.8 1.7-2.5 4.3-2.4-.7-1.1.6-.6 2.4h-5l-.6-2.4-1.1-.6-2.4.7-2.5-4.3 1.8-1.7v-1.2L2.9 10.1l2.5-4.3 2.4.7 1.1-.6z" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.65" StrokeLineJoin="Round" />
                                 <Ellipse Canvas.Left="9" Canvas.Top="9" Width="6" Height="6" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.65" />
                             </Canvas>
                         </Viewbox>
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="홈 위젯" Click="HomeSettings_Click" />
-                                <MenuItem Header="달력 설정" Click="CalendarSettings_Click" />
-                                <MenuItem Header="Deck 설정" Click="DeckSettings_Click" />
-                                <MenuItem Header="데이터" Click="DataSettings_Click" />
-                                <Separator />
-                                <MenuItem x:Name="LoginStartupItem" Header="Windows 로그인 시 시작" IsEnabled="False" Click="LoginStartup_Click" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
                     </Button>
                     <Button x:Name="PanelMenuButton" Content="⋯" AutomationProperties.Name="패널 메뉴" Click="OpenMenu_Click">
                         <Button.ContextMenu>
@@ -91,14 +84,33 @@
                 <StackPanel x:Name="UserTabStrip" Orientation="Horizontal" ClipToBounds="True" />
             </DockPanel>
             <Grid x:Name="PanelPages">
-                <DockPanel x:Name="CalendarPage" LastChildFill="True">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <StackPanel x:Name="SettingsChrome" Visibility="Collapsed" Margin="4,0,4,8">
+                    <DockPanel Margin="0,0,0,7">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="HomeSettingsEdit" Style="{DynamicResource PrimaryButton}" Click="HomeSettingsEdit_Click"/>
+                            <ContentControl x:Name="CalendarSettingsActions"/>
+                            <WrapPanel x:Name="DeckToolbar">
+                                <Button x:Name="CancelDeckSettingsButton" Click="Deck_Click"/>
+                                <Button x:Name="ApplyDeckSettingsButton" Style="{DynamicResource PrimaryButton}" Click="ApplyDeck_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="SettingsPageTitle" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <WrapPanel x:Name="SettingsSections"/>
+                </StackPanel>
+                <DockPanel x:Name="CalendarPage" Grid.Row="1" LastChildFill="True">
                     <DockPanel DockPanel.Dock="Top" Margin="1,0,1,8">
                         <WrapPanel x:Name="CalendarNavigation" DockPanel.Dock="Right" VerticalAlignment="Center">
                             <Button x:Name="RollingButton" Content="이어 보기" Click="Rolling_Click" />
                             <Button x:Name="MonthButton" Content="월간 보기" Click="Month_Click" />
-                            <Button Content="‹" AutomationProperties.Name="이전" Click="Previous_Click" />
+                            <Button Width="32" Padding="0" AutomationProperties.Name="이전" ToolTip="이전" Click="Previous_Click">
+                                <Path Data="M10 2L4 8l6 6" Width="10" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
                             <Button Content="오늘" Click="Today_Click" />
-                            <Button Content="›" AutomationProperties.Name="다음" Click="Next_Click" />
+                            <Button Width="32" Padding="0" AutomationProperties.Name="다음" ToolTip="다음" Click="Next_Click">
+                                <Path Data="M4 2l6 6-6 6" Width="10" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
                         </WrapPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="MonthTitle" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
@@ -110,7 +122,7 @@
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                             <Button Content="일정 보기" Click="ViewDay_Click" />
-                            <Button Content="일정 추가" Style="{DynamicResource PrimaryButton}" Click="AddSchedule_Click" />
+                            <Button x:Name="AddScheduleButton" Style="{DynamicResource PrimaryButton}" Click="AddSchedule_Click" />
                         </StackPanel>
                         <TextBlock x:Name="SelectionLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
@@ -119,9 +131,9 @@
                         <UniformGrid x:Name="Days" Columns="7" />
                     </ScrollViewer>
                 </DockPanel>
-                <ScrollViewer x:Name="HomePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="4">
-                        <DockPanel Margin="0,4,0,14">
+                <DockPanel x:Name="HomePage" Grid.Row="1" Visibility="Collapsed" Margin="4">
+                    <StackPanel x:Name="HomeHeader" DockPanel.Dock="Top">
+                            <DockPanel x:Name="HomeTitleRow" Margin="0,4,0,7">
                             <StackPanel x:Name="HomeHeaderClock" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                         TextElement.FontSize="16" TextElement.FontWeight="SemiBold">
                                 <TextBlock x:Name="HomeDate" Foreground="{DynamicResource MutedBrush}" Margin="0,0,12,0"
@@ -129,11 +141,19 @@
                                 <TextBlock x:Name="HomeClock" Typography.NumeralAlignment="Tabular"
                                            AutomationProperties.AutomationId="HomeClock" />
                             </StackPanel>
-                            <Button x:Name="EditTabWidgetsButton" DockPanel.Dock="Right" Content="위젯 편집" Visibility="Collapsed"
-                                    Click="EditTabWidgets_Click" />
                             <TextBlock x:Name="HomeHeading" Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                         </DockPanel>
+                        <WrapPanel x:Name="WidgetEditToolbar" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,0,0,7">
+                            <Button x:Name="EditTabWidgetsButton" Content="위젯 편집" Visibility="Collapsed" Click="EditTabWidgets_Click" />
+                            <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
+                            <Button x:Name="CancelWidgetButton" Content="취소" Click="CancelWidgetSettings_Click" />
+                            <Button x:Name="ApplyWidgetButton" Content="적용" Style="{DynamicResource PrimaryButton}" Click="ApplyWidgetSettings_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="HomeWidgetNotice" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Grid>
+                    <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
                         <Grid x:Name="HomeCards">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <Border x:Name="HomeAgendaCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
@@ -141,10 +161,15 @@
                                 <StackPanel>
                                     <TextBlock Text="오늘 일정" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
                                     <StackPanel x:Name="HomeAgenda" />
-                                    <Button x:Name="TodayAgendaButton" Content="오늘 일정 보기" HorizontalAlignment="Left" Margin="0,7,0,0" Click="HomeAgenda_Click" />
-                                    <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,12,0,12" />
-                                    <TextBlock Text="다음 일정" FontSize="15" FontWeight="Bold" Margin="0,0,0,5" />
-                                    <TextBlock x:Name="HomeNext" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                                    <Button x:Name="TodayAgendaButton" Content="오늘 일정 보기" Style="{DynamicResource PrimaryButton}"
+                                            HorizontalAlignment="Left" Margin="0,7,0,0" Click="HomeAgenda_Click" />
+                                    <StackPanel x:Name="HomeNextSection">
+                                        <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,10,0,10" />
+                                        <TextBlock Text="다음 일정" FontSize="15" FontWeight="Bold" Margin="0,0,0,5" />
+                                        <Border x:Name="HomeNextBadge" Padding="8,4" CornerRadius="6" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="HomeNext" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
+                                        </Border>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Border x:Name="HomeFavoritesCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
@@ -161,46 +186,31 @@
                             <Border x:Name="HomeClockCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
                                     AutomationProperties.AutomationId="HomeWidgetClock">
                                 <StackPanel>
-                                    <TextBlock Text="시계" FontSize="16" FontWeight="Bold" />
-                                    <TextBlock x:Name="WidgetClock" FontSize="28" FontWeight="SemiBold" Margin="0,8,0,0"
-                                               Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime" />
+                                    <ContentControl x:Name="WidgetClockTitle" FontSize="16" FontWeight="Bold" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
+                                        <TextBlock x:Name="WidgetClock" FontSize="28" FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime" />
+                                    </Viewbox>
                                     <TextBlock x:Name="WidgetClockDate" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0"
                                                Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
                         </Grid>
-                        <Border x:Name="EmptyHomeWidgets" Style="{DynamicResource PanelCard}" Visibility="Collapsed">
-                            <TextBlock x:Name="EmptyWidgetsText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-                <DockPanel x:Name="HomeSettingsPage" Visibility="Collapsed" Margin="4">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,4,0,12">
-                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                            <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
-                            <Button Content="완료" Click="CompleteWidgetSettings_Click" />
-                        </WrapPanel>
-                        <TextBlock x:Name="WidgetSettingsHeading" Text="홈 위젯" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" />
-                    </DockPanel>
-                    <TextBlock x:Name="HomeWidgetNotice" DockPanel.Dock="Top" Foreground="{DynamicResource ErrorBrush}"
-                               TextWrapping="Wrap" Visibility="Collapsed" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel>
-                            <Border x:Name="EmptyHomeSettings" Style="{DynamicResource PanelCard}">
-                                <TextBlock Text="표시할 위젯을 추가하세요." Foreground="{DynamicResource MutedBrush}" />
-                            </Border>
-                            <StackPanel x:Name="HomeWidgetRows" />
-                        </StackPanel>
                     </ScrollViewer>
+                    <StackPanel x:Name="EmptyHomeWidgets" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Path Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,7"
+                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                              Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
+                        <TextBlock Text="이 탭에 위젯을 담아보세요" FontSize="16" FontWeight="Bold" TextAlignment="Center" />
+                        <TextBlock Text="오늘 일정, AI 에이전트, 즐겨찾기 등을 선택할 수 있습니다." TextWrapping="Wrap"
+                                   TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="6,6,6,10" />
+                        <Button Content="＋ 위젯 고르기" AutomationProperties.Name="위젯 고르기" HorizontalAlignment="Center" Click="AddHomeWidget_Click" />
+                    </StackPanel>
+                    </Grid>
                 </DockPanel>
-                <DockPanel x:Name="DeckPage" Visibility="Collapsed" Margin="4">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,4,0,12">
-                        <WrapPanel x:Name="DeckToolbar" DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed">
-                            <ComboBox x:Name="DeckColumns" AutomationProperties.Name="덱 열 수" Width="65" Margin="3,2" SelectionChanged="DeckColumns_Changed" />
-                            <Button Content="＋ 버튼 추가" AutomationProperties.Name="버튼 추가" Style="{DynamicResource PrimaryButton}" Click="AddDeck_Click" />
-                            <Button Content="완료" Click="Deck_Click" />
-                        </WrapPanel>
+                <DockPanel x:Name="DeckPage" Grid.Row="1" Visibility="Collapsed" Margin="4">
+                    <DockPanel x:Name="DeckHeader" DockPanel.Dock="Top" Margin="0,4,0,12">
+                        <Button x:Name="DeckSettingsButton" DockPanel.Dock="Right" Content="Deck 설정" Click="OpenDeckSettings_Click" />
                         <TextBlock x:Name="DeckTitle" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
                     </DockPanel>
                     <TextBlock x:Name="DeckNotice" DockPanel.Dock="Top" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap">
@@ -215,11 +225,11 @@
                             <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
                                     AutomationProperties.AutomationId="DeckAudioDevices">
                                 <StackPanel>
-                                <ContentControl x:Name="DeckAudioHeading" Content="기본 오디오 장치" Margin="0,0,0,8"/>
+                                <ContentControl x:Name="DeckAudioHeading" Margin="0,0,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <ContentControl x:Name="DeckSpeakerLabel" Content="스피커 · 출력" Margin="0,0,0,4"/>
+                                        <ContentControl x:Name="DeckSpeakerLabel" Margin="0,0,0,4"/>
                                         <ComboBox x:Name="DeckAudioOutput" SelectedValuePath="Id" IsEnabled="False"
                                                   AutomationProperties.AutomationId="DeckAudioOutput" AutomationProperties.Name="Windows 기본 스피커"
                                                   SelectionChanged="DeckAudioDevice_Changed">
@@ -227,7 +237,7 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <ContentControl x:Name="DeckMicLabel" Content="마이크 · 입력" Margin="0,0,0,4"/>
+                                        <ContentControl x:Name="DeckMicLabel" Margin="0,0,0,4"/>
                                         <ComboBox x:Name="DeckAudioInput" SelectedValuePath="Id" IsEnabled="False"
                                                   AutomationProperties.AutomationId="DeckAudioInput" AutomationProperties.Name="Windows 기본 마이크"
                                                   SelectionChanged="DeckAudioDevice_Changed">
@@ -240,11 +250,21 @@
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
                             </Border>
-                            <UniformGrid x:Name="DeckTiles" />
-                            <StackPanel x:Name="DeckRows" Visibility="Collapsed" />
+                            <TextBlock x:Name="DeckEditHint" Text="드래그로 순서 변경 · 클릭으로 편집 · 우클릭으로 삭제"
+                                       Foreground="{DynamicResource MutedBrush}" Margin="3,0,3,5" Visibility="Collapsed" TextWrapping="Wrap"/>
+                            <Border>
+                                <Grid>
+                                    <Rectangle x:Name="DeckBoardOutline" Stroke="{DynamicResource OutlineBrush}" Fill="{DynamicResource PanelBrush}"
+                                               StrokeDashArray="4 3" RadiusX="12" RadiusY="12" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                    <Grid x:Name="DeckTiles" />
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
+                <ScrollViewer x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="4">
+                    <ContentControl x:Name="SettingsBody" HorizontalContentAlignment="Stretch"/>
+                </ScrollViewer>
             </Grid>
         </DockPanel>
     </Border>

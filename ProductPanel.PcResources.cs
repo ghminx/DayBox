@@ -178,8 +178,8 @@ internal partial class ProductPanel
             }
             var next = (HomeWidget[])widgets.Clone();
             next[position] = current with { ResourceMetrics = selected };
-            if (SaveHomeWidgets(next, next[position])) window.DialogResult = true;
-            else error.Text = HomeWidgetNotice.Text;
+            StageHomeWidgets(next);
+            window.DialogResult = true;
         });
         window.ShowDialog();
     }

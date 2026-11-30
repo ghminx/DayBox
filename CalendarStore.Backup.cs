@@ -216,12 +216,13 @@ internal sealed partial class CalendarStore
 
         var calendar = ReadOptions();
         if (calendar.Weeks is < 2 or > 8 || calendar.PastWeeks < 0 || calendar.PastWeeks >= calendar.Weeks ||
-            calendar.Gap is < 0 or > 10 || calendar.DateSize is < 10 or > 20 || calendar.EventSize is < 9 or > 18 ||
+            calendar.Gap is < 0 or > 10 || calendar.DateSize is < 9 or > 24 || calendar.EventSize is < 9 or > 22 ||
             !Enum.IsDefined(calendar.WeekStart) || string.IsNullOrWhiteSpace(calendar.Font) ||
             !CalendarOptions.IsColor(calendar.DateColor) || !CalendarOptions.IsColor(calendar.EventColor) || !CalendarOptions.IsColor(calendar.CellColor) ||
             ReadDeckPreferences().Columns is < 1 or > 6)
             throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
         ReadHomeWidgets();
+        ReadTheme();
         ReadAppearance();
         ReadPanelConfiguration();
     }

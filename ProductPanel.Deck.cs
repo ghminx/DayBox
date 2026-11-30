@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -10,20 +12,20 @@ namespace DayBox;
 
 internal partial class ProductPanel
 {
-    private DeckPreferences deckPreferences = new();
+    private List<DeckEntry>? deckDraft;
+    private int? draggingDeckTile;
+    private int? droppingDeckTile;
     private readonly DispatcherTimer homeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private DateTime agendaRefreshedAt;
     private bool manageDeck;
     private bool panelVisible = true;
     private WidgetSize? agendaSize;
     private WidgetSize? clockSize;
+    private WidgetSize favoritesSize;
 
     private void InitializeDeckAndHome()
     {
-        deckPreferences = store.ReadDeckPreferences();
         homeWidgets = store.ReadHomeWidgets();
-        DeckColumns.ItemsSource = Enumerable.Range(1, 6).ToArray();
-        DeckColumns.SelectedItem = deckPreferences.Columns;
         homeTimer.Tick += (_, _) => UpdateHomeTime();
         Loaded += (_, _) => UpdateResourceSampling();
         Unloaded += (_, _) => StopResourceSampling();
@@ -41,8 +43,11 @@ internal partial class ProductPanel
         InitializeDeckAudio();
         HomeCards.SizeChanged += (_, e) =>
         {
-            if (HomePage.Visibility == Visibility.Visible && IsWideHomeLayout(e.PreviousSize.Width) != IsWideHomeLayout(e.NewSize.Width))
-                LayoutHomeWidgets();
+            if (!movingWidget && HomePage.Visibility == Visibility.Visible && e.WidthChanged) RenderHome();
+        };
+        SizeChanged += (_, e) =>
+        {
+            if (!movingWidget && HomePage.Visibility == Visibility.Visible && e.HeightChanged) RenderHome();
         };
     }
 
@@ -67,29 +72,55 @@ internal partial class ProductPanel
     {
         var contentWidth = Math.Max(0, ActualWidth - 32);
         HomeFavorites.Columns = contentWidth < 355 ? 1 : 2;
-        DockPanel.SetDock(DeckToolbar, contentWidth < 470 ? Dock.Bottom : Dock.Right);
-        DeckTiles.Columns = Math.Min(Math.Clamp(deckPreferences.Columns, 1, 6), Math.Max(1, (int)((contentWidth - 16) / 142)));
+        var columns = Math.Max(1, (int)((ActualWidth - 44) / 136));
+        if (DeckTiles.ColumnDefinitions.Count != columns) ArrangeDeckTiles(columns);
     }
 
     private void RenderHome()
     {
         var tab = ActiveUserTab;
-        var widgets = tab?.Widgets ?? homeWidgets;
-        agendaSize = widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Agenda)?.Size;
-        clockSize = widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Clock)?.Size;
         HomeHeading.Text = tab?.Name ?? "Home";
         HomeHeading.ToolTip = tab?.Name;
         HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
-        EditTabWidgetsButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
-        EmptyWidgetsText.Text = tab is null ? "설정의 홈 위젯에서 표시할 위젯을 추가할 수 있습니다." : "위젯 편집에서 이 탭에 표시할 위젯을 추가하세요.";
         LayoutHomeWidgets();
         UpdateHomeTime(refreshAgenda: true);
-        if (widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Favorites) is not { } favorites) return;
+        if (HomeFavoritesCard.Parent is not null) RenderHomeFavorites();
+    }
+
+    private void RenderHomeFavorites()
+    {
         var entries = store.ReadDeck().Where(entry => entry.Favorite).ToList();
         NoFavorites.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavorites.Children.Clear();
-        var visibleCount = favorites.Size switch { WidgetSize.Small => 2, WidgetSize.Medium => 4, WidgetSize.Large => 8, _ => entries.Count };
+        var visibleCount = favoritesSize switch { WidgetSize.Small => 2, WidgetSize.Medium => 4, _ => 8 };
         foreach (var entry in entries.Take(visibleCount)) HomeFavorites.Children.Add(RunTile(entry));
+    }
+
+    private void ApplyWidgetDensity(HomeWidgetKind kind, WidgetSize size, bool render)
+    {
+        switch (kind)
+        {
+            case HomeWidgetKind.Agenda when agendaSize != size:
+                agendaSize = size;
+                if (render) RenderHomeAgenda(DateTime.Now);
+                break;
+            case HomeWidgetKind.Clock when clockSize != size:
+                clockSize = size;
+                if (render) UpdateHomeTime();
+                break;
+            case HomeWidgetKind.Favorites when favoritesSize != size:
+                favoritesSize = size;
+                if (render) RenderHomeFavorites();
+                break;
+            case HomeWidgetKind.Agents when agentSize != size:
+                agentSize = size;
+                RenderAgents();
+                break;
+            case HomeWidgetKind.PcResources when resourceSize != size:
+                resourceSize = size;
+                if (lastSnapshot is { } snapshot) RenderResources(snapshot);
+                break;
+        }
     }
 
     private void UpdateHomeTime(bool refreshAgenda = false)
@@ -117,11 +148,14 @@ internal partial class ProductPanel
         var items = store.ReadSchedules(today, today.AddDays(1));
         HomeAgenda.Children.Clear();
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
-        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 8, _ => 4 };
+        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 5, _ => 2 };
         foreach (var item in items.Take(visibleCount)) HomeAgenda.Children.Add(Detail(Describe(item, today)));
-        if (items.Count > visibleCount) HomeAgenda.Children.Add(Detail($"외 {items.Count - visibleCount}건"));
+        TodayAgendaButton.Content = items.Count > visibleCount ? $"오늘 일정 보기 · 외 {items.Count - visibleCount}건" : "오늘 일정 보기";
         TodayAgendaButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HomeNextSection.Visibility = agendaSize == WidgetSize.Small ? Visibility.Collapsed : Visibility.Visible;
         var next = store.ReadNextSchedule(now);
+        HomeNextBadge.SetResourceReference(Border.BackgroundProperty, next is null ? "CardBrush" : "SuccessFill");
+        HomeNext.SetResourceReference(ForegroundProperty, next is null ? "MutedBrush" : "SuccessBrush");
         HomeNext.Text = next is null ? "예정된 일정이 없습니다." :
             $"{next.Start.ToString(next.AllDay ? "M월 d일" : "M월 d일 HH:mm", Korean)} · {next.Text}";
     }
@@ -137,52 +171,117 @@ internal partial class ProductPanel
     private void RenderDeck()
     {
         UpdateDeckAndHomeLayout();
-        var entries = store.ReadDeck();
-        EmptyDeck.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        DeckTiles.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
-        DeckRows.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        var entries = deckDraft ?? store.ReadDeck();
+        EmptyDeck.Visibility = entries.Count == 0 && !manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTitle.Text = manageDeck ? "Deck 설정" : "Deck";
-        DeckToolbar.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        DeckTitle.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
+        DeckSettingsButton.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
+        DeckEditHint.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckAudioCard.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
+        DeckHeader.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
+        DeckBoardOutline.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        DeckTiles.Margin = new Thickness(manageDeck ? 7 : 0);
         DeckTiles.Children.Clear();
-        DeckRows.Children.Clear();
-        if (!manageDeck)
-        {
-            foreach (var entry in entries) DeckTiles.Children.Add(RunTile(entry));
-            return;
-        }
-
         for (int index = 0; index < entries.Count; index++)
+            DeckTiles.Children.Add(manageDeck ? EditTile(entries[index], index) : RunTile(entries[index], centered: true));
+        if (manageDeck)
         {
-            var entry = entries[index];
-            var previous = index > 0 ? entries[index - 1] : null;
-            var next = index + 1 < entries.Count ? entries[index + 1] : null;
-            var commands = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-            var up = CommandButton("↑", $"{entry.Name} 위로", () => MoveButton(entry, previous));
-            up.IsEnabled = previous is not null;
-            var down = CommandButton("↓", $"{entry.Name} 아래로", () => MoveButton(entry, next));
-            down.IsEnabled = next is not null;
-            commands.Children.Add(up);
-            commands.Children.Add(down);
-            commands.Children.Add(CommandButton("편집", $"{entry.Name} 편집", () => EditButton(entry)));
-            commands.Children.Add(CommandButton("삭제", $"{entry.Name} 삭제", () => DeleteButton(entry)));
-            var row = new DockPanel();
-            DockPanel.SetDock(commands, Dock.Right);
-            row.Children.Add(commands);
-            row.Children.Add(EntryLabel(entry, entry.Favorite ? $"홈 즐겨찾기 · {DeckDescription(entry)}" : DeckDescription(entry), out _));
-            var border = new Border { Child = row, Margin = new Thickness(0, 2, 0, 4) };
-            border.SetResourceReference(StyleProperty, "PanelCard");
-            border.Padding = new Thickness(9, 7, 8, 7);
-            DeckRows.Children.Add(border);
+            var add = CommandButton("버튼 추가", "버튼 추가", () => EditButton(deckDraft!.Count));
+            DayBoxIcons.SetButtonLabel(add, "버튼 추가", DayBoxIcons.Plus);
+            add.SetResourceReference(StyleProperty, "AddDeckTile");
+            DeckTiles.Children.Add(add);
+        }
+        ArrangeDeckTiles(Math.Max(1, DeckTiles.ColumnDefinitions.Count));
+    }
+
+    private void ArrangeDeckTiles(int columns)
+    {
+        DeckTiles.ColumnDefinitions.Clear();
+        DeckTiles.RowDefinitions.Clear();
+        for (var column = 0; column < columns; column++) DeckTiles.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var index = 0; index < DeckTiles.Children.Count; index++)
+        {
+            if (index % columns == 0) DeckTiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var tile = DeckTiles.Children[index];
+            Grid.SetRow(tile, index / columns);
+            Grid.SetColumn(tile, index % columns);
+            Grid.SetColumnSpan(tile, manageDeck && index == DeckTiles.Children.Count - 1 ? columns - index % columns : 1);
         }
     }
 
-    private static Button RunTile(DeckEntry entry)
+    private Button EditTile(DeckEntry entry, int index)
     {
-        var content = EntryLabel(entry, DeckDescription(entry), out var status);
-        var button = new Button { Content = content, ToolTip = entry.Target.Length == 0 ? entry.Name : entry.Target,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 67, Margin = new Thickness(3), Padding = new Thickness(8) };
-        AutomationProperties.SetName(button, entry.Name);
+        var tile = TileButton(entry, centered: true, out _);
+        var outline = tile.BorderBrush;
+        tile.Cursor = Cursors.Hand;
+        tile.AllowDrop = true;
+        tile.Click += (_, _) => EditButton(index);
+        Point? start = null;
+        tile.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(tile);
+        tile.PreviewMouseLeftButtonUp += (_, _) => start = null;
+        tile.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || start is not { } origin) return;
+            var delta = e.GetPosition(tile) - origin;
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            e.Handled = true;
+            tile.ReleaseMouseCapture();
+            draggingDeckTile = index;
+            droppingDeckTile = null;
+            try
+            {
+                if (DragDrop.DoDragDrop(tile, "DayBox.DeckTile", DragDropEffects.Move) == DragDropEffects.Move && droppingDeckTile is { } to)
+                    MoveDeckTile(index, to);
+            }
+            finally { draggingDeckTile = droppingDeckTile = null; }
+        };
+        tile.DragOver += (_, e) =>
+        {
+            e.Effects = draggingDeckTile is { } from && from != index ? DragDropEffects.Move : DragDropEffects.None;
+            if (e.Effects == DragDropEffects.Move) tile.SetResourceReference(BorderBrushProperty, "SuccessBrush");
+            e.Handled = true;
+        };
+        tile.DragLeave += (_, _) => tile.BorderBrush = outline;
+        tile.Drop += (_, e) =>
+        {
+            if (draggingDeckTile is { } from && from != index)
+            {
+                droppingDeckTile = index;
+                e.Effects = DragDropEffects.Move;
+            }
+            else e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        };
+        tile.PreviewKeyDown += (_, e) =>
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (Keyboard.Modifiers != ModifierKeys.Alt || key is not (Key.Left or Key.Right)) return;
+            MoveDeckTile(index, index + (key == Key.Left ? -1 : 1));
+            e.Handled = true;
+        };
+        var menu = new ContextMenu();
+        var delete = new MenuItem { Header = "삭제" };
+        delete.Click += (_, _) => { deckDraft!.RemoveAt(index); RenderDeck(); };
+        menu.Items.Add(delete);
+        tile.ContextMenu = menu;
+        return tile;
+    }
+
+    private void MoveDeckTile(int from, int to)
+    {
+        if (deckDraft is not { } entries || from == to || from < 0 || from >= entries.Count || to < 0 || to >= entries.Count) return;
+        var entry = entries[from];
+        entries.RemoveAt(from);
+        entries.Insert(to, entry);
+        RenderDeck();
+        ((Button)DeckTiles.Children[to]).Focus();
+    }
+
+    private static Button RunTile(DeckEntry entry, bool centered = false)
+    {
+        var button = TileButton(entry, centered, out var status);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         button.Click += async (_, _) =>
         {
@@ -212,22 +311,34 @@ internal partial class ProductPanel
     private static string DeckDescription(DeckEntry entry) => entry.LaunchTargets is { } targets
         ? $"프로젝트 런처 · 대상 {targets.Length}개" : DeckDialogs.ActionName(entry.Action);
 
-    private static DockPanel EntryLabel(DeckEntry entry, string message, out TextBlock status)
+    private static Button TileButton(DeckEntry entry, bool centered, out TextBlock status)
     {
-        var row = new DockPanel();
-        var icon = DeckDialogs.Icon(entry, 31);
-        icon.Margin = new Thickness(0, 0, 8, 0);
+        var row = new StackPanel { Orientation = centered ? Orientation.Vertical : Orientation.Horizontal };
+        var icon = DeckDialogs.Icon(entry, centered ? 30 : 31, tile: centered);
+        icon.Margin = centered ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 8, 0);
+        if (centered) icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(icon);
         var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var heading = new TextBlock { Text = entry.Name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var heading = new TextBlock { Text = entry.Name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis,
+            TextAlignment = centered ? TextAlignment.Center : TextAlignment.Left };
         label.Children.Add(heading);
-        status = new TextBlock { Text = message, FontSize = 11, TextWrapping = TextWrapping.Wrap,
-            FontWeight = FontWeights.Normal, Margin = new Thickness(0, 3, 0, 0) };
-        status.SetResourceReference(ForegroundProperty, "MutedBrush");
+        var missing = DeckRunner.HasPath(entry.Action) && !(entry.Action == DeckAction.Folder
+            ? System.IO.Directory.Exists(entry.Target) : System.IO.File.Exists(entry.Target));
+        status = new TextBlock { Text = missing ? "대상 확인 필요" : DeckDescription(entry), FontSize = 11, TextWrapping = TextWrapping.Wrap,
+            FontWeight = FontWeights.Normal, Margin = new Thickness(0, 3, 0, 0), TextAlignment = heading.TextAlignment };
+        status.SetResourceReference(ForegroundProperty, missing ? "ErrorBrush" : "MutedBrush");
         label.Children.Add(status);
         row.Children.Add(label);
-        return row;
+        var button = new Button { Content = row, ToolTip = entry.Target.Length == 0 ? entry.Name : entry.Target,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = centered ? 102 : 67, Margin = new Thickness(3), Padding = new Thickness(8) };
+        if (centered)
+        {
+            button.Background = DeckDialogs.TileFill(entry.Color);
+            button.BorderBrush = DeckDialogs.TileTint(entry.Color, "OutlineBrush", .30);
+        }
+        AutomationProperties.SetName(button, entry.Name);
+        return button;
     }
 
     private static Button CommandButton(string label, string accessibleName, Action click)
@@ -240,45 +351,29 @@ internal partial class ProductPanel
         return button;
     }
 
-    private void EditButton(DeckEntry? entry)
+    private void EditButton(int index)
     {
-        if (DeckDialogs.Edit(store, entry)) { DeckNotice.Text = ""; RenderDeck(); }
-    }
-
-    private void DeleteButton(DeckEntry entry)
-    {
-        if (MessageBox.Show($"‘{entry.Name}’ 버튼을 삭제할까요?", "DayBox", MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (deckDraft is not { } entries || DeckDialogs.Edit(index == entries.Count ? null : entries[index]) is not { } value) return;
+        if (index == entries.Count) entries.Add(value);
+        else entries[index] = value;
         DeckNotice.Text = "";
-        if (CalendarDialogs.TrySave(DeckNotice, () => store.DeleteDeckEntry(entry.Id))) RenderDeck();
+        RenderDeck();
     }
 
-    private void MoveButton(DeckEntry entry, DeckEntry? neighbor)
+    private void ApplyDeck_Click(object sender, RoutedEventArgs e)
     {
-        if (neighbor is null) return;
         DeckNotice.Text = "";
-        if (CalendarDialogs.TrySave(DeckNotice, () => store.SwapDeckEntries(entry.Id, neighbor.Id))) RenderDeck();
+        if (deckDraft is { } entries && CalendarDialogs.TrySave(DeckNotice, () => store.SaveDeckLayout(entries)))
+            SelectPanelTab(PanelTab.Deck);
     }
 
-    private void AddDeck_Click(object sender, RoutedEventArgs e) => EditButton(null);
+    private void OpenDeckSettings_Click(object sender, RoutedEventArgs e) => OpenDeckSettings();
 
     internal void OpenDeckSettings()
     {
+        deckDraft ??= store.ReadDeck();
         manageDeck = true;
-        ShowPage(DeckPage);
-    }
-
-    private void DeckColumns_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (DeckColumns.SelectedItem is not int columns || columns == deckPreferences.Columns) return;
-        var next = deckPreferences with { Columns = columns };
-        DeckNotice.Text = "";
-        if (CalendarDialogs.TrySave(DeckNotice, () => store.SaveDeckPreferences(next)))
-        {
-            deckPreferences = next;
-            UpdateDeckAndHomeLayout();
-        }
-        else DeckColumns.SelectedItem = deckPreferences.Columns;
+        ShowPage(DeckPage, SettingsSection.Deck);
     }
 
     private void HomeAgenda_Click(object sender, RoutedEventArgs e)

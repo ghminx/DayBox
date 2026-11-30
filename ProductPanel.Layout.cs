@@ -91,7 +91,7 @@ internal partial class ProductPanel
         {
             var fit = DesktopTile.RestoreBounds(DesktopTile.CaptureBounds(desktop.Bounds));
             desktop.Move(fit);
-            var next = new PanelAppearance(DesktopTile.CaptureBounds(fit), (int)PanelOpacity.Value);
+            var next = appearance with { Bounds = DesktopTile.CaptureBounds(fit), BackgroundOpacity = (int)PanelOpacity.Value };
             if (!CalendarDialogs.TrySave(LayoutNotice, () => store.SaveAppearance(next))) return;
             appearance = next;
             SetLayoutEditor(false);
@@ -106,6 +106,21 @@ internal partial class ProductPanel
             CancelLayout();
             e.Handled = true;
         }
+        else if (widgetDraft is not null && !movingWidget && e.Key == Key.Escape)
+        {
+            CancelWidgetSettings_Click(this, e);
+            e.Handled = true;
+        }
+        else if (deckDraft is not null && e.Key == Key.Escape)
+        {
+            Deck_Click(this, e);
+            e.Handled = true;
+        }
+        else if (settingsSection is not null && e.Key == Key.Escape)
+        {
+            ShowSavedTab();
+            e.Handled = true;
+        }
         base.OnPreviewKeyDown(e);
     }
 
@@ -114,10 +129,13 @@ internal partial class ProductPanel
         if (editingLayout) SetBackgroundOpacity((int)e.NewValue);
     }
 
-    private void SetBackgroundOpacity(int percent)
+    private void SetBackgroundOpacity(int percent) => SetBackgroundOpacity(percent, appearance.BackgroundColor);
+
+    private void SetBackgroundOpacity(int percent, string? color)
     {
         var alpha = percent / 100.0;
-        PanelFrame.Background = new SolidColorBrush(((SolidColorBrush)FindResource("PanelBrush")).Color) { Opacity = alpha };
+        var background = (SolidColorBrush)(color is null ? FindResource("PanelBrush") : BrushFrom(color));
+        PanelFrame.Background = new SolidColorBrush(background.Color) { Opacity = alpha };
         if (calendarDayFill is not null) calendarDayFill.Opacity = alpha;
         if (calendarWeekendFill is not null) calendarWeekendFill.Opacity = alpha;
     }

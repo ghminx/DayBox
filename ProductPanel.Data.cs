@@ -101,9 +101,7 @@ internal partial class ProductPanel
                 options = store.ReadOptions();
                 appearance = store.ReadAppearance();
                 homeWidgets = store.ReadHomeWidgets();
-                deckPreferences = store.ReadDeckPreferences();
                 manageDeck = false;
-                DeckColumns.SelectedItem = deckPreferences.Columns;
                 SetBackgroundOpacity(appearance.BackgroundOpacity);
                 RestorePlacement();
                 ShowSavedTab();
