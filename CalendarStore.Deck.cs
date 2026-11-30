@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace DayBox;
 
-internal enum DeckAction { App, File, Folder, Url, Volume, Mute, Media }
+internal enum DeckAction { App, File, Folder, Url, Volume, Mute, Media, Project }
 
-internal sealed record DeckEntry(long Id, string Name, DeckAction Action, string Target, string Icon, string Color, bool Favorite);
+internal sealed record DeckEntry(long Id, string Name, DeckAction Action, string Target, string Icon, string Color, bool Favorite,
+    DeckTarget[]? LaunchTargets = null);
 
 internal sealed record DeckPreferences(int Columns = 4);
 
@@ -22,8 +26,13 @@ internal sealed partial class CalendarStore
         using var reader = command.ExecuteReader();
         var entries = new List<DeckEntry>();
         while (reader.Read())
-            entries.Add(new DeckEntry(reader.GetInt64(0), reader.GetString(1), (DeckAction)reader.GetInt32(2),
-                reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetBoolean(6)));
+        {
+            var action = (DeckAction)reader.GetInt32(2);
+            var target = reader.GetString(3);
+            var launchTargets = action == DeckAction.Project ? ValidateLaunchTargets(JsonSerializer.Deserialize<DeckTarget[]>(target)) : null;
+            entries.Add(new DeckEntry(reader.GetInt64(0), reader.GetString(1), action,
+                launchTargets is null ? target : "", reader.GetString(4), reader.GetString(5), reader.GetBoolean(6), launchTargets));
+        }
         return entries;
     }
 
@@ -40,11 +49,20 @@ internal sealed partial class CalendarStore
         if (entry.Id != 0) command.Parameters.AddWithValue("$id", entry.Id);
         command.Parameters.AddWithValue("$name", entry.Name);
         command.Parameters.AddWithValue("$kind", (int)entry.Action);
-        command.Parameters.AddWithValue("$target", entry.Target);
+        command.Parameters.AddWithValue("$target", entry.Action == DeckAction.Project
+            ? JsonSerializer.Serialize(ValidateLaunchTargets(entry.LaunchTargets)) : entry.Target);
         command.Parameters.AddWithValue("$icon", entry.Icon);
         command.Parameters.AddWithValue("$color", entry.Color);
         command.Parameters.AddWithValue("$favorite", entry.Favorite);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
+    }
+
+    private static DeckTarget[] ValidateLaunchTargets(DeckTarget[]? targets)
+    {
+        if (targets is not { Length: >= 2 } || targets.Any(item => item is null || item.Target is null ||
+            !DeckTarget.CanOpen(item.Action) || DeckTarget.Validate(item.Action, item.Target) is not null))
+            throw new InvalidDataException("프로젝트 런처에는 올바른 앱·파일·폴더·URL을 두 개 이상 등록해야 합니다.");
+        return targets;
     }
 
     public void DeleteDeckEntry(long id)

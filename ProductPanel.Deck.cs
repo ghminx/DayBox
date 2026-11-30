@@ -141,7 +141,7 @@ internal partial class ProductPanel
             var row = new DockPanel();
             DockPanel.SetDock(commands, Dock.Right);
             row.Children.Add(commands);
-            row.Children.Add(EntryLabel(entry, entry.Favorite ? "홈 즐겨찾기" : DeckDialogs.ActionName(entry.Action), out _));
+            row.Children.Add(EntryLabel(entry, entry.Favorite ? $"홈 즐겨찾기 · {DeckDescription(entry)}" : DeckDescription(entry), out _));
             var border = new Border { Child = row, Margin = new Thickness(0, 2, 0, 4) };
             border.SetResourceReference(StyleProperty, "PanelCard");
             border.Padding = new Thickness(9, 7, 8, 7);
@@ -151,7 +151,7 @@ internal partial class ProductPanel
 
     private static Button RunTile(DeckEntry entry)
     {
-        var content = EntryLabel(entry, DeckDialogs.ActionName(entry.Action), out var status);
+        var content = EntryLabel(entry, DeckDescription(entry), out var status);
         var button = new Button { Content = content, ToolTip = entry.Target.Length == 0 ? entry.Name : entry.Target,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 67, Margin = new Thickness(3), Padding = new Thickness(8) };
         AutomationProperties.SetName(button, entry.Name);
@@ -162,8 +162,9 @@ internal partial class ProductPanel
             button.IsEnabled = false;
             try
             {
-                status.Text = await DeckRunner.RunAsync(entry);
-                status.SetResourceReference(ForegroundProperty, "SuccessBrush");
+                var result = await DeckRunner.RunAsync(entry);
+                status.Text = result.Message;
+                status.SetResourceReference(ForegroundProperty, result.HasError ? "ErrorBrush" : "SuccessBrush");
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
             {
@@ -179,6 +180,9 @@ internal partial class ProductPanel
         };
         return button;
     }
+
+    private static string DeckDescription(DeckEntry entry) => entry.LaunchTargets is { } targets
+        ? $"프로젝트 런처 · 대상 {targets.Length}개" : DeckDialogs.ActionName(entry.Action);
 
     private static DockPanel EntryLabel(DeckEntry entry, string message, out TextBlock status)
     {

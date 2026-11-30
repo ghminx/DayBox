@@ -40,6 +40,7 @@ internal sealed partial class CalendarStore
                 """;
             if (!Equals(command.ExecuteScalar(), 3L)) return false;
             store.ReadPanelConfiguration();
+            store.ReadDeck();
             return true;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26) { return false; }

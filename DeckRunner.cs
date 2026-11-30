@@ -15,22 +15,20 @@ internal static class DeckRunner
 
     public static string? ValidateTarget(DeckAction action, string target) => action switch
     {
-        DeckAction.App when !IsFullPath(target) || !IsApplication(target) => "앱의 전체 경로(.exe 또는 .lnk)를 입력하세요.",
-        DeckAction.File or DeckAction.Folder when !IsFullPath(target) => "대상의 전체 경로를 입력하세요.",
-        DeckAction.Url when !IsWebUrl(target, out _) => "http:// 또는 https://로 시작하는 주소를 입력하세요.",
         DeckAction.Volume when !TryVolume(target, out _) => "볼륨 변화량을 -100~100 사이의 0이 아닌 정수로 입력하세요.",
-        _ => null
+        _ => DeckTarget.Validate(action, target)
     };
 
-    public static async Task<string> RunAsync(DeckEntry entry)
+    public static async Task<DeckRunResult> RunAsync(DeckEntry entry)
     {
         var invalid = ValidateTarget(entry.Action, entry.Target);
         if (invalid is not null) throw new InvalidOperationException(invalid);
         return entry.Action switch
         {
-            DeckAction.App or DeckAction.File or DeckAction.Folder or DeckAction.Url => Open(entry.Action, entry.Target),
-            DeckAction.Volume or DeckAction.Mute => ChangeVolume(entry.Action, entry.Target),
-            DeckAction.Media => await ToggleMedia(),
+            DeckAction.App or DeckAction.File or DeckAction.Folder or DeckAction.Url => new(Open(entry.Action, entry.Target)),
+            DeckAction.Project when entry.LaunchTargets is { } targets => ProjectLauncher.Run(targets, target => Open(target.Action, target.Target)),
+            DeckAction.Volume or DeckAction.Mute => new(ChangeVolume(entry.Action, entry.Target)),
+            DeckAction.Media => new(await ToggleMedia()),
             _ => throw new InvalidOperationException("지원되지 않는 실행 동작입니다.")
         };
     }
@@ -42,20 +40,13 @@ internal static class DeckRunner
         if (action is DeckAction.App or DeckAction.File && !File.Exists(target))
             throw new InvalidOperationException("파일을 찾을 수 없습니다. 경로를 다시 지정하세요.");
 
-        if (action == DeckAction.Url && IsWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
+        if (action == DeckAction.Url && DeckTarget.TryWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
         var start = new ProcessStartInfo(target) { UseShellExecute = true };
         if (action == DeckAction.App) start.WorkingDirectory = Path.GetDirectoryName(target)!;
         try { using var process = Process.Start(start); }
         catch (Win32Exception ex) { throw new InvalidOperationException($"Windows에서 대상을 열 수 없습니다. {ex.Message}", ex); }
         return "열기 요청을 보냈습니다.";
     }
-
-    private static bool IsFullPath(string target) => target.Length > 0 && Path.IsPathFullyQualified(target);
-
-    private static bool IsApplication(string path) => Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".lnk";
-
-    private static bool IsWebUrl(string target, out Uri? uri) =>
-        Uri.TryCreate(target, UriKind.Absolute, out uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0;
 
     private static bool TryVolume(string target, out int delta) =>
         int.TryParse(target, NumberStyles.Integer, CultureInfo.InvariantCulture, out delta) && delta is >= -100 and <= 100 and not 0;
