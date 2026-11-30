@@ -13,6 +13,7 @@ internal partial class ProductPanel
     private HomeWidget[] homeWidgets = [];
     private readonly Dictionary<HomeWidgetKind, WebPanelWidget> webWidgets = [];
     private HomeWidget[]? widgetDraft;
+    private const string WidgetSpaceError = "넓은 배치 또는 좁은 배치에 공간이 부족합니다. 카드 위치나 크기를 조절해 주세요.";
     private HomeWidget[] EditedWidgets => widgetDraft ?? ActiveUserTab?.Widgets ?? homeWidgets;
     private bool movingWidget;
     private static bool IsWideHomeLayout(double width) => width >= 700;
@@ -44,7 +45,13 @@ internal partial class ProductPanel
 
     private void ApplyWidgetSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (widgetDraft is not { } draft || !CalendarDialogs.TrySave(HomeWidgetNotice, () =>
+        if (widgetDraft is not { } draft) return;
+        if (!WidgetGrid.CanApply(draft))
+        {
+            HomeWidgetNotice.Text = WidgetSpaceError;
+            return;
+        }
+        if (!CalendarDialogs.TrySave(HomeWidgetNotice, () =>
         {
             if (ActiveUserTab is { } tab) SaveUserTabWidgets(tab, draft);
             else
@@ -81,7 +88,7 @@ internal partial class ProductPanel
         for (var column = 0; column < columns; column++) HomeCards.ColumnDefinitions.Add(new ColumnDefinition());
         var slots = WidgetGrid.Arrange(widgets, wide);
         var usedRows = slots.Select(slot => slot.Y + slot.Height).DefaultIfEmpty().Max();
-        EnsureWidgetRows(Math.Min(WidgetGrid.MaxRows, usedRows + (edit ? 4 : 0)));
+        EnsureWidgetRows(usedRows + (edit ? 4 : 0));
 
         var noteNumber = 0;
         for (var index = 0; index < widgets.Length; index++)
@@ -233,13 +240,21 @@ internal partial class ProductPanel
         var widget = picked == HomeWidgetKind.Note
             ? new HomeWidget(picked, NoteId: Guid.NewGuid(), NoteText: "")
             : new HomeWidget(picked, FullWidth: WebWidgetSite.Supports(picked));
-        StageHomeWidgets([.. widgets, widget]);
+        HomeWidget[] next = [.. widgets, widget];
+        if (!WidgetGrid.CanApply(next))
+        {
+            HomeWidgetNotice.Text = WidgetSpaceError;
+            HomeScroll.ScrollToTop();
+            return;
+        }
+        StageHomeWidgets(next);
         HomeScroll.ScrollToEnd();
     }
 
     private void StageHomeWidgets(HomeWidget[] next)
     {
         widgetDraft = next;
+        HomeWidgetNotice.Text = "";
         RenderHome();
     }
 

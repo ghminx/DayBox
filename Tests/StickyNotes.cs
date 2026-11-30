@@ -19,6 +19,7 @@ try
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
     WidgetLayoutsSurviveRestartAndRestore(folder);
+    CrowdedLayoutSurvivesRestore(folder);
     DeckLayoutSavesAsOneTransaction(folder);
     BackupFormatTests.UpgradeV2AndReadItsBackup(folder);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
@@ -216,6 +217,29 @@ static void WidgetLayoutsSurviveRestartAndRestore(string folder)
     using (var input = other.OpenBackup(backupPath)) other.RestoreBackup(input, full: true);
     Check(other.ReadTheme().Mode == DayBoxTheme.Light && other.ReadHomeWidgets()[0] == agent,
         "전체 복원은 테마와 위젯 배치를 복원함");
+}
+
+static void CrowdedLayoutSurvivesRestore(string folder)
+{
+    using var source = new CalendarStore(Path.Combine(folder, "crowded-source.db"));
+    using var target = new CalendarStore(Path.Combine(folder, "crowded-target.db"));
+    var packed = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "기존 메모",
+        NarrowCell: new(0, 0, 3, WidgetGrid.MaxRows));
+    var extra = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "추가 메모");
+    HomeWidget[] widgets = [packed, extra];
+    Check(WidgetGrid.CanApply([packed]) && !WidgetGrid.CanApply(widgets), "추가와 적용 전에 두 폭의 배치 가능 여부를 확인함");
+
+    var backupPath = Path.Combine(folder, "crowded.daybox");
+    source.SaveHomeWidgets(widgets);
+    source.ExportBackup(backupPath);
+    using var backup = target.OpenBackup(backupPath);
+    target.RestoreBackup(backup, full: true);
+    var restored = target.ReadHomeWidgets();
+    var narrow = WidgetGrid.Arrange(restored, wide: false);
+    var wide = WidgetGrid.Arrange(restored, wide: true);
+    Check(restored.SequenceEqual(widgets) && narrow[0] == packed.NarrowCell && narrow[1].Y == WidgetGrid.MaxRows &&
+          !narrow[0].Overlaps(narrow[1]) && !wide[0].Overlaps(wide[1]) && target.ReadHomeWidgets()[1].NarrowCell is null,
+          "공간이 부족한 기존 백업을 복원한 뒤 카드를 누락하거나 임시 위치를 저장하지 않음");
 }
 
 static void DeckLayoutSavesAsOneTransaction(string folder)

@@ -21,7 +21,11 @@ internal static class WidgetGrid
         cell.X >= 0 && cell.Y >= 0 && cell.Width >= MinimumWidth(kind) && cell.Height >= MinimumHeight &&
         cell.X <= Columns(wide) - cell.Width && cell.Y <= MaxRows - cell.Height;
 
-    internal static WidgetCell[] Arrange(HomeWidget[] widgets, bool wide)
+    internal static WidgetCell[] Arrange(HomeWidget[] widgets, bool wide) => Arrange(widgets, wide, allowOverflow: true)!;
+
+    internal static bool CanApply(HomeWidget[] widgets) => Arrange(widgets, wide: false, allowOverflow: false) is not null;
+
+    private static WidgetCell[]? Arrange(HomeWidget[] widgets, bool wide, bool allowOverflow)
     {
         var slots = new WidgetCell?[widgets.Length];
         for (var index = 0; index < widgets.Length; index++)
@@ -33,7 +37,8 @@ internal static class WidgetGrid
         var order = Enumerable.Range(0, widgets.Length);
         if (!wide)
         {
-            var wideSlots = Arrange(widgets, true);
+            var wideSlots = Arrange(widgets, wide: true, allowOverflow);
+            if (wideSlots is null) return null;
             order = order.OrderBy(index => wideSlots[index].Y).ThenBy(index => wideSlots[index].X);
         }
 
@@ -68,7 +73,11 @@ internal static class WidgetGrid
                 slots[index] = candidate;
                 break;
             }
-            if (slots[index] is null) throw new InvalidOperationException("위젯을 배치할 공간이 없습니다.");
+            if (slots[index] is not null) continue;
+            if (!allowOverflow) return null;
+            // 이전 저장 구성의 카드를 보존하기 위한 편집 범위 밖 임시 배치
+            var bottom = slots.Max(cell => cell is null ? 0 : cell.Y + cell.Height);
+            slots[index] = new WidgetCell(0, Math.Max(MaxRows, bottom), width, height);
         }
         return slots.Select(cell => cell!).ToArray();
     }

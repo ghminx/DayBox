@@ -31,14 +31,17 @@ internal partial class ProductPanel
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), IsHitTestVisible = false };
         frame.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
         controls.Children.Add(frame);
-        AddHandle(0, 0, "이동");
-        for (var y = -1; y <= 1; y++)
-        for (var x = -1; x <= 1; x++)
+        if (WidgetGrid.Fits(slots[index], widget.Kind, wide))
         {
-            if (x == 0 && y == 0) continue;
-            var vertical = y < 0 ? "위 " : y > 0 ? "아래 " : "";
-            var horizontal = x < 0 ? "왼쪽 " : x > 0 ? "오른쪽 " : "";
-            AddHandle(x, y, $"{vertical}{horizontal}크기 조절");
+            AddHandle(0, 0, "이동");
+            for (var y = -1; y <= 1; y++)
+            for (var x = -1; x <= 1; x++)
+            {
+                if (x == 0 && y == 0) continue;
+                var vertical = y < 0 ? "위 " : y > 0 ? "아래 " : "";
+                var horizontal = x < 0 ? "왼쪽 " : x > 0 ? "오른쪽 " : "";
+                AddHandle(x, y, $"{vertical}{horizontal}크기 조절");
+            }
         }
 
         var menu = new ContextMenu();
@@ -130,7 +133,15 @@ internal partial class ProductPanel
             }
         }
 
-        void SaveDraftCells() => widgetDraft = EditedWidgets.Select((item, position) =>
-            wide ? item with { WideCell = slots[position] } : item with { NarrowCell = slots[position] }).ToArray();
+        void SaveDraftCells()
+        {
+            widgetDraft = EditedWidgets.Select((item, position) =>
+            {
+                var cell = slots[position];
+                if (!WidgetGrid.Fits(cell, item.Kind, wide)) return item;
+                return wide ? item with { WideCell = cell } : item with { NarrowCell = cell };
+            }).ToArray();
+            HomeWidgetNotice.Text = "";
+        }
     }
 }
