@@ -64,7 +64,7 @@ internal sealed class App : Application
         var settings = new Forms.ToolStripMenuItem("설정");
         settings.DropDownItems.Add("홈 위젯", null, (_, _) => ShowAndOpen(panel.OpenHomeSettings));
         settings.DropDownItems.Add("달력 설정", null, (_, _) => ShowAndOpen(panel.OpenSettings));
-        settings.DropDownItems.Add("덱 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
+        settings.DropDownItems.Add("Deck 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
         settings.DropDownItems.Add("데이터", null, (_, _) => ShowAndOpen(panel.OpenDataSettings));
         settings.DropDownItems.Add(new Forms.ToolStripSeparator());
         var startup = new Forms.ToolStripMenuItem("Windows 로그인 시 시작");

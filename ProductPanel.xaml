@@ -48,7 +48,7 @@
                             <ContextMenu>
                                 <MenuItem Header="홈 위젯" Click="HomeSettings_Click" />
                                 <MenuItem Header="달력 설정" Click="CalendarSettings_Click" />
-                                <MenuItem Header="덱 설정" Click="DeckSettings_Click" />
+                                <MenuItem Header="Deck 설정" Click="DeckSettings_Click" />
                                 <MenuItem Header="데이터" Click="DataSettings_Click" />
                                 <Separator />
                                 <MenuItem x:Name="LoginStartupItem" Header="Windows 로그인 시 시작" IsEnabled="False" Click="LoginStartup_Click" />
@@ -82,9 +82,11 @@
                     </Viewbox>
                     <TextBlock x:Name="BrandName" Text="DayBox" FontSize="17" FontWeight="Bold"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <Button x:Name="HomeTab" Content="홈" Click="Home_Click" />
-                    <Button x:Name="CalendarTab" Content="달력" Click="Calendar_Click" />
-                    <Button x:Name="DeckTab" Content="실행 덱" Click="Deck_Click" />
+                    <UniformGrid Rows="1" Columns="3">
+                        <Button x:Name="HomeTab" Content="Home" Click="Home_Click" />
+                        <Button x:Name="CalendarTab" Content="Calendar" Click="Calendar_Click" />
+                        <Button x:Name="DeckTab" Content="Deck" Click="Deck_Click" />
+                    </UniformGrid>
                 </StackPanel>
                 <StackPanel x:Name="UserTabStrip" Orientation="Horizontal" ClipToBounds="True" />
             </DockPanel>
@@ -152,7 +154,7 @@
                                         <Button DockPanel.Dock="Right" Content="덱 열기" Click="Deck_Click" Margin="2,0,0,0" />
                                         <TextBlock Text="즐겨찾기" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock x:Name="NoFavorites" Text="실행 덱에서 즐겨찾기를 지정하세요." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock x:Name="NoFavorites" Text="Deck에서 즐겨찾기를 지정하세요." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
                                     <UniformGrid x:Name="HomeFavorites" Columns="2" />
                                 </StackPanel>
                             </Border>

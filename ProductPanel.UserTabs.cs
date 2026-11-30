@@ -11,6 +11,7 @@ namespace DayBox;
 
 internal partial class ProductPanel
 {
+    private static readonly string[] BuiltinTabNames = ["Home", "Calendar", "Deck"];
     private UserTab[] userTabs = [];
     private UserTab? ActiveUserTab => userTabs.FirstOrDefault(tab => tab.Id == state.CustomTabId);
     private UserTab[]? tabStripSource;
@@ -159,9 +160,9 @@ internal partial class ProductPanel
         {
             var isBuiltin = state.CustomTabId is null;
             AddGroup("기본 탭", [
-                ("홈", isBuiltin && state.Tab == PanelTab.Home, () => SelectPanelTab(PanelTab.Home)),
-                ("달력", isBuiltin && state.Tab == PanelTab.Calendar, () => SelectPanelTab(PanelTab.Calendar)),
-                ("실행 덱", isBuiltin && state.Tab == PanelTab.Deck, () => SelectPanelTab(PanelTab.Deck))]);
+                ("Home", isBuiltin && state.Tab == PanelTab.Home, () => SelectPanelTab(PanelTab.Home)),
+                ("Calendar", isBuiltin && state.Tab == PanelTab.Calendar, () => SelectPanelTab(PanelTab.Calendar)),
+                ("Deck", isBuiltin && state.Tab == PanelTab.Deck, () => SelectPanelTab(PanelTab.Deck))]);
         }
         var tabs = userTabs.Skip(showAllTabs ? 0 : inlineTabCount);
         AddGroup("사용자 탭", tabs.Select(tab => (tab.Name, tab.Id == state.CustomTabId, (Action)(() => SelectUserTab(tab.Id)))));
@@ -262,7 +263,9 @@ internal partial class ProductPanel
 
     private bool SaveTabChanges(UserTab[] tabs, PanelState nextState, TextBlock error)
     {
-        if (tabs.Any(tab => !UserTab.IsValidName(tab.Name)))
+        if (tabs.Any(tab => !UserTab.IsValidName(tab.Name) ||
+            (BuiltinTabNames.Contains(tab.Name, StringComparer.OrdinalIgnoreCase) &&
+             !userTabs.Any(existing => existing.Id == tab.Id && existing.Name == tab.Name))))
         {
             error.Text = $"탭 이름은 기본 탭 이름과 달라야 하며 1~{UserTab.MaxNameLength}자로 입력해야 합니다.";
             return false;

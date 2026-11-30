@@ -57,8 +57,19 @@ internal partial class ProductPanel : UserControl
 
     private void UpdateLayoutMode()
     {
-        BrandName.Visibility = ActualWidth >= 500 ? Visibility.Visible : Visibility.Collapsed;
-        BrandMark.Visibility = ActualWidth >= 400 ? Visibility.Visible : Visibility.Collapsed;
+        BrandName.Visibility = ActualWidth >= 560 ? Visibility.Visible : Visibility.Collapsed;
+        BrandMark.Visibility = ActualWidth >= 410 ? Visibility.Visible : Visibility.Collapsed;
+        var compactTabs = ActualWidth < 500;
+        foreach (var tab in new[] { HomeTab, CalendarTab, DeckTab })
+        {
+            tab.Padding = compactTabs ? new Thickness(1, 5, 1, 5) : new Thickness(10, 5, 10, 5);
+            tab.Margin = compactTabs ? new Thickness(1, 2, 1, 2) : new Thickness(2);
+            tab.FontSize = compactTabs ? 12 : 13;
+        }
+        PanelMenuButton.Width = compactTabs ? 34 : double.NaN;
+        PanelMenuButton.Padding = compactTabs ? new Thickness(0) : new Thickness(12, 6, 12, 6);
+        foreach (Button tool in PanelTools.Children)
+            tool.Margin = compactTabs ? new Thickness(1, 2, 1, 2) : new Thickness(2);
         DockPanel.SetDock(CalendarNavigation, ActualWidth < 480 ? Dock.Bottom : Dock.Right);
         UpdateDeckAndHomeLayout();
         var narrow = ActualWidth < 540;

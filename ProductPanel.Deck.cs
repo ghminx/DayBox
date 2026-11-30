@@ -58,7 +58,7 @@ internal partial class ProductPanel
     private void RenderHome()
     {
         var tab = ActiveUserTab;
-        HomeHeading.Text = tab?.Name ?? "홈";
+        HomeHeading.Text = tab?.Name ?? "Home";
         HomeHeading.ToolTip = tab?.Name;
         HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
         EditTabWidgetsButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
@@ -114,7 +114,7 @@ internal partial class ProductPanel
         EmptyDeck.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DeckTiles.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckRows.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
-        DeckTitle.Text = manageDeck ? "덱 설정" : "실행 덱";
+        DeckTitle.Text = manageDeck ? "Deck 설정" : "Deck";
         DeckToolbar.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTiles.Children.Clear();
         DeckRows.Children.Clear();
