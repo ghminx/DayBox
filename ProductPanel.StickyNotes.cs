@@ -26,7 +26,8 @@ internal partial class ProductPanel
         var preview = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(note.NoteText) ? "편집을 눌러 메모를 작성하세요." : note.NoteText,
-            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 76
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxHeight = note.Size switch { WidgetSize.Small => 40, WidgetSize.Large => 160, _ => 76 }
         };
         preview.SetResourceReference(ForegroundProperty, "MutedBrush");
         content.Children.Add(preview);

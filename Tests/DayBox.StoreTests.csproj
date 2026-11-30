@@ -8,6 +8,8 @@
   <ItemGroup>
     <Compile Include="../CalendarStore*.cs" />
     <Compile Include="../PcResourceSnapshot.cs" />
+    <Compile Include="../AgentWidgetData.cs" />
+    <Compile Include="../ClaudeAgentBridge.cs" />
     <Compile Include="../ProjectLauncher.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>

@@ -16,14 +16,16 @@ internal partial class ProductPanel
         [(PcMetric.Cpu, "CPU"), (PcMetric.Ram, "RAM"), (PcMetric.Gpu, "GPU"), (PcMetric.Vram, "전용 VRAM")];
     private StackPanel? resourcePanel;
     private PcMetric shownMetrics;
+    private WidgetSize resourceSize;
     private PcMetric sampledMetrics;
     private CancellationTokenSource? resourceSampling;
     private PcResourceSnapshot? lastSnapshot;
     private readonly List<(TextBlock Name, TextBlock Value, ProgressBar Bar)> resourceRows = [];
 
-    private Border CreateResourceCard(PcMetric metrics)
+    private Border CreateResourceCard(PcMetric metrics, WidgetSize? size)
     {
         shownMetrics = metrics;
+        resourceSize = size ?? WidgetSize.Medium;
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = "PC 자원", FontSize = 16, FontWeight = FontWeights.Bold });
         resourcePanel = new StackPanel();
@@ -89,14 +91,16 @@ internal partial class ProductPanel
         if (resourcePanel is null) return;
         if (resourceRows.Count == 0) resourcePanel.Children.Clear();
         var index = 0;
-        if (shownMetrics.HasFlag(PcMetric.Cpu)) Add("CPU", snapshot.Cpu, FormatPercent(snapshot.Cpu));
+        if (shownMetrics.HasFlag(PcMetric.Cpu)) Add("CPU", snapshot.Cpu, resourceSize == WidgetSize.Large && snapshot.Cpu is not null
+            ? $"{FormatPercent(snapshot.Cpu)} · {Environment.ProcessorCount} 논리 프로세서" : FormatPercent(snapshot.Cpu));
         if (shownMetrics.HasFlag(PcMetric.Ram)) AddMemory("RAM", snapshot.RamUsed, snapshot.RamTotal);
         foreach (var gpu in snapshot.Gpus)
         {
             if (shownMetrics.HasFlag(PcMetric.Gpu)) Add($"GPU · {gpu.Name}", gpu.Utilization, FormatPercent(gpu.Utilization));
             if (shownMetrics.HasFlag(PcMetric.Vram)) AddMemory($"전용 VRAM · {gpu.Name}", gpu.DedicatedUsed, gpu.DedicatedTotal);
         }
-        if (index == 0) Add("외장 GPU", null, "표시할 장치 없음");
+        if (snapshot.Gpus.Length == 0 && (shownMetrics & (PcMetric.Gpu | PcMetric.Vram)) != 0)
+            Add("외장 GPU", null, "표시할 장치 없음");
         while (resourceRows.Count > index)
         {
             resourceRows.RemoveAt(index);
@@ -107,7 +111,13 @@ internal partial class ProductPanel
         {
             const double gibibyte = 1024 * 1024 * 1024;
             var percent = total is > 0 ? used / total * 100 : null;
-            var value = percent is null ? "지원 안 됨" : $"{FormatPercent(percent)} · {used / gibibyte:0.0} / {total / gibibyte:0.0} GiB";
+            var value = percent is null ? "지원 안 됨" : resourceSize switch
+            {
+                WidgetSize.Small => FormatPercent(percent),
+                WidgetSize.Large when total is { } capacity && used is { } occupied =>
+                    $"{FormatPercent(percent)} · {occupied / gibibyte:0.0} / {capacity / gibibyte:0.0} GiB · 여유 {Math.Max(0, capacity - occupied) / gibibyte:0.0} GiB",
+                _ => $"{FormatPercent(percent)} · {used / gibibyte:0.0} / {total / gibibyte:0.0} GiB"
+            };
             Add(label, percent, value);
         }
 
@@ -139,7 +149,7 @@ internal partial class ProductPanel
             meter.Value.Text = value;
             AutomationProperties.SetName(meter.Value, $"{label} {value}");
             meter.Bar.Value = Math.Clamp(percent ?? 0, 0, 100);
-            meter.Bar.Visibility = percent.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            meter.Bar.Visibility = percent.HasValue && resourceSize != WidgetSize.Small ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 

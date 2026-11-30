@@ -6,7 +6,11 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5 }
+internal enum WidgetSize { Small, Medium, Large }
+
+[Flags]
+internal enum AgentProvider { Codex = 1, Claude = 2, All = Codex | Claude }
 
 [Flags]
 internal enum PcMetric { Cpu = 1, Ram = 2, Gpu = 4, Vram = 8, All = Cpu | Ram | Gpu | Vram }
@@ -14,7 +18,9 @@ internal enum PcMetric { Cpu = 1, Ram = 2, Gpu = 4, Vram = 8, All = Cpu | Ram | 
 internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? NoteId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NoteText = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcMetric? ResourceMetrics = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcMetric? ResourceMetrics = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetSize? Size = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentProvider? AgentProviders = null);
 
 internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 {
@@ -26,6 +32,8 @@ internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 
 internal sealed partial class CalendarStore
 {
+    internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
+
     public HomeWidget[] ReadHomeWidgets()
     {
         HomeWidget[] defaults = [new(HomeWidgetKind.Agenda), new(HomeWidgetKind.Favorites)];
@@ -87,6 +95,9 @@ internal sealed partial class CalendarStore
         foreach (var widget in widgets)
         {
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
+            if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
+            if (widget.AgentProviders is { } agents &&
+                (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;
             if (widget.ResourceMetrics is { } metrics &&
                 (widget.Kind != HomeWidgetKind.PcResources || metrics == 0 || (metrics & ~PcMetric.All) != 0)) return false;
             if (widget.Kind == HomeWidgetKind.Note)

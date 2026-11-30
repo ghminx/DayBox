@@ -24,6 +24,7 @@ internal sealed class App : Application
     {
         try
         {
+            if (TryCaptureClaude(args)) return;
             var isolated = args is ["--data-directory", _];
             var directory = isolated ? args[1]
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBox");
@@ -45,6 +46,28 @@ internal sealed class App : Application
         {
             MessageBox.Show(ex.Message, "DayBox 시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private static bool TryCaptureClaude(string[] args)
+    {
+        var mode = args.Length > 0 ? args[0] : "";
+        if (mode is not ("--claude-status-line" or "--claude-hook")) return false;
+        try
+        {
+            var directory = args is [_, "--data-directory", var testDirectory] ? testDirectory :
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBox");
+            using var payload = JsonDocument.Parse(Console.In.ReadToEnd());
+            var hook = mode == "--claude-hook";
+            if (!ClaudeAgentBridge.Capture(Path.Combine(directory, "AgentObservations"), payload.RootElement, hook, DateTimeOffset.UtcNow))
+                Environment.ExitCode = 1;
+            else if (!hook)
+                Console.WriteLine("Claude Code · DayBox");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Environment.ExitCode = 1;
+        }
+        return true;
     }
 
     private void RunPanel(string path, bool allowLoginRegistration)

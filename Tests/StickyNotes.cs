@@ -8,6 +8,9 @@ try
     BackupRespectsTheSelectedRestoreScope(folder);
     PcResourceTests.ShowOnlyDiscreteGraphics();
     PcResourceTests.RestoreMetricChoices(folder);
+    AgentWidgetTests.ReadCodexQuotaAndSession();
+    AgentWidgetTests.ObserveClaudeAndRestoreSizes(folder);
+    AgentWidgetTests.KeepEachClaudeLimitUntilReset(folder);
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);

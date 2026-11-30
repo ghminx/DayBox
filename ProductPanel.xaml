@@ -164,6 +164,8 @@
                                     <TextBlock Text="시계" FontSize="16" FontWeight="Bold" />
                                     <TextBlock x:Name="WidgetClock" FontSize="28" FontWeight="SemiBold" Margin="0,8,0,0"
                                                Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime" />
+                                    <TextBlock x:Name="WidgetClockDate" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0"
+                                               Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
                         </Grid>

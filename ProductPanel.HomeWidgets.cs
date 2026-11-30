@@ -38,6 +38,7 @@ internal partial class ProductPanel
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
         resourcePanel = null;
+        agentPanel = null;
         var tab = ActiveUserTab;
         var widgets = tab?.Widgets ?? homeWidgets;
         EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -63,7 +64,8 @@ internal partial class ProductPanel
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab!.Id, widget, NoteName(++noteNumber)),
-                HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
+                HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, widget.Size),
+                HomeWidgetKind.Agents => CreateAgentCard(widget.Size ?? WidgetSize.Medium, widget.AgentProviders ?? AgentProvider.All),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             Grid.SetRow(card, row);
@@ -80,6 +82,7 @@ internal partial class ProductPanel
             else column = 1;
         }
         UpdateResourceSampling();
+        UpdateAgentSampling();
     }
 
     private void RenderHomeWidgetSettings(HomeWidget? focus = null)
@@ -113,8 +116,11 @@ internal partial class ProductPanel
             controls.Children.Add(changeWidth);
             controls.Children.Add(up);
             controls.Children.Add(down);
+            controls.Children.Add(CommandButton("크기", $"{name} 크기, 현재 {SizeName(widget.Size ?? WidgetSize.Medium)}", () => EditWidgetSize(position)));
             if (widget.Kind == HomeWidgetKind.PcResources)
                 controls.Children.Add(CommandButton("지표", "PC 자원 표시 지표", () => EditResourceMetrics(position)));
+            if (widget.Kind == HomeWidgetKind.Agents)
+                controls.Children.Add(CommandButton("제공자", "AI 에이전트 제공자", () => EditAgentProviders(position)));
             controls.Children.Add(CommandButton("제거", $"{name} 제거", () =>
             {
                 if (widget.Kind != HomeWidgetKind.Note || ConfirmStickyNoteRemoval(name)) RemoveHomeWidget(position);
@@ -165,10 +171,38 @@ internal partial class ProductPanel
         {
             var widget = widgetKind == HomeWidgetKind.Note
                 ? new HomeWidget(widgetKind, NoteId: Guid.NewGuid(), NoteText: "")
-                : new HomeWidget(widgetKind);
+                : new HomeWidget(widgetKind, FullWidth: widgetKind == HomeWidgetKind.Agents);
             SaveHomeWidgets([.. widgets, widget], widget);
         }
     }
+
+    private void EditWidgetSize(int position)
+    {
+        var widgets = EditedWidgets;
+        var form = new StackPanel { Margin = new Thickness(18) };
+        var (window, error) = CalendarDialogs.CreateWindow("위젯 크기", form, 340, null);
+        foreach (var size in Enum.GetValues<WidgetSize>())
+        {
+            form.Children.Add(CalendarDialogs.DialogButton(SizeName(size), () =>
+            {
+                var next = (HomeWidget[])widgets.Clone();
+                next[position] = next[position] with { Size = size, FullWidth = size != WidgetSize.Small };
+                if (SaveHomeWidgets(next, next[position])) window.DialogResult = true;
+                else error.Text = HomeWidgetNotice.Text;
+            }));
+        }
+        form.Children.Add(error);
+        form.Children.Add(new Button { Content = "취소", IsCancel = true });
+        window.ShowDialog();
+    }
+
+    private static string SizeName(WidgetSize size) => size switch
+    {
+        WidgetSize.Small => "작게",
+        WidgetSize.Medium => "중간",
+        WidgetSize.Large => "크게",
+        _ => throw new ArgumentOutOfRangeException(nameof(size))
+    };
 
     private void MoveHomeWidget(int index, int step)
     {
@@ -219,6 +253,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Clock => "시계",
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.PcResources => "PC 자원",
+        HomeWidgetKind.Agents => "AI 에이전트",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

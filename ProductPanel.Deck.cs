@@ -15,6 +15,8 @@ internal partial class ProductPanel
     private DateTime agendaRefreshedAt;
     private bool manageDeck;
     private bool panelVisible = true;
+    private WidgetSize? agendaSize;
+    private WidgetSize? clockSize;
 
     private void InitializeDeckAndHome()
     {
@@ -26,6 +28,9 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateResourceSampling();
         Unloaded += (_, _) => StopResourceSampling();
         Dispatcher.ShutdownStarted += (_, _) => StopResourceSampling();
+        Loaded += (_, _) => UpdateAgentSampling();
+        Unloaded += (_, _) => StopAgentSampling();
+        Dispatcher.ShutdownStarted += (_, _) => StopAgentSampling();
         InitializeDeckAudio();
         HomeCards.SizeChanged += (_, e) =>
         {
@@ -46,6 +51,7 @@ internal partial class ProductPanel
     {
         homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
         UpdateResourceSampling();
+        UpdateAgentSampling();
         UpdateDeckAudio();
     }
 
@@ -60,6 +66,9 @@ internal partial class ProductPanel
     private void RenderHome()
     {
         var tab = ActiveUserTab;
+        var widgets = tab?.Widgets ?? homeWidgets;
+        agendaSize = widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Agenda)?.Size;
+        clockSize = widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Clock)?.Size;
         HomeHeading.Text = tab?.Name ?? "Home";
         HomeHeading.ToolTip = tab?.Name;
         HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
@@ -67,18 +76,25 @@ internal partial class ProductPanel
         EmptyWidgetsText.Text = tab is null ? "설정의 홈 위젯에서 표시할 위젯을 추가할 수 있습니다." : "위젯 편집에서 이 탭에 표시할 위젯을 추가하세요.";
         LayoutHomeWidgets();
         UpdateHomeTime(refreshAgenda: true);
-        if (!(tab?.Widgets ?? homeWidgets).Any(widget => widget.Kind == HomeWidgetKind.Favorites)) return;
+        if (widgets.FirstOrDefault(widget => widget.Kind == HomeWidgetKind.Favorites) is not { } favorites) return;
         var entries = store.ReadDeck().Where(entry => entry.Favorite).ToList();
         NoFavorites.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavorites.Children.Clear();
-        foreach (var entry in entries) HomeFavorites.Children.Add(RunTile(entry));
+        var visibleCount = favorites.Size switch { WidgetSize.Small => 2, WidgetSize.Medium => 4, WidgetSize.Large => 8, _ => entries.Count };
+        foreach (var entry in entries.Take(visibleCount)) HomeFavorites.Children.Add(RunTile(entry));
     }
 
     private void UpdateHomeTime(bool refreshAgenda = false)
     {
         var now = DateTime.Now;
         HomeClock.Text = now.ToString("HH:mm:ss", Korean);
-        if (HomeClockCard.Parent is not null) WidgetClock.Text = HomeClock.Text;
+        if (HomeClockCard.Parent is not null)
+        {
+            WidgetClock.Text = HomeClock.Text;
+            WidgetClock.FontSize = clockSize switch { WidgetSize.Small => 21, WidgetSize.Large => 36, _ => 28 };
+            WidgetClockDate.Visibility = clockSize is WidgetSize.Medium or WidgetSize.Large ? Visibility.Visible : Visibility.Collapsed;
+            WidgetClockDate.Text = clockSize == WidgetSize.Large ? now.ToString("yyyy년 M월 d일 dddd", Korean) : now.ToString("M월 d일 dddd", Korean);
+        }
         if (refreshAgenda || now < agendaRefreshedAt || now.Date != agendaRefreshedAt.Date ||
             now - agendaRefreshedAt >= TimeSpan.FromSeconds(15))
             RenderHomeAgenda(now);
@@ -93,8 +109,9 @@ internal partial class ProductPanel
         var items = store.ReadSchedules(today, today.AddDays(1));
         HomeAgenda.Children.Clear();
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
-        foreach (var item in items.Take(4)) HomeAgenda.Children.Add(Detail(Describe(item, today)));
-        if (items.Count > 4) HomeAgenda.Children.Add(Detail($"외 {items.Count - 4}건"));
+        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 8, _ => 4 };
+        foreach (var item in items.Take(visibleCount)) HomeAgenda.Children.Add(Detail(Describe(item, today)));
+        if (items.Count > visibleCount) HomeAgenda.Children.Add(Detail($"외 {items.Count - visibleCount}건"));
         TodayAgendaButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var next = store.ReadNextSchedule(now);
         HomeNext.Text = next is null ? "예정된 일정이 없습니다." :
