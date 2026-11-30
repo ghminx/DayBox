@@ -264,7 +264,7 @@ internal partial class ProductPanel
             AgentExecutables.Open(executable, session, claude);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or ArgumentException)
-        { MessageBox.Show(ex.Message, "AI 에이전트 열기", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        { CalendarDialogs.Alert("AI 에이전트 열기", ex.Message); }
     }
 
     private void EditAgentProviders(int position)

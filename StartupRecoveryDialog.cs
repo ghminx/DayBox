@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 
 namespace DayBox;
 
@@ -34,20 +33,17 @@ internal static class StartupRecoveryDialog
         void ChooseBackup()
         {
             var folder = Path.Combine(Path.GetDirectoryName(databasePath)!, "Backups");
-            var picker = new OpenFileDialog
-            {
-                Title = "DayBox 백업 선택", Filter = "DayBox 백업 (*.daybox)|*.daybox",
-                InitialDirectory = Directory.Exists(folder) ? folder : Path.GetDirectoryName(databasePath)
-            };
-            if (picker.ShowDialog(window) != true) return;
+            var file = DayBoxFilePicker.Pick("DayBox 백업 선택", DayBoxFilePicker.Mode.OpenFile, window,
+                Directory.Exists(folder) ? folder : Path.GetDirectoryName(databasePath), extensions: [".daybox"]);
+            if (file is null) return;
             backup?.Dispose();
             backup = null;
             selection.Text = error.Text = "";
             apply.IsEnabled = false;
             try
             {
-                backup = CalendarStore.ReadBackup(picker.FileName);
-                selection.Text = $"{Path.GetFileName(picker.FileName)}\n" +
+                backup = CalendarStore.ReadBackup(file);
+                selection.Text = $"{Path.GetFileName(file)}\n" +
                     $"백업 시각  {backup.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}\n" +
                     $"일정 {backup.Counts.Schedules}건 · 실행 버튼 {backup.Counts.Buttons}개 및 화면 설정";
                 apply.IsEnabled = true;

@@ -75,7 +75,8 @@ internal sealed class App : Application
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidDataException or UnauthorizedAccessException or
                                    InvalidOperationException or SqliteException or JsonException or ArgumentException)
         {
-            MessageBox.Show(ex.Message, "DayBox 시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (Current?.Resources.Contains("DayBoxFont") == true) CalendarDialogs.Alert("시작 오류", ex.Message);
+            else MessageBox.Show(ex.Message, "DayBox 시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -211,7 +212,7 @@ internal sealed class App : Application
             try { LoginStartup.SetEnabled(!LoginStartup.IsEnabled()); }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException or InvalidOperationException)
             {
-                MessageBox.Show(ex.Message, "DayBox 로그인 자동 시작", MessageBoxButton.OK, MessageBoxImage.Error);
+                CalendarDialogs.Alert("로그인 자동 시작", ex.Message);
             }
             RefreshLoginStartup();
         }

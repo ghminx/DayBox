@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Forms = System.Windows.Forms;
 
 namespace DayBox;
 
@@ -26,12 +25,49 @@ internal sealed class DayBoxColorField : Button
         Click += (_, _) =>
         {
             var initial = ((SolidColorBrush)swatch.Background).Color;
-            using var picker = new Forms.ColorDialog
+            var form = new StackPanel { Margin = new Thickness(18) };
+            var (window, error) = CalendarDialogs.CreateWindow("색상 선택", form, 380, Window.GetWindow(this));
+            var preview = new Border { Height = 38, CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(initial) };
+            var hex = CalendarDialogs.Input($"#{initial.R:X2}{initial.G:X2}{initial.B:X2}");
+            hex.MaxLength = 7;
+            form.Children.Add(preview);
+            CalendarDialogs.AddField(form, "색상 코드", hex);
+            var channels = new[] { Channel("빨강", initial.R), Channel("초록", initial.G), Channel("파랑", initial.B) };
+            var updating = false;
+            hex.TextChanged += (_, _) =>
             {
-                FullOpen = true, Color = System.Drawing.Color.FromArgb(initial.R, initial.G, initial.B)
+                if (!CalendarOptions.IsColor(hex.Text)) return;
+                preview.Background = ProductPanel.BrushFrom(hex.Text);
+                if (updating || preview.Background is not SolidColorBrush brush) return;
+                updating = true;
+                channels[0].Value = brush.Color.R;
+                channels[1].Value = brush.Color.G;
+                channels[2].Value = brush.Color.B;
+                updating = false;
+                error.Text = "";
             };
-            if (picker.ShowDialog() == Forms.DialogResult.OK)
-                Value = $"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
+            foreach (var channel in channels) channel.ValueChanged += (_, _) =>
+            {
+                if (updating) return;
+                updating = true;
+                hex.Text = $"#{(int)channels[0].Value:X2}{(int)channels[1].Value:X2}{(int)channels[2].Value:X2}";
+                updating = false;
+                error.Text = "";
+            };
+            form.Children.Add(error);
+            CalendarDialogs.AddActions(form, window, "색상 적용", () =>
+            {
+                if (CalendarOptions.IsColor(hex.Text)) window.DialogResult = true;
+                else error.Text = "색상 코드를 #RRGGBB 형식으로 입력하세요.";
+            });
+            if (window.ShowDialog() == true) Value = hex.Text;
+
+            Slider Channel(string name, byte initialValue)
+            {
+                var slider = new Slider { Minimum = 0, Maximum = 255, Value = initialValue, IsSnapToTickEnabled = true, TickFrequency = 1 };
+                CalendarDialogs.AddField(form, name, slider);
+                return slider;
+            }
         };
     }
 

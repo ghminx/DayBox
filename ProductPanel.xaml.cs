@@ -269,7 +269,7 @@ internal partial class ProductPanel : UserControl
         try { store.SaveOptions(next); }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
-            MessageBox.Show(ex.Message, "달력 보기 저장 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+            CalendarDialogs.Alert("달력 보기 저장 실패", ex.Message);
             return;
         }
         options = next;
@@ -327,7 +327,7 @@ internal partial class ProductPanel : UserControl
         try { store.SavePanelState(next); }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
-            MessageBox.Show(ex.Message, "DayBox 표시 상태 저장 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+            CalendarDialogs.Alert("표시 상태 저장 실패", ex.Message);
             return false;
         }
         state = next;

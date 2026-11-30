@@ -51,10 +51,10 @@ internal partial class ProductPanel
             else
             {
                 desktop.Move(before);
-                MessageBox.Show(LayoutNotice.Text, "DayBox 위치·크기 초기화", MessageBoxButton.OK, MessageBoxImage.Error);
+                CalendarDialogs.Alert("위치·크기 초기화", LayoutNotice.Text);
             }
         }
-        catch (Win32Exception ex) { MessageBox.Show(ex.Message, "DayBox 위치·크기 초기화", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Win32Exception ex) { CalendarDialogs.Alert("위치·크기 초기화", ex.Message); }
     }
 
     internal void RestorePlacement()

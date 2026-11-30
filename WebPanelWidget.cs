@@ -128,11 +128,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
             return;
         }
         var host = new Grid();
-        var window = new Window
-        {
-            Title = "DayBox · " + site.Title, Width = 950, Height = 665, MinWidth = 360, MinHeight = 350,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen, Content = host
-        };
+        var (window, _) = CalendarDialogs.CreateWindow(site.Title, host, 950, null, height: 665, minWidth: 360, minHeight: 350);
         browserWindow = window;
         window.Closing += (_, args) =>
         {
@@ -302,11 +298,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
         }
 
         var browser = new WebView2();
-        var window = new Window
-        {
-            Title = "DayBox · 삼성 계정 로그인", Width = 520, Height = 720, MinWidth = 360, MinHeight = 420,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen, Content = browser
-        };
+        var (window, _) = CalendarDialogs.CreateWindow("삼성 계정 로그인", browser, 520, null, height: 720, minWidth: 360, minHeight: 420);
         signInWindow = window;
         window.Closed += (_, _) =>
         {

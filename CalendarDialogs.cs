@@ -411,22 +411,33 @@ internal static class CalendarDialogs
         }
     }
 
-    internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner, TextBlock? subtitle = null)
+    internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner,
+        TextBlock? subtitle = null, int height = 0, int minWidth = 0, int minHeight = 0)
     {
+        var resizable = height > 0;
         var window = new Window
         {
-            Title = $"DayBox · {title}", Width = width, SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize, FontFamily = App.UiFont, FontSize = 13,
-            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+            Title = $"DayBox · {title}", Width = width, Height = resizable ? height : double.NaN,
+            MinWidth = minWidth, MinHeight = minHeight, SizeToContent = resizable ? SizeToContent.Manual : SizeToContent.Height,
+            ResizeMode = resizable ? ResizeMode.CanResize : ResizeMode.NoResize, FontFamily = App.UiFont, FontSize = 13,
+            WindowStyle = WindowStyle.None, AllowsTransparency = !resizable, Background = Brushes.Transparent,
             MaxHeight = SystemParameters.WorkArea.Height, MaxWidth = SystemParameters.WorkArea.Width,
             WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
             ShowInTaskbar = owner is null
         };
+        if (resizable)
+        {
+            window.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
+            System.Windows.Shell.WindowChrome.SetWindowChrome(window, new System.Windows.Shell.WindowChrome
+            {
+                CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0)
+            });
+        }
         window.SetResourceReference(Control.ForegroundProperty, "TextBrush");
         if (owner is not null) window.Owner = owner;
 
         var body = new DockPanel();
-        window.Content = new Border { Child = body, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14) };
+        window.Content = new Border { Child = body, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(resizable ? 0 : 14) };
         ((Border)window.Content).SetResourceReference(Border.BackgroundProperty, "PanelBrush");
         ((Border)window.Content).SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
         var header = new DockPanel { Margin = new Thickness(18, 16, 18, 0) };
@@ -446,7 +457,12 @@ internal static class CalendarDialogs
             subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             labels.Children.Add(subtitle);
         }
-        labels.MouseLeftButtonDown += (_, e) => { if (e.LeftButton == MouseButtonState.Pressed) window.DragMove(); };
+        labels.MouseLeftButtonDown += (_, e) =>
+        {
+            if (resizable && e.ClickCount == 2)
+                window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            else if (e.LeftButton == MouseButtonState.Pressed && window.WindowState == WindowState.Normal) window.DragMove();
+        };
         header.Children.Add(labels);
         var divider = new Border { Height = 1, Margin = new Thickness(18, 11, 18, 0) };
         divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
@@ -454,6 +470,19 @@ internal static class CalendarDialogs
         body.Children.Add(divider);
         body.Children.Add(content);
         return (window, ErrorText());
+    }
+
+    internal static void Alert(string title, string message, Window? owner = null)
+    {
+        var body = new StackPanel { Margin = new Thickness(18) };
+        var (window, _) = CreateWindow(title, body, 410, owner);
+        body.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        var ok = DialogButton("확인", window.Close);
+        ok.IsDefault = true;
+        ok.HorizontalAlignment = HorizontalAlignment.Right;
+        ok.Margin = new Thickness(0, 14, 0, 0);
+        body.Children.Add(ok);
+        window.ShowDialog();
     }
 
     internal static bool Confirm(string title, string message, string action, Window? owner = null)

@@ -8,7 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
 
 namespace DayBox;
 
@@ -226,13 +225,10 @@ internal static class DeckDialogs
         }
         var chooseImage = CalendarDialogs.DialogButton("이미지 선택", () =>
         {
-            var dialog = new OpenFileDialog
-            {
-                Title = "버튼 아이콘 이미지 선택", CheckFileExists = true,
-                Filter = "이미지 (*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.tif;*.tiff"
-            };
-            if (dialog.ShowDialog(window) != true) return;
-            try { selectedIcon = DeckIconImage.Import(dialog.FileName); }
+            var file = DayBoxFilePicker.Pick("버튼 아이콘 이미지 선택", DayBoxFilePicker.Mode.OpenFile, window,
+                extensions: [".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif", ".tif", ".tiff"]);
+            if (file is null) return;
+            try { selectedIcon = DeckIconImage.Import(file); }
             catch (Exception ex) when (DeckIconImage.IsImageError(ex))
             {
                 error.Text = ex is FormatException ? ex.Message : "이미지를 읽을 수 없습니다. 지원되는 이미지 파일을 선택하세요.";
@@ -488,14 +484,12 @@ internal static class DeckDialogs
             var action = currentAction();
             if (action == DeckAction.Folder)
             {
-                var dialog = new OpenFolderDialog { Title = "폴더 선택" };
-                if (dialog.ShowDialog(window) == true) target.Text = dialog.FolderName;
+                if (DayBoxFilePicker.Pick("폴더 선택", DayBoxFilePicker.Mode.OpenFolder, window, target.Text) is { } folder) target.Text = folder;
             }
             else
             {
-                var dialog = new OpenFileDialog { Title = "파일 선택", CheckFileExists = true, DereferenceLinks = false,
-                    Filter = action == DeckAction.App ? "앱 또는 바로가기 (*.exe;*.lnk)|*.exe;*.lnk" : "모든 파일 (*.*)|*.*" };
-                if (dialog.ShowDialog(window) == true) target.Text = dialog.FileName;
+                var extensions = action == DeckAction.App ? new[] { ".exe", ".lnk" } : Array.Empty<string>();
+                if (DayBoxFilePicker.Pick("파일 선택", DayBoxFilePicker.Mode.OpenFile, window, target.Text, extensions: extensions) is { } file) target.Text = file;
             }
         });
         browse.Margin = new Thickness(6, 0, 0, 0);

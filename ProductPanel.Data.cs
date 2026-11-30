@@ -3,13 +3,11 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using Microsoft.Win32;
 
 namespace DayBox;
 
 internal partial class ProductPanel
 {
-    private const string BackupFilter = "DayBox 백업 (*.daybox)|*.daybox";
     private string? lastExportName;
     private (string File, bool Full)? restoreUndo;
     internal event Action? RestoredStateChanged;
@@ -84,16 +82,13 @@ internal partial class ProductPanel
         void Export()
         {
             error.Text = status.Text = "";
-            var picker = new SaveFileDialog
-            {
-                Title = "DayBox 백업 내보내기", FileName = $"DayBox-{DateTime.Now:yyyyMMdd-HHmmss}",
-                Filter = BackupFilter, DefaultExt = ".daybox", AddExtension = true
-            };
-            if (picker.ShowDialog() != true) return;
+            var file = DayBoxFilePicker.Pick("DayBox 백업 내보내기", DayBoxFilePicker.Mode.SaveFile,
+                suggestedName: $"DayBox-{DateTime.Now:yyyyMMdd-HHmmss}", extensions: [".daybox"]);
+            if (file is null) return;
             try
             {
-                store.ExportBackup(picker.FileName);
-                lastExportName = Path.GetFileName(picker.FileName);
+                store.ExportBackup(file);
+                lastExportName = Path.GetFileName(file);
                 exported.Text = lastExportName;
                 status.Text = $"백업을 저장했습니다. {lastExportName}";
             }
@@ -103,13 +98,13 @@ internal partial class ProductPanel
         void PickBackup()
         {
             error.Text = status.Text = "";
-            var picker = new OpenFileDialog { Title = "DayBox 백업 선택", Filter = BackupFilter };
-            if (picker.ShowDialog() != true) return;
+            var file = DayBoxFilePicker.Pick("DayBox 백업 선택", DayBoxFilePicker.Mode.OpenFile, extensions: [".daybox"]);
+            if (file is null) return;
 
             try
             {
-                using var backup = store.OpenBackup(picker.FileName);
-                if (ConfirmBackup(backup, Path.GetFileName(picker.FileName)) is not { } full) return;
+                using var backup = store.OpenBackup(file);
+                if (ConfirmBackup(backup, Path.GetFileName(file)) is not { } full) return;
                 var safety = store.RestoreBackup(backup, full);
                 restoreUndo = (safety, full);
                 undo.Visibility = Visibility.Visible;
