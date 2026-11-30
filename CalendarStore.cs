@@ -40,7 +40,8 @@ internal sealed record CalendarOptions
 internal sealed partial class CalendarStore : IDisposable
 {
     private const int ApplicationId = 0x44415942; // DAYB
-    private const int SchemaVersion = 2;
+    private const int DeckSchemaVersion = 2;
+    private const int SchemaVersion = 3;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
     private readonly SqliteConnection connection;
 
@@ -71,16 +72,19 @@ internal sealed partial class CalendarStore : IDisposable
         command.CommandText = "PRAGMA user_version";
         var version = (long)command.ExecuteScalar()!;
         if (id == ApplicationId && version == SchemaVersion) return;
+        if (id == ApplicationId && version > SchemaVersion)
+            throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
 
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'";
         var isNew = id == 0 && version == 0 && (long)command.ExecuteScalar()! == 0;
-        if (!isNew && (id != ApplicationId || version != 1))
+        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion)))
             throw new InvalidDataException("현재 DayBox에서 사용할 수 없는 데이터베이스입니다.");
 
         if (!isNew)
         {
             var directory = Path.GetDirectoryName(Path.GetFullPath(connection.DataSource))!;
-            var path = Path.Combine(directory, $"daybox-before-v2-{DateTime.UtcNow:yyyyMMdd-HHmmssfffffff}.db");
+            var upgradeVersion = version == 1 ? DeckSchemaVersion : SchemaVersion;
+            var path = Path.Combine(directory, $"daybox-before-v{upgradeVersion}-{DateTime.UtcNow:yyyyMMdd-HHmmssfffffff}.db");
             using var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ConnectionString);
             snapshot.Open();
             connection.BackupDatabase(snapshot);
@@ -104,7 +108,9 @@ internal sealed partial class CalendarStore : IDisposable
             """;
             command.ExecuteNonQuery();
         }
-        command.CommandText = $"""
+        if (version < DeckSchemaVersion)
+        {
+            command.CommandText = """
             CREATE TABLE deck_entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -115,8 +121,10 @@ internal sealed partial class CalendarStore : IDisposable
                 position INTEGER NOT NULL,
                 favorite INTEGER NOT NULL CHECK (favorite IN (0, 1))
             );
-            PRAGMA user_version = {SchemaVersion};
             """;
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = $"PRAGMA user_version = {SchemaVersion}";
         command.ExecuteNonQuery();
         transaction.Commit();
     }

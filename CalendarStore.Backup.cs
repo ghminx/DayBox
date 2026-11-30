@@ -166,7 +166,8 @@ internal sealed partial class CalendarStore
         var version = (long)command.ExecuteScalar()!;
         if (version > SchemaVersion)
             throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
-        if (version != SchemaVersion) throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
+        if (version is not (DeckSchemaVersion or SchemaVersion))
+            throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
     }
 
     private DateTimeOffset VerifyBackup()

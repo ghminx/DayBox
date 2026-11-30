@@ -11,6 +11,8 @@ try
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
+    BackupFormatTests.UpgradeV2AndReadItsBackup(folder);
+    BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
 }
 finally
 {
