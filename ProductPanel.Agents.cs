@@ -223,13 +223,15 @@ internal partial class ProductPanel
             var active = reading.Sessions.FirstOrDefault(session => session.Active);
             var completed = reading.Sessions.Where(session => session.CompletedAt is not null)
                 .OrderByDescending(session => session.CompletedAt).FirstOrDefault();
-            if (active is not null) AddSession(active, "진행 중");
+            if (active is not null) AddSession(active, "진행 중", active.Id == completed?.Id ? active.CompletedAt : null);
             if (completed is not null && completed.Id != active?.Id) AddSession(completed, "최근 응답 완료");
             if (recent is not null && recent.Id != active?.Id && recent.Id != completed?.Id) AddSession(recent, "최근 세션");
-            void AddSession(AgentSession session, string label)
+            void AddSession(AgentSession session, string label, DateTimeOffset? sharedCompletion = null)
             {
                 var time = (label == "최근 응답 완료" ? session.CompletedAt ?? session.UpdatedAt : session.UpdatedAt).ToLocalTime();
-                var button = CommandButton($"{label} · {session.Title}", $"{name} {label} {session.Title}",
+                var stateLabel = sharedCompletion is { } completion
+                    ? $"{label} · 최근 응답 완료 {completion.ToLocalTime():M/d HH:mm}" : label;
+                var button = CommandButton($"{stateLabel} · {session.Title}", $"{name} {stateLabel} {session.Title}",
                     () => OpenAgent(executable, session, claude));
                 var row = new DockPanel();
                 var arrow = DayBoxIcons.Draw(DayBoxIcons.External, 13, "MutedBrush");
@@ -241,7 +243,7 @@ internal partial class ProductPanel
                 row.Children.Add(badge);
                 var text = new StackPanel();
                 text.Children.Add(new TextBlock { Text = session.Title, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                var state = Detail(label);
+                var state = Detail(stateLabel);
                 state.Margin = new Thickness(0);
                 if (session.Active) state.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
                 text.Children.Add(state);
