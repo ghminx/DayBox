@@ -65,6 +65,7 @@ internal partial class ProductPanel
     private void SetLayoutEditor(bool enabled)
     {
         editingLayout = enabled;
+        if (enabled) TabPicker.IsOpen = false;
         LayoutEditor.Visibility = ResizeHandles.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         PanelNavigation.IsEnabled = !enabled;
         PanelPages.IsHitTestVisible = !enabled;

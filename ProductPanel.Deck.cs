@@ -36,6 +36,7 @@ internal partial class ProductPanel
     internal void SetPanelVisible(bool visible)
     {
         panelVisible = visible;
+        if (!visible) TabPicker.IsOpen = false;
         if (visible && HomePage.Visibility == Visibility.Visible) UpdateHomeTime(refreshAgenda: true);
         UpdateHomeTimer();
     }

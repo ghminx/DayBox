@@ -37,6 +37,7 @@ internal partial class ProductPanel : UserControl
         panelVisible = state.Visible;
         InitializeComponent();
         InitializeDeckAndHome();
+        Unloaded += (_, _) => TabPicker.IsOpen = false;
         PanelNavigation.SizeChanged += (_, _) => RenderTabStrip();
         BuiltinTabs.SizeChanged += (_, _) => RenderTabStrip();
         PanelTools.SizeChanged += (_, _) => RenderTabStrip();

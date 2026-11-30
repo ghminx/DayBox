@@ -101,6 +101,7 @@ internal partial class ProductPanel
 
     private void OpenTabPicker(Button anchor, bool all)
     {
+        if (!IsLoaded || !panelVisible || editingLayout) return;
         showAllTabs = all;
         TabPicker.PlacementTarget = anchor;
         TabSearch.Clear();
