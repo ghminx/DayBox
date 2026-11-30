@@ -97,7 +97,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, density),
                 HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
-                HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings => edit ? WebWidgetPreview(widget.Kind) : (FrameworkElement)GetWebWidget(widget.Kind, tab!.Id),
+                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : (FrameworkElement)GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             card.VerticalAlignment = VerticalAlignment.Stretch;
@@ -124,9 +124,8 @@ internal partial class ProductPanel
     private static Border WebWidgetPreview(HomeWidgetKind kind)
     {
         var content = new StackPanel();
-        var (icon, description) = WidgetDescription(kind);
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
-        var glyph = DeckDialogs.PickerGlyph(icon, 16);
+        var (glyph, description) = WidgetPresentation(kind, 16);
         glyph.Margin = new Thickness(0, 0, 7, 0);
         DockPanel.SetDock(glyph, Dock.Left);
         heading.Children.Add(glyph);
@@ -169,10 +168,7 @@ internal partial class ProductPanel
         PruneWebWidgets();
         var active = enabled && IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible && widgetDraft is null;
         foreach (var widget in webWidgets.Values)
-        {
-            widget.SetViewport(ActualHeight);
             widget.SetActive(active && widget.Parent == HomeCards);
-        }
     }
 
     private HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
@@ -201,9 +197,8 @@ internal partial class ProductPanel
                 selected = kind;
                 window.DialogResult = true;
             });
-            var (icon, description) = WidgetDescription(kind);
             var row = new DockPanel();
-            var glyph = DeckDialogs.PickerGlyph(icon, 20);
+            var (glyph, description) = WidgetPresentation(kind, 20);
             glyph.Margin = new Thickness(2, 0, 11, 0);
             DockPanel.SetDock(glyph, Dock.Left);
             row.Children.Add(glyph);
@@ -264,20 +259,22 @@ internal partial class ProductPanel
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.PcResources => "PC 자원",
         HomeWidgetKind.Agents => "AI 에이전트",
-        HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings => WebWidgetSite.For(kind).Title,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        _ => WebWidgetSite.For(kind).Title
     };
 
-    private static (string Icon, string Description) WidgetDescription(HomeWidgetKind kind) => kind switch
+    private static (FrameworkElement Glyph, string Description) WidgetPresentation(HomeWidgetKind kind, double size)
     {
-        HomeWidgetKind.Agenda => ("calendar", "오늘과 다음 일정을 확인합니다."),
-        HomeWidgetKind.Favorites => ("star", "즐겨찾기에 등록한 Deck 버튼을 실행합니다."),
-        HomeWidgetKind.Clock => ("monitor", "현재 날짜와 시간을 초 단위로 표시합니다."),
-        HomeWidgetKind.Note => ("notepad", "이 탭에 메모를 남깁니다."),
-        HomeWidgetKind.PcResources => ("metrics", "CPU·RAM과 외장 GPU의 사용량을 표시합니다."),
-        HomeWidgetKind.Agents => ("editor", "연결된 에이전트의 사용량과 최근 세션을 표시합니다."),
-        HomeWidgetKind.NaverMap => ("link", "장소를 검색하고 길찾기를 엽니다."),
-        HomeWidgetKind.SmartThings => ("app", "연결된 기기의 상태를 확인하고 제어합니다."),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
-    };
+        if (WebWidgetSite.Find(kind) is { } site) return (DayBoxIcons.Draw(site.Symbol, size), site.Description);
+        var (icon, description) = kind switch
+        {
+            HomeWidgetKind.Agenda => ("calendar", "오늘과 다음 일정을 확인합니다."),
+            HomeWidgetKind.Favorites => ("star", "즐겨찾기에 등록한 Deck 버튼을 실행합니다."),
+            HomeWidgetKind.Clock => ("monitor", "현재 날짜와 시간을 초 단위로 표시합니다."),
+            HomeWidgetKind.Note => ("notepad", "이 탭에 메모를 남깁니다."),
+            HomeWidgetKind.PcResources => ("metrics", "CPU·RAM과 외장 GPU의 사용량을 표시합니다."),
+            HomeWidgetKind.Agents => ("editor", "연결된 에이전트의 사용량과 최근 세션을 표시합니다."),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        return (DeckDialogs.PickerGlyph(icon, size), description);
+    }
 }

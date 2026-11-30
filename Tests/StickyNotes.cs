@@ -1,4 +1,6 @@
 using DayBox;
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
 
 var folder = Directory.CreateTempSubdirectory("daybox-notes-").FullName;
 try
@@ -126,6 +128,16 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
         Directory.CreateDirectory(profile);
         File.WriteAllText(Path.Combine(profile, "test-profile"), "browser data");
     }
+    var legacyConnection = new SqliteConnectionStringBuilder { DataSource = Path.Combine(sourceDirectory, "daybox.db"), Pooling = false };
+    using (var legacy = new SqliteConnection(legacyConnection.ToString()))
+    {
+        legacy.Open();
+        using var write = legacy.CreateCommand();
+        write.CommandText = "UPDATE settings SET value=$tabs WHERE key='user-tabs'";
+        var previousTab = mapTab with { Widgets = [.. mapTab.Widgets, new((HomeWidgetKind)8, FullWidth: true)] };
+        write.Parameters.AddWithValue("$tabs", JsonSerializer.Serialize(new[] { previousTab }));
+        write.ExecuteNonQuery();
+    }
     var path = Path.Combine(folder, "map.daybox");
     source.ExportBackup(path);
     using var target = new CalendarStore(Path.Combine(destination, "daybox.db"));
@@ -135,7 +147,7 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     Check(profiles.Distinct().Count() == 2 && state.CustomTabId == mapTab.Id &&
           tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
           mapTab.Widgets.All(widget => !Directory.Exists(target.WebProfileDirectory(widget.Kind))),
-          "두 웹 위젯의 탭 설정은 복원하고 각 사이트의 웹 프로필을 별도 로컬 폴더에 유지함");
+          "이전 시험 위젯을 제외하고 지도·SmartThings 배치와 마지막 탭을 복원하며 웹 프로필은 로컬에 유지함");
 }
 
 static void WebWidgetNavigationKeepsSiteBoundaries()
@@ -144,7 +156,9 @@ static void WebWidgetNavigationKeepsSiteBoundaries()
     var map = WebWidgetSite.For(HomeWidgetKind.NaverMap);
     var signIn = new Uri("https://account.smartthings.com/login?state=example");
     var place = new Uri("https://map.naver.com/p/entry/place/1");
-    Check(smart.AllowsNavigation(signIn.AbsoluteUri, out _) &&
+    Check(WebWidgetSite.Supports(HomeWidgetKind.NaverMap) && WebWidgetSite.Supports(HomeWidgetKind.SmartThings) &&
+          !WebWidgetSite.Supports((HomeWidgetKind)8) && smart.Symbol.Length > 0 && map.Symbol.Length > 0 &&
+          smart.AllowsNavigation(signIn.AbsoluteUri, out _) &&
           smart.AllowsNavigation("https://v3.account.samsung.com/", out _) &&
           !smart.AllowsNavigation("https://account.samsung.com.example.org/", out _) &&
           !smart.AllowsNavigation("file:///C:/private.html", out _) &&

@@ -34,6 +34,8 @@ internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 
 internal sealed partial class CalendarStore
 {
+    private const HomeWidgetKind RemovedPreviewWidget = (HomeWidgetKind)8;
+
     internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
     internal string WebProfileDirectory(HomeWidgetKind kind) => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "WebView", kind.ToString());
 
@@ -62,6 +64,12 @@ internal sealed partial class CalendarStore
     public UserTab[] ReadUserTabs(PanelState panelState)
     {
         var tabs = ReadSetting("user-tabs", Array.Empty<UserTab>());
+        for (var index = 0; index < tabs.Length; index++)
+        {
+            var tab = tabs[index];
+            if (tab?.Widgets is { } widgets && widgets.Any(widget => widget?.Kind == RemovedPreviewWidget))
+                tabs[index] = tab with { Widgets = widgets.Where(widget => widget?.Kind != RemovedPreviewWidget).ToArray() };
+        }
         ValidateUserTabs(tabs, panelState.CustomTabId);
         return tabs;
     }

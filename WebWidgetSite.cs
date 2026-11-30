@@ -2,27 +2,30 @@ using System;
 
 namespace DayBox;
 
-internal sealed record WebWidgetSite(HomeWidgetKind Kind, string Title, Uri Home, string WindowButton)
+internal sealed record WebWidgetSite(HomeWidgetKind Kind, string Title, Uri Home, string WindowButton, string Symbol, string Description)
 {
-    private static readonly WebWidgetSite NaverMap = new(HomeWidgetKind.NaverMap, "네이버 지도", new("https://map.naver.com/p/"), "지도 창 열기");
-    private static readonly WebWidgetSite SmartThings = new(HomeWidgetKind.SmartThings, "SmartThings", new("https://my.smartthings.com/"), "SmartThings 창 열기");
+    private static readonly WebWidgetSite[] Sites =
+    [
+        new(HomeWidgetKind.NaverMap, "네이버 지도", new("https://map.naver.com/p/"), "지도 창 열기",
+            "M12 22c2-3 7-7 7-13a7 7 0 1 0-14 0c0 6 5 10 7 13z M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0", "장소를 검색하고 길찾기를 엽니다."),
+        new(HomeWidgetKind.SmartThings, "SmartThings", new("https://my.smartthings.com/"), "SmartThings 창 열기",
+            "M3 10l9-7 9 7v11H3z M9 21v-7h6v7", "연결된 기기의 상태를 확인하고 제어합니다.")
+    ];
 
-    public static bool Supports(HomeWidgetKind kind) => kind is HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings;
-
-    public static WebWidgetSite For(HomeWidgetKind kind) => kind switch
-    {
-        HomeWidgetKind.NaverMap => NaverMap,
-        HomeWidgetKind.SmartThings => SmartThings,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
-    };
+    public static WebWidgetSite? Find(HomeWidgetKind kind) => Array.Find(Sites, site => site.Kind == kind);
+    public static bool Supports(HomeWidgetKind kind) => Find(kind) is not null;
+    public static WebWidgetSite For(HomeWidgetKind kind) => Find(kind) ?? throw new ArgumentOutOfRangeException(nameof(kind));
 
     public bool AllowsNavigation(string? text, out Uri? address)
     {
         if (!Uri.TryCreate(text, UriKind.Absolute, out address) || address.Scheme != Uri.UriSchemeHttps ||
             !address.IsDefaultPort || address.UserInfo.Length != 0) return false;
-        return Kind == HomeWidgetKind.NaverMap
-            ? address.Host is "map.naver.com" or "m.map.naver.com"
-            : address.Host is "my.smartthings.com" or "account.smartthings.com" or "account.samsung.com" or "v3.account.samsung.com";
+        return Kind switch
+        {
+            HomeWidgetKind.NaverMap => address.Host is "map.naver.com" or "m.map.naver.com",
+            HomeWidgetKind.SmartThings => address.Host is "my.smartthings.com" or "account.smartthings.com" or "account.samsung.com" or "v3.account.samsung.com",
+            _ => false
+        };
     }
 
     public bool AllowsLocation(string? text) =>
@@ -38,7 +41,7 @@ internal sealed record WebWidgetSite(HomeWidgetKind Kind, string Title, Uri Home
     }
 
     public Uri ResumeAddress(Uri? address) =>
-        Kind == HomeWidgetKind.NaverMap && address is { IsAbsoluteUri: true } &&
+        !KeepsSession && address is { IsAbsoluteUri: true } &&
         AllowsNavigation(address.AbsoluteUri, out _) ? address : Home;
 
     public Uri BrowserAddress(Uri? address)

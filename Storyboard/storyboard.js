@@ -188,7 +188,8 @@ function readState() {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     const prefs = normalizePrefs(saved?.prefs);
     if (!validPrefs(prefs) || !Array.isArray(saved.events) || !Array.isArray(saved.deck)) return defaults();
-    return {...saved,prefs,pages:validPages(saved.pages) ? saved.pages || [] : []};
+    const pages=normalizePages(saved.pages);
+    return {...saved,prefs,pages:validPages(pages) ? pages || [] : []};
   } catch { return defaults(); }
 }
 function persist() {
@@ -1145,10 +1146,18 @@ function validPages(pages) {
     && typeof page.name==="string" && page.name.length>0 && page.name.length<=24 && validWidgets(page.widgets))
     && new Set(pages.map(page=>page.id)).size===pages.length;
 }
+function normalizePages(pages) {
+  // 이전 시연에서 저장한 제거 대상만 건너뛰어 사용자 탭 유지
+  if(Array.isArray(pages))for(const page of pages){
+    if(Array.isArray(page?.widgets))page.widgets=page.widgets.filter(widget=>widget?.key!=="weather");
+  }
+  return pages;
+}
 function offerRestore(data,name) {
   if (data?.format!=="DayBox Storyboard") throw Error("시연용 DayBox 백업 파일인지 확인하세요.");
   if(data.version!==1) throw Error("이 스토리보드에서 열 수 없는 백업 버전입니다.");
   data.prefs = normalizePrefs(data.prefs);
+  data.pages = normalizePages(data.pages);
   const strings=(obj,keys)=>keys.every(key=>typeof obj[key]==="string");
   const valid=(list,each)=>Array.isArray(list)&&list.length<=2000&&list.every(item=>item&&each(item))
     &&new Set(list.map(item=>item.id)).size===list.length;

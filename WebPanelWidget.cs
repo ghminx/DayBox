@@ -19,7 +19,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
     private readonly WebWidgetSite site;
     private readonly string profileDirectory;
     private readonly Grid surface = new() { ClipToBounds = true };
-    private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10) };
+    private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10), Visibility = Visibility.Collapsed };
     private readonly Button windowButton;
     private IWebView2? web;
     private Window? browserWindow;
@@ -54,7 +54,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
         actions.Children.Add(open);
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
-        var title = DayBoxIcons.Label(site.Title, site.KeepsSession ? DayBoxIcons.Home : DayBoxIcons.Map);
+        var title = DayBoxIcons.Label(site.Title, site.Symbol);
         title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
         title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
         title.VerticalAlignment = VerticalAlignment.Center;
@@ -69,13 +69,12 @@ internal sealed class WebPanelWidget : Border, IDisposable
         windowButton = CalendarDialogs.DialogButton(site.WindowButton, OpenWebWindow);
         windowButton.HorizontalAlignment = HorizontalAlignment.Center;
         windowButton.VerticalAlignment = VerticalAlignment.Center;
+        windowButton.ToolTip = "이 Windows 환경에서는 웹페이지를 별도 창으로 열 수 있습니다.";
         windowButton.Visibility = Visibility.Collapsed;
         surface.Children.Add(windowButton);
         Child = content;
         Loaded += (_, _) => Start();
     }
-
-    public void SetViewport(double panelHeight) => surface.Height = Math.Clamp(panelHeight - 166, 240, 570);
 
     public void SetActive(bool enabled)
     {
@@ -101,7 +100,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
     {
         if (!active || !IsLoaded || attempted) return;
         attempted = true;
-        notice.Text = "웹페이지를 불러오는 중…";
+        SetNotice("웹페이지를 불러오는 중…");
         if (useSeparateWindow)
         {
             ShowWindowOption();
@@ -155,8 +154,14 @@ internal sealed class WebPanelWidget : Border, IDisposable
 
     private void ShowWindowOption()
     {
-        notice.Text = "이 Windows 환경에서는 웹페이지를 별도 창으로 열 수 있습니다.";
+        SetNotice("");
         windowButton.Visibility = Visibility.Visible;
+    }
+
+    private void SetNotice(string text)
+    {
+        notice.Text = text;
+        notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void FallBackToSeparateWindow(CompositionView view)
@@ -223,7 +228,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
             core.NavigationCompleted += (_, args) =>
             {
                 if (web != view) return;
-                notice.Text = args.IsSuccess ? "" : "웹페이지를 불러오지 못했습니다. 새로고침하거나 브라우저로 여세요.";
+                SetNotice(args.IsSuccess ? "" : "웹페이지를 불러오지 못했습니다. 새로고침하거나 브라우저로 여세요.");
             };
             core.NewWindowRequested += (_, args) =>
             {
@@ -243,7 +248,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
                 {
                     using (deferral)
                     {
-                        if (web == view && CalendarDialogs.Confirm("위치 권한", "네이버 지도에서 이 PC의 위치를 사용하도록 허용할까요?",
+                        if (web == view && CalendarDialogs.Confirm("위치 권한", $"{site.Title}에서 이 PC의 위치를 사용하도록 허용할까요?",
                             "허용", browserWindow) && web == view)
                             args.State = CoreWebView2PermissionState.Allow;
                     }
@@ -258,7 +263,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
                     if (web != view) return;
                     CloseBrowser();
                     attempted = true;
-                    notice.Text = "웹페이지가 중단됐습니다. 새로고침하거나 브라우저로 여세요.";
+                    SetNotice("웹페이지가 중단됐습니다. 새로고침하거나 브라우저로 여세요.");
                 });
             };
             core.Navigate(currentPage.AbsoluteUri);
@@ -269,9 +274,9 @@ internal sealed class WebPanelWidget : Border, IDisposable
             if (web != view) return;
             CloseBrowser();
             attempted = true;
-            notice.Text = ex is WebView2RuntimeNotFoundException
+            SetNotice(ex is WebView2RuntimeNotFoundException
                 ? "WebView2 런타임이 필요합니다. 기본 브라우저에서 열 수 있습니다."
-                : "웹페이지를 시작하지 못했습니다. 새로고침하거나 브라우저로 여세요.";
+                : "웹페이지를 시작하지 못했습니다. 새로고침하거나 브라우저로 여세요.");
         }
     }
 
@@ -331,7 +336,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
         {
             if (signInWindow != window) return;
             window.Close();
-            notice.Text = "삼성 로그인 창을 열지 못했습니다. 새로고침하거나 기본 브라우저에서 여세요.";
+            SetNotice("삼성 로그인 창을 열지 못했습니다. 새로고침하거나 기본 브라우저에서 여세요.");
         }
     }
 
@@ -339,7 +344,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
     {
         if (web?.CoreWebView2 is { } core)
         {
-            notice.Text = "웹페이지를 불러오는 중…";
+            SetNotice("웹페이지를 불러오는 중…");
             core.Reload();
         }
         else if (web is null)
@@ -355,7 +360,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
         var open = site.BrowserAddress(web?.Source ?? currentPage);
         try { using var process = Process.Start(new ProcessStartInfo(open.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        { notice.Text = "기본 브라우저를 열지 못했습니다."; }
+        { SetNotice("기본 브라우저를 열지 못했습니다."); }
     }
 
     private void CloseBrowser()

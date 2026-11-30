@@ -36,8 +36,6 @@ internal static class DayBoxIcons
     internal const string Power = "M12 3v9 M18 6a9 9 0 1 1-12 0";
     internal const string Clock = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2";
     internal const string Metrics = "M4 4v16h17 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5";
-    internal const string Map = "M12 22c2-3 7-7 7-13a7 7 0 1 0-14 0c0 6 5 10 7 13z M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0";
-    internal const string Home = "M3 10l9-7 9 7v11H3z M9 21v-7h6v7";
 
     internal static Path Draw(string data, double size = 15, string color = "TextBrush")
     {
