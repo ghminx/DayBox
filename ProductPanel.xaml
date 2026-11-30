@@ -35,7 +35,8 @@
                 </Thumb>
             </DockPanel>
             <DockPanel x:Name="PanelNavigation" DockPanel.Dock="Top" Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel x:Name="PanelTools" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="+" AutomationProperties.Name="탭 추가" ToolTip="탭 추가" Width="34" Padding="0" Click="AddUserTab_Click" />
                     <Button ToolTip="설정" AutomationProperties.Name="설정" Click="OpenMenu_Click" Padding="8,6" MinWidth="34">
                         <Viewbox Width="18" Height="18">
                             <Canvas Width="24" Height="24">
@@ -54,9 +55,12 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button Content="⋯" AutomationProperties.Name="패널 메뉴" Click="OpenMenu_Click">
+                    <Button x:Name="PanelMenuButton" Content="⋯" AutomationProperties.Name="패널 메뉴" Click="OpenMenu_Click">
                         <Button.ContextMenu>
                             <ContextMenu>
+                                <MenuItem Header="모든 탭" Click="AllTabs_Click" />
+                                <MenuItem Header="탭 관리" Click="ManageUserTabs_Click" />
+                                <Separator />
                                 <MenuItem Header="위치 및 크기 편집" Click="EditLayout_Click" />
                                 <MenuItem Header="위치·크기 초기화" Click="ResetLayout_Click" />
                                 <Separator />
@@ -66,7 +70,9 @@
                         </Button.ContextMenu>
                     </Button>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal">
+                <Button x:Name="OtherTabsButton" DockPanel.Dock="Right" Content="다른 탭 ▾" Padding="6,4" Width="68"
+                        AutomationProperties.Name="다른 탭" ToolTip="다른 탭" Visibility="Collapsed" Click="OtherTabs_Click" />
+                <StackPanel x:Name="BuiltinTabs" DockPanel.Dock="Left" Orientation="Horizontal">
                     <Viewbox x:Name="BrandMark" Width="28" Height="28" Margin="2,0,6,0">
                         <Canvas Width="96" Height="96">
                             <Rectangle Width="96" Height="96" RadiusX="23" RadiusY="23" Fill="#9D8AFF" />
@@ -80,6 +86,7 @@
                     <Button x:Name="CalendarTab" Content="달력" Click="Calendar_Click" />
                     <Button x:Name="DeckTab" Content="실행 덱" Click="Deck_Click" />
                 </StackPanel>
+                <StackPanel x:Name="UserTabStrip" Orientation="Horizontal" ClipToBounds="True" />
             </DockPanel>
             <Grid x:Name="PanelPages">
                 <DockPanel x:Name="CalendarPage" LastChildFill="True">
@@ -113,14 +120,17 @@
                 <ScrollViewer x:Name="HomePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="4">
                         <DockPanel Margin="0,4,0,14">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                            <StackPanel x:Name="HomeHeaderClock" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                         TextElement.FontSize="16" TextElement.FontWeight="SemiBold">
                                 <TextBlock x:Name="HomeDate" Foreground="{DynamicResource MutedBrush}" Margin="0,0,12,0"
                                            AutomationProperties.AutomationId="HomeDate" />
                                 <TextBlock x:Name="HomeClock" Typography.NumeralAlignment="Tabular"
                                            AutomationProperties.AutomationId="HomeClock" />
                             </StackPanel>
-                            <TextBlock Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+                            <Button x:Name="EditTabWidgetsButton" DockPanel.Dock="Right" Content="위젯 편집" Visibility="Collapsed"
+                                    Click="EditTabWidgets_Click" />
+                            <TextBlock x:Name="HomeHeading" Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <Grid x:Name="HomeCards">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
@@ -156,7 +166,7 @@
                             </Border>
                         </Grid>
                         <Border x:Name="EmptyHomeWidgets" Style="{DynamicResource PanelCard}" Visibility="Collapsed">
-                            <TextBlock Text="설정의 홈 위젯에서 표시할 위젯을 추가할 수 있습니다." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="EmptyWidgetsText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -164,9 +174,10 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,4,0,12">
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                             <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
-                            <Button Content="완료" Click="Home_Click" />
+                            <Button Content="완료" Click="CompleteWidgetSettings_Click" />
                         </WrapPanel>
-                        <TextBlock Text="홈 위젯" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="WidgetSettingsHeading" Text="홈 위젯" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <TextBlock x:Name="HomeWidgetNotice" DockPanel.Dock="Top" Foreground="{DynamicResource ErrorBrush}"
                                TextWrapping="Wrap" Visibility="Collapsed" />
@@ -209,5 +220,18 @@
         </DockPanel>
     </Border>
     <Grid x:Name="ResizeHandles" Visibility="Collapsed" />
+    <Popup x:Name="TabPicker" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Opened="TabPicker_Opened">
+        <Border Width="238" Padding="10" CornerRadius="10" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1"
+                KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="TabPicker_KeyDown">
+            <StackPanel>
+                <TextBox x:Name="TabSearch" AutomationProperties.Name="탭 검색" ToolTip="탭 이름으로 검색"
+                         Margin="2,0,2,6" MinHeight="30" TextChanged="TabSearch_Changed" />
+                <ScrollViewer MaxHeight="232" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="TabPickerRows" />
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+    </Popup>
     </Grid>
 </UserControl>

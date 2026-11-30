@@ -9,22 +9,38 @@ namespace DayBox;
 internal partial class ProductPanel
 {
     private HomeWidget[] homeWidgets = [];
+    private Guid? editingWidgetTabId;
+    private UserTab? EditedWidgetTab => userTabs.FirstOrDefault(tab => tab.Id == editingWidgetTabId);
+    private HomeWidget[] EditedWidgets => EditedWidgetTab?.Widgets ?? homeWidgets;
 
-    internal void OpenHomeSettings()
+    internal void OpenHomeSettings() => OpenWidgetSettings(null);
+
+    private void EditTabWidgets_Click(object sender, RoutedEventArgs e) => OpenWidgetSettings(ActiveUserTab);
+
+    private void OpenWidgetSettings(UserTab? tab)
     {
+        editingWidgetTabId = tab?.Id;
+        WidgetSettingsHeading.Text = tab is null ? "홈 위젯" : $"{tab.Name} 위젯";
         ShowPage(HomeSettingsPage);
         RenderHomeWidgetSettings();
+    }
+
+    private void CompleteWidgetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (EditedWidgetTab is { } tab) SelectUserTab(tab.Id);
+        else SelectPanelTab(PanelTab.Home);
     }
 
     private void LayoutHomeWidgets(double contentWidth)
     {
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
-        EmptyHomeWidgets.Visibility = homeWidgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var widgets = ActiveUserTab?.Widgets ?? homeWidgets;
+        EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var row = 0;
         var column = 0;
-        foreach (var widget in homeWidgets)
+        foreach (var widget in widgets)
         {
             var wide = widget.FullWidth || contentWidth < 700;
             if (wide && column != 0)
@@ -62,27 +78,28 @@ internal partial class ProductPanel
         HomeWidgetNotice.Text = "";
         HomeWidgetNotice.Visibility = Visibility.Collapsed;
         HomeWidgetRows.Children.Clear();
-        EmptyHomeSettings.Visibility = homeWidgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        AddHomeWidgetButton.IsEnabled = homeWidgets.Length < Enum.GetValues<HomeWidgetKind>().Length;
+        var widgets = EditedWidgets;
+        EmptyHomeSettings.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        AddHomeWidgetButton.IsEnabled = widgets.Length < Enum.GetValues<HomeWidgetKind>().Length;
         Button? focusButton = null;
 
-        for (var index = 0; index < homeWidgets.Length; index++)
+        for (var index = 0; index < widgets.Length; index++)
         {
             var position = index;
-            var widget = homeWidgets[position];
+            var widget = widgets[position];
             var name = WidgetName(widget.Kind);
             var width = widget.FullWidth ? "전체 폭" : "한 칸";
             var controls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             var changeWidth = CommandButton(width, $"{name} 폭 변경, 현재 {width}", () =>
             {
-                var next = (HomeWidget[])homeWidgets.Clone();
+                var next = (HomeWidget[])widgets.Clone();
                 next[position] = widget with { FullWidth = !widget.FullWidth };
                 SaveHomeWidgets(next, widget.Kind);
             });
             var up = CommandButton("↑", $"{name} 위로", () => MoveHomeWidget(position, -1));
             up.IsEnabled = position > 0;
             var down = CommandButton("↓", $"{name} 아래로", () => MoveHomeWidget(position, 1));
-            down.IsEnabled = position + 1 < homeWidgets.Length;
+            down.IsEnabled = position + 1 < widgets.Length;
             controls.Children.Add(changeWidth);
             controls.Children.Add(up);
             controls.Children.Add(down);
@@ -105,9 +122,11 @@ internal partial class ProductPanel
 
     private void AddHomeWidget_Click(object sender, RoutedEventArgs e)
     {
-        var available = Enum.GetValues<HomeWidgetKind>().Where(kind => homeWidgets.All(widget => widget.Kind != kind)).ToArray();
+        var widgets = EditedWidgets;
+        var available = Enum.GetValues<HomeWidgetKind>().Where(kind => widgets.All(widget => widget.Kind != kind)).ToArray();
         var form = new StackPanel { Margin = new Thickness(20) };
-        var (window, _) = CalendarDialogs.CreateWindow("홈 위젯 추가", form, 380, null);
+        var title = EditedWidgetTab is { } tab ? $"{tab.Name} 위젯 추가" : "홈 위젯 추가";
+        var (window, _) = CalendarDialogs.CreateWindow(title, form, 380, null);
         HomeWidgetKind? selected = null;
         foreach (var kind in available)
         {
@@ -124,12 +143,12 @@ internal partial class ProductPanel
         cancel.HorizontalAlignment = HorizontalAlignment.Right;
         form.Children.Add(cancel);
         if (window.ShowDialog() == true && selected is { } widgetKind)
-            SaveHomeWidgets([.. homeWidgets, new HomeWidget(widgetKind)], widgetKind);
+            SaveHomeWidgets([.. widgets, new HomeWidget(widgetKind)], widgetKind);
     }
 
     private void MoveHomeWidget(int index, int step)
     {
-        var next = (HomeWidget[])homeWidgets.Clone();
+        var next = (HomeWidget[])EditedWidgets.Clone();
         var neighbor = index + step;
         (next[index], next[neighbor]) = (next[neighbor], next[index]);
         SaveHomeWidgets(next, next[neighbor].Kind);
@@ -137,19 +156,31 @@ internal partial class ProductPanel
 
     private void RemoveHomeWidget(int index)
     {
-        var next = homeWidgets.Where((_, position) => position != index).ToArray();
+        var next = EditedWidgets.Where((_, position) => position != index).ToArray();
         if (SaveHomeWidgets(next, next.Length > 0 ? next[Math.Min(index, next.Length - 1)].Kind : null) && next.Length == 0)
             AddHomeWidgetButton.Focus();
     }
 
     private bool SaveHomeWidgets(HomeWidget[] next, HomeWidgetKind? focus)
     {
-        if (!CalendarDialogs.TrySave(HomeWidgetNotice, () => store.SaveHomeWidgets(next)))
+        if (!CalendarDialogs.TrySave(HomeWidgetNotice, () =>
+        {
+            if (EditedWidgetTab is { } tab)
+            {
+                var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = next } : item).ToArray();
+                store.SaveUserTabs(nextTabs);
+                userTabs = nextTabs;
+            }
+            else
+            {
+                store.SaveHomeWidgets(next);
+                homeWidgets = next;
+            }
+        }))
         {
             HomeWidgetNotice.Visibility = Visibility.Visible;
             return false;
         }
-        homeWidgets = next;
         RenderHomeWidgetSettings(focus);
         return true;
     }

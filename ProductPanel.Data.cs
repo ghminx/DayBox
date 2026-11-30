@@ -101,6 +101,7 @@ internal partial class ProductPanel
                 options = store.ReadOptions();
                 appearance = store.ReadAppearance();
                 homeWidgets = store.ReadHomeWidgets();
+                userTabs = store.ReadUserTabs(state);
                 deckPreferences = store.ReadDeckPreferences();
                 manageDeck = false;
                 DeckColumns.SelectedItem = deckPreferences.Columns;

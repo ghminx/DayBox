@@ -196,9 +196,10 @@ internal sealed partial class CalendarStore : IDisposable
             : fallback;
     }
 
-    private void SaveSetting<T>(string key, T options)
+    private void SaveSetting<T>(string key, T options, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO settings(key, value) VALUES ($key, $value)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value

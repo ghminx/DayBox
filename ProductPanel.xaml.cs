@@ -36,7 +36,11 @@ internal partial class ProductPanel : UserControl
         state = store.ReadPanelState();
         panelVisible = state.Visible;
         InitializeComponent();
+        userTabs = store.ReadUserTabs(state);
         InitializeDeckAndHome();
+        PanelNavigation.SizeChanged += (_, _) => RenderTabStrip();
+        BuiltinTabs.SizeChanged += (_, _) => RenderTabStrip();
+        PanelTools.SizeChanged += (_, _) => RenderTabStrip();
         CalendarScroll.ScrollChanged += (_, _) => ResizeDays();
         SizeChanged += (_, _) => UpdateLayoutMode();
         ShowSavedTab();
@@ -227,12 +231,14 @@ internal partial class ProductPanel : UserControl
         {
             var active = tab.Item1 == page;
             tab.Item1.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-            tab.Item2.Background = active && !(page == DeckPage && manageDeck) ? ActiveBrush : InactiveBrush;
+            var highlight = active && !(page == DeckPage && manageDeck) && !(page == HomePage && state.CustomTabId.HasValue);
+            tab.Item2.Background = highlight ? ActiveBrush : InactiveBrush;
         }
         if (page == CalendarPage) RenderCalendar();
         if (page == DeckPage) RenderDeck();
         if (page == HomePage) RenderHome();
         HomeSettingsPage.Visibility = page == HomeSettingsPage ? Visibility.Visible : Visibility.Collapsed;
+        RenderTabStrip();
         UpdateHomeTimer();
     }
 
@@ -267,21 +273,29 @@ internal partial class ProductPanel : UserControl
     private void ShowSavedTab()
     {
         manageDeck = false;
-        ShowPage(state.Tab switch { PanelTab.Home => HomePage, PanelTab.Deck => DeckPage, _ => CalendarPage });
+        ShowPage(state.CustomTabId.HasValue ? HomePage : state.Tab switch
+        {
+            PanelTab.Home => HomePage, PanelTab.Deck => DeckPage, _ => CalendarPage
+        });
+    }
+
+    private void SelectPanelTab(PanelTab tab)
+    {
+        if (SavePanelState(state with { Tab = tab, CustomTabId = null })) ShowSavedTab();
     }
 
     private void Home_Click(object sender, RoutedEventArgs e)
     {
-        if (SavePanelState(state with { Tab = PanelTab.Home })) ShowPage(HomePage);
+        SelectPanelTab(PanelTab.Home);
     }
 
     private void Calendar_Click(object sender, RoutedEventArgs e)
     {
-        if (SavePanelState(state with { Tab = PanelTab.Calendar })) ShowPage(CalendarPage);
+        SelectPanelTab(PanelTab.Calendar);
     }
     private void Deck_Click(object sender, RoutedEventArgs e)
     {
-        if (SavePanelState(state with { Tab = PanelTab.Deck })) ShowSavedTab();
+        SelectPanelTab(PanelTab.Deck);
     }
     private void Previous_Click(object sender, RoutedEventArgs e) => MoveCalendar(-1);
     private void Next_Click(object sender, RoutedEventArgs e) => MoveCalendar(1);

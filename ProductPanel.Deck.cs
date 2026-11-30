@@ -45,9 +45,15 @@ internal partial class ProductPanel
 
     private void RenderHome()
     {
+        var tab = ActiveUserTab;
+        HomeHeading.Text = tab?.Name ?? "홈";
+        HomeHeading.ToolTip = tab?.Name;
+        HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
+        EditTabWidgetsButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
+        EmptyWidgetsText.Text = tab is null ? "설정의 홈 위젯에서 표시할 위젯을 추가할 수 있습니다." : "위젯 편집에서 이 탭에 표시할 위젯을 추가하세요.";
         LayoutHomeWidgets(Math.Max(0, ActualWidth - 32));
         UpdateHomeTime(refreshAgenda: true);
-        if (!homeWidgets.Any(widget => widget.Kind == HomeWidgetKind.Favorites)) return;
+        if (!(tab?.Widgets ?? homeWidgets).Any(widget => widget.Kind == HomeWidgetKind.Favorites)) return;
         var entries = store.ReadDeck().Where(entry => entry.Favorite).ToList();
         NoFavorites.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavorites.Children.Clear();

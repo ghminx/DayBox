@@ -219,7 +219,7 @@ internal sealed partial class CalendarStore
             throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
         ReadHomeWidgets();
         ReadAppearance();
-        ReadPanelState();
+        ReadUserTabs(ReadPanelState());
     }
 
     private void RejectLiveDatabase(string path)

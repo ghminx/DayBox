@@ -9,7 +9,7 @@ internal sealed record PanelBounds(string Monitor, double X, double Y, double Wi
 
 internal sealed record PanelAppearance(PanelBounds? Bounds = null, int BackgroundOpacity = 100);
 
-internal sealed record PanelState(PanelTab Tab = PanelTab.Calendar, bool Visible = true);
+internal sealed record PanelState(PanelTab Tab = PanelTab.Calendar, bool Visible = true, Guid? CustomTabId = null);
 
 internal sealed partial class CalendarStore
 {
