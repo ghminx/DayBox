@@ -1186,7 +1186,7 @@ function showRestore() {
     ])}
     <div class="notice">선택한 범위의 데이터가 교체됩니다. 적용 전에 현재 상태를 시연용 안전 복사본으로 보존합니다.</div>
     <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} ${transfer?"가져오기":"전체 복원"}</button></div></form>`,()=>{
-      rollbackSnapshot=snapshot();
+      rollbackSnapshot={saved:snapshot(),transfer};
       state.events=clone(data.events);state.deck=clone(data.deck);
       if(transfer) state.deck=state.deck.map(item=>({...item,needsConfirmation:(deckKinds[item.kind][2]&&item.kind!=="url")||item.targets?.some(entry=>entry.kind!=="url")}));
       else {state.prefs=clone(data.prefs);state.pages=clone(data.pages||[]);restoreLayout(data.layout);}
@@ -1199,9 +1199,13 @@ function restoreLayout(layout) {
 }
 function undoRestore() {
   if (!rollbackSnapshot)return;
-  const saved=rollbackSnapshot;
-  Object.assign(state,{events:saved.events,deck:saved.deck,prefs:saved.prefs,pages:saved.pages});
-  restoreLayout(saved.layout);rollbackSnapshot=null;persist();dataStatus("가져오기·복원 이전 상태로 되돌렸습니다.");
+  const {saved,transfer}=rollbackSnapshot;
+  Object.assign(state,{events:saved.events,deck:saved.deck});
+  if(!transfer){
+    Object.assign(state,{prefs:saved.prefs,pages:saved.pages});
+    restoreLayout(saved.layout);
+  }
+  rollbackSnapshot=null;persist();dataStatus("가져오기·복원 이전 상태로 되돌렸습니다.");
 }
 function changeCalendar(direction) {
   const date=at(calendarCursor);
