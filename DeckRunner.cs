@@ -11,6 +11,8 @@ namespace DayBox;
 
 internal static class DeckRunner
 {
+    private const int MultimediaRole = 1;
+
     public static bool HasPath(DeckAction action) => action is DeckAction.App or DeckAction.File or DeckAction.Folder;
 
     public static string? ValidateTarget(DeckAction action, string target) => action switch
@@ -78,9 +80,8 @@ internal static class DeckRunner
         IAudioEndpointVolume? volume = null;
         try
         {
-            var type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), throwOnError: true)!;
-            enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(type)!;
-            enumerator.GetDefaultAudioEndpoint(0, 1, out device);
+            enumerator = CreateDeviceEnumerator();
+            enumerator.GetDefaultAudioEndpoint(0, MultimediaRole, out device);
             var iid = typeof(IAudioEndpointVolume).GUID;
             device.Activate(ref iid, 23, IntPtr.Zero, out volume);
             var context = Guid.Empty;
@@ -105,6 +106,69 @@ internal static class DeckRunner
         }
     }
 
+    internal static (string Output, string Input) ReadDefaultAudioDevices()
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        try
+        {
+            enumerator = CreateDeviceEnumerator();
+            return (ReadDeviceName(enumerator, 0), ReadDeviceName(enumerator, 1));
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
+        { return ("조회 불가", "조회 불가"); }
+        finally
+        {
+            if (enumerator is not null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+
+    private static IMMDeviceEnumerator CreateDeviceEnumerator()
+    {
+        var type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), throwOnError: true)!;
+        return (IMMDeviceEnumerator)Activator.CreateInstance(type)!;
+    }
+
+    private static string ReadDeviceName(IMMDeviceEnumerator enumerator, int flow)
+    {
+        IMMDevice? device = null;
+        IPropertyStore? properties = null;
+        PropVariant value = default;
+        try
+        {
+            enumerator.GetDefaultAudioEndpoint(flow, MultimediaRole, out device);
+            device.OpenPropertyStore(0, out properties);
+            var key = new PropertyKey(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
+            properties.GetValue(in key, out value);
+            var name = value.Type == 31 ? Marshal.PtrToStringUni(value.Pointer) : null;
+            return string.IsNullOrWhiteSpace(name) ? "이름을 확인할 수 없음" : name;
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
+        { return ex.HResult == unchecked((int)0x80070490) ? "장치 없음" : "조회 불가"; }
+        finally
+        {
+            PropVariantClear(ref value);
+            if (properties is not null) Marshal.ReleaseComObject(properties);
+            if (device is not null) Marshal.ReleaseComObject(device);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct PropertyKey(Guid format, uint id)
+    {
+        public readonly Guid Format = format;
+        public readonly uint Id = id;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropVariant
+    {
+        public ushort Type, Reserved1, Reserved2, Reserved3;
+        public IntPtr Pointer, Extra;
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant value);
+
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
@@ -116,6 +180,15 @@ internal static class DeckRunner
     private interface IMMDevice
     {
         void Activate(ref Guid iid, uint context, IntPtr parameters, [MarshalAs(UnmanagedType.Interface)] out IAudioEndpointVolume volume);
+        void OpenPropertyStore(uint access, out IPropertyStore properties);
+    }
+
+    [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        void GetCount(out uint count);
+        void GetAt(uint index, out PropertyKey key);
+        void GetValue(in PropertyKey key, out PropVariant value);
     }
 
     // Core Audio의 vtable 순서대로 사용하지 않는 슬롯도 선언함.

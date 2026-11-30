@@ -26,6 +26,7 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateResourceSampling();
         Unloaded += (_, _) => StopResourceSampling();
         Dispatcher.ShutdownStarted += (_, _) => StopResourceSampling();
+        InitializeDeckAudio();
         HomeCards.SizeChanged += (_, e) =>
         {
             if (HomePage.Visibility == Visibility.Visible && IsWideHomeLayout(e.PreviousSize.Width) != IsWideHomeLayout(e.NewSize.Width))
@@ -45,6 +46,7 @@ internal partial class ProductPanel
     {
         homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
         UpdateResourceSampling();
+        UpdateDeckAudio();
     }
 
     private void UpdateDeckAndHomeLayout()
@@ -116,6 +118,7 @@ internal partial class ProductPanel
         DeckRows.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTitle.Text = manageDeck ? "Deck 설정" : "Deck";
         DeckToolbar.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        DeckAudioCard.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckTiles.Children.Clear();
         DeckRows.Children.Clear();
         if (!manageDeck)

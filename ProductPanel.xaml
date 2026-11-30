@@ -210,6 +210,19 @@
                     </TextBlock>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                            <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
+                                    AutomationProperties.AutomationId="DeckAudioDevices">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="소리 설정" Click="OpenSoundSettings_Click"
+                                            VerticalAlignment="Center" Margin="7,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock x:Name="DeckAudioOutput" Text="기본 출력 · 확인 중…" TextWrapping="Wrap"
+                                                   AutomationProperties.AutomationId="DeckAudioOutput"/>
+                                        <TextBlock x:Name="DeckAudioInput" Text="기본 입력 · 확인 중…" TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" AutomationProperties.AutomationId="DeckAudioInput"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
                             </Border>
