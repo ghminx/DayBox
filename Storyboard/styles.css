@@ -676,6 +676,11 @@ button.restore-option:hover{border-color:var(--focus)}
 .weather-week li>small{text-align:right;color:var(--mint)}
 .weather-footer{display:flex;justify-content:space-between;gap:5px;margin-top:auto;line-height:1.2}
 .weather-footer a{white-space:nowrap;color:var(--accent-ink);text-decoration:underline}
+.hex-field{min-width:0}
+.hex-control{position:relative;display:block}
+.hex-control .hex-swatch{position:absolute;inset:50% auto auto 8px;width:16px;height:16px;transform:translateY(-50%);border:1px solid var(--outline);border-radius:4px}
+.hex-control input[data-hex-color]{padding-inline-start:31px;max-width:100%}
+.hex-control input[data-hex-color]:invalid{border-color:var(--rose)}
 
 @container widget (min-width:224px) and (min-height:175px){
   .weather-hourly{display:block}

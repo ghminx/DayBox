@@ -514,8 +514,12 @@ function renderDeckSettings() {
     </div></div>`;
 }
 
-function options(values,chosen) {
-  return Object.entries(values).map(([key,label])=>`<option value="${esc(key)}" ${String(chosen)===key ? "selected" : ""}>${esc(label)}</option>`).join("");
+function settingsChoice(key,label,values,value,glyph) {
+  return choiceField(`calendar-${key}`,label,Object.entries(values).map(([entry,text])=>[entry,text,glyph]),String(value),key);
+}
+function colorField(label,name,value) {
+  return `<label class="field hex-field"><span>${label}</span><span class="hex-control"><i class="hex-swatch" aria-hidden="true" style="background:${value}"></i>
+    <input type="text" name="${name}" value="${value}" inputmode="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required data-hex-color spellcheck="false"></span></label>`;
 }
 function choiceField(key,label,items,value,name) {
   const [selected,text,glyph]=items.find(([entry])=>entry===value) || items[0];
@@ -605,10 +609,10 @@ function renderSettings() {
     <div class="settings-grid">
       <section class="card">${cardHeading("배경과 글자","tune")}
         <div class="form-grid">
-          ${field("패널 배경색",`<input type="color" name="bg" value="${displayColor(prefs,"bg")}">`)}
+          ${colorField("패널 배경색","bg",displayColor(prefs,"bg"))}
           ${field(`배경 불투명도 <output id="opacity-output">${prefs.opacity}%</output>`,`<input name="opacity" type="range" min="35" max="100" value="${prefs.opacity}">`)}
-          ${field("날짜 색",`<input type="color" name="dateColor" value="${displayColor(prefs,"dateColor")}">`)}
-          ${field("일정 글자 색",`<input type="color" name="textColor" value="${displayColor(prefs,"textColor")}">`)}
+          ${colorField("날짜 색","dateColor",displayColor(prefs,"dateColor"))}
+          ${colorField("일정 글자 색","textColor",displayColor(prefs,"textColor"))}
           ${field("날짜 글자 크기",`<input name="dateSize" type="number" min="9" max="24" value="${prefs.dateSize}">`)}
           ${field("일정 글자 크기",`<input name="textSize" type="number" min="9" max="22" value="${prefs.textSize}">`)}
         </div>
@@ -616,16 +620,16 @@ function renderSettings() {
       </section>
       <section class="card">${cardHeading("표시 범위와 강조","calendar")}
         <div class="form-grid">
-          ${field("글꼴",`<select name="font">${options({nanumsquare:"나눔스퀘어",system:"시스템 고딕",serif:"명조",mono:"고정폭"},prefs.font)}</select>`)}
+          ${settingsChoice("font","글꼴",{nanumsquare:"나눔스퀘어",system:"시스템 고딕",serif:"명조",mono:"고정폭"},prefs.font,"editor")}
           ${field("셀 간격",`<input name="gap" type="number" min="0" max="9" value="${prefs.gap}">`)}
-          ${field("시작 요일",`<select name="weekStart">${options({"0":"일요일","1":"월요일"},prefs.weekStart)}</select>`)}
+          ${settingsChoice("weekStart","시작 요일",{"0":"일요일","1":"월요일"},prefs.weekStart,"calendar")}
           <div class="fields">${check("오늘 강조","today",prefs.today)}${check("주말 강조","weekend",prefs.weekend)}</div>
         </div>
         <div class="calendar-range-settings">
           <h3>이어 보기 범위</h3>
           <div class="form-grid">
-            ${field("표시할 전체 주 수",`<select name="weeks">${options({"3":"3주","4":"4주","5":"5주","6":"6주"},prefs.weeks)}</select>`)}
-            ${field("표시 시작 주",`<select name="pastWeeks">${options({"0":"이번 주부터","1":"1주 전부터","2":"2주 전부터"},prefs.pastWeeks)}</select>`)}
+            ${settingsChoice("weeks","표시할 전체 주 수",{"3":"3주","4":"4주","5":"5주","6":"6주"},prefs.weeks,"calendar")}
+            ${settingsChoice("pastWeeks","표시 시작 주",{"0":"이번 주부터","1":"1주 전부터","2":"2주 전부터"},prefs.pastWeeks,"calendar")}
           </div>
         </div>
       </section>
@@ -1077,7 +1081,7 @@ function editDeckItem(item) {
         <div class="icon-picker">${Object.entries(iconOptions).map(([key,label])=>iconButton(label,"choose-icon",key,`data-choice="${key}" aria-pressed="false"`)).join("")}</div>
         <div class="image-tools"><label class="upload-label">이미지 선택<input id="deck-image" type="file" accept="image/*,.ico,.tif,.tiff"></label>${button("이미지 지우기","clear-icon-image","x")}</div></fieldset>
         <fieldset><legend>타일 색상</legend><div class="swatch-picker">${Object.entries(tileColors).map(([hex,label])=>`<button type="button" class="swatch" style="--swatch:${hex}" data-action="choose-color" data-choice="${hex}" aria-label="${label}" title="${label}" aria-pressed="false"></button>`).join("")}
-        <input name="color" type="color" value="${color(item?.color)}" aria-label="사용자 지정 색상"></div></fieldset>
+        ${colorField("사용자 지정 색상","color",color(item?.color))}</div></fieldset>
       </div><section class="tile-preview"><h3>버튼 미리보기</h3><div id="tile-preview" inert></div></section>
     </div>
     ${check("홈 즐겨찾기","favorite",item?.favorite)}
@@ -1114,6 +1118,7 @@ function updateTilePreview() {
   const form=$("deck-form");
   if(!form)return;
   const {name,kind,icon,color,image}=form.elements;
+  if(isColor(color.value))color.closest(".hex-control").querySelector(".hex-swatch").style.backgroundColor=color.value;
   $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,icon:icon.value,color:color.value,image:image.value},"tile-preview");
   form.querySelectorAll("[data-action=choose-icon]").forEach(option=>option.setAttribute("aria-pressed",String(!image.value&&option.dataset.choice===icon.value)));
   form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice===color.value)));
@@ -1145,6 +1150,8 @@ function applyChoice(field,value) {
     persist();
     const label=audioDevices[input.id].find(([key])=>key===value)[1];
     notice(`기본 ${input.id==="audio-output"?"출력":"입력"}: ${label} (시연)`);
+  }else if(scene==="settings"&&canvas.contains(input)){
+    updatePrefs(input);
   }
 }
 function launch(item) {
@@ -1656,6 +1663,10 @@ document.addEventListener("focusin",event=>{
 });
 document.addEventListener("input",event=>{
   if(event.target.id==="tab-search")renderPickerResults(event.target.value);
+  if(event.target.matches("[data-hex-color]")){
+    if(!isColor(event.target.value))return;
+    event.target.closest(".hex-control").querySelector(".hex-swatch").style.backgroundColor=event.target.value;
+  }
   if(scene==="settings"&&canvas.contains(event.target))updatePrefs(event.target);
   if(event.target.closest("#deck-form")&&["name","color"].includes(event.target.name))updateTilePreview();
   if(event.target.id==="gallery-search"){
