@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -33,6 +33,7 @@ internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 internal sealed partial class CalendarStore
 {
     internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
+    internal string WebProfileDirectory(HomeWidgetKind kind) => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "WebView", kind.ToString());
 
     public HomeWidget[] ReadHomeWidgets()
     {
@@ -65,7 +66,7 @@ internal sealed partial class CalendarStore
         foreach (var tab in tabs)
         {
             if (tab is null || tab.Id == Guid.Empty || !ids.Add(tab.Id) || !UserTab.IsValidName(tab.Name) ||
-                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets, allowNotes: true))
+                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets, userTab: true))
                 throw new InvalidDataException("사용자 탭 구성을 읽을 수 없습니다.");
         }
         if (activeTabId is { } customTabId && !ids.Contains(customTabId))
@@ -87,7 +88,7 @@ internal sealed partial class CalendarStore
         transaction.Commit();
     }
 
-    private static bool ValidWidgets(HomeWidget[]? widgets, bool allowNotes = false)
+    private static bool ValidWidgets(HomeWidget[]? widgets, bool userTab = false)
     {
         if (widgets is null) return false;
         var kinds = new HashSet<HomeWidgetKind>();
@@ -95,6 +96,7 @@ internal sealed partial class CalendarStore
         foreach (var widget in widgets)
         {
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
+            if (WebWidgetSite.Supports(widget.Kind) && (!userTab || !widget.FullWidth || widget.Size is not null)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
             if (widget.AgentProviders is { } agents &&
                 (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;
@@ -102,7 +104,7 @@ internal sealed partial class CalendarStore
                 (widget.Kind != HomeWidgetKind.PcResources || metrics == 0 || (metrics & ~PcMetric.All) != 0)) return false;
             if (widget.Kind == HomeWidgetKind.Note)
             {
-                if (!allowNotes || widget.NoteId is not { } id || id == Guid.Empty ||
+                if (!userTab || widget.NoteId is not { } id || id == Guid.Empty ||
                     widget.NoteText is null || !notes.Add(id)) return false;
             }
             else if (widget.NoteId is not null || widget.NoteText is not null || !kinds.Add(widget.Kind))

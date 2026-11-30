@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +10,7 @@ namespace DayBox;
 internal partial class ProductPanel
 {
     private HomeWidget[] homeWidgets = [];
+    private readonly Dictionary<HomeWidgetKind, WebPanelWidget> webWidgets = [];
     private Guid? editingWidgetTabId;
     private UserTab? EditedWidgetTab => userTabs.FirstOrDefault(tab => tab.Id == editingWidgetTabId);
     private HomeWidget[] EditedWidgets => EditedWidgetTab?.Widgets ?? homeWidgets;
@@ -41,6 +43,7 @@ internal partial class ProductPanel
         agentPanel = null;
         var tab = ActiveUserTab;
         var widgets = tab?.Widgets ?? homeWidgets;
+        PruneWebWidgets();
         EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var wideLayout = IsWideHomeLayout(HomeCards.ActualWidth);
 
@@ -66,6 +69,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Note => StickyNoteCard(tab!.Id, widget, NoteName(++noteNumber)),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, widget.Size),
                 HomeWidgetKind.Agents => CreateAgentCard(widget.Size ?? WidgetSize.Medium, widget.AgentProviders ?? AgentProvider.All),
+                HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings => GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             Grid.SetRow(card, row);
@@ -83,6 +87,41 @@ internal partial class ProductPanel
         }
         UpdateResourceSampling();
         UpdateAgentSampling();
+        UpdateWebWidgets();
+    }
+
+    private WebPanelWidget GetWebWidget(HomeWidgetKind kind, Guid tabId)
+    {
+        if (webWidgets.TryGetValue(kind, out var widget)) return widget;
+        widget = new WebPanelWidget(tabId, WebWidgetSite.For(kind), store.WebProfileDirectory(kind));
+        webWidgets.Add(kind, widget);
+        return widget;
+    }
+
+    private void PruneWebWidgets()
+    {
+        var tab = ActiveUserTab;
+        foreach (var (kind, browser) in webWidgets.ToArray())
+        {
+            var keep = WebWidgetSite.For(kind).KeepsSession
+                ? userTabs.Any(saved => saved.Widgets.Any(widget => widget.Kind == kind))
+                : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind)) &&
+                  (HomePage.Visibility != Visibility.Visible || tab?.Id == browser.TabId);
+            if (keep) continue;
+            browser.Dispose();
+            webWidgets.Remove(kind);
+        }
+    }
+
+    private void UpdateWebWidgets(bool enabled = true)
+    {
+        PruneWebWidgets();
+        var active = enabled && IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible;
+        foreach (var widget in webWidgets.Values)
+        {
+            widget.SetViewport(ActualHeight);
+            widget.SetActive(active && widget.Parent == HomeCards);
+        }
     }
 
     private void RenderHomeWidgetSettings(HomeWidget? focus = null)
@@ -113,10 +152,12 @@ internal partial class ProductPanel
             up.IsEnabled = position > 0;
             var down = CommandButton("↓", $"{name} 아래로", () => MoveHomeWidget(position, 1));
             down.IsEnabled = position + 1 < widgets.Length;
-            controls.Children.Add(changeWidth);
+            var web = WebWidgetSite.Supports(widget.Kind);
+            if (!web) controls.Children.Add(changeWidth);
             controls.Children.Add(up);
             controls.Children.Add(down);
-            controls.Children.Add(CommandButton("크기", $"{name} 크기, 현재 {SizeName(widget.Size ?? WidgetSize.Medium)}", () => EditWidgetSize(position)));
+            if (!web)
+                controls.Children.Add(CommandButton("크기", $"{name} 크기, 현재 {SizeName(widget.Size ?? WidgetSize.Medium)}", () => EditWidgetSize(position)));
             if (widget.Kind == HomeWidgetKind.PcResources)
                 controls.Children.Add(CommandButton("지표", "PC 자원 표시 지표", () => EditResourceMetrics(position)));
             if (widget.Kind == HomeWidgetKind.Agents)
@@ -125,7 +166,7 @@ internal partial class ProductPanel
             {
                 if (widget.Kind != HomeWidgetKind.Note || ConfirmStickyNoteRemoval(name)) RemoveHomeWidget(position);
             }));
-            if (focus == widget) focusButton = changeWidth;
+            if (focus == widget) focusButton = web ? controls.Children.OfType<Button>().Last() : changeWidth;
 
             var row = new DockPanel();
             DockPanel.SetDock(controls, Dock.Right);
@@ -143,6 +184,7 @@ internal partial class ProductPanel
 
     private HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
         .Where(kind => kind == HomeWidgetKind.Note ? EditedWidgetTab is not null : widgets.All(widget => widget.Kind != kind))
+        .Where(kind => !WebWidgetSite.Supports(kind) || EditedWidgetTab is not null)
         .ToArray();
 
     private void AddHomeWidget_Click(object sender, RoutedEventArgs e)
@@ -171,7 +213,7 @@ internal partial class ProductPanel
         {
             var widget = widgetKind == HomeWidgetKind.Note
                 ? new HomeWidget(widgetKind, NoteId: Guid.NewGuid(), NoteText: "")
-                : new HomeWidget(widgetKind, FullWidth: widgetKind == HomeWidgetKind.Agents);
+                : new HomeWidget(widgetKind, FullWidth: widgetKind == HomeWidgetKind.Agents || WebWidgetSite.Supports(widgetKind));
             SaveHomeWidgets([.. widgets, widget], widget);
         }
     }
@@ -244,6 +286,7 @@ internal partial class ProductPanel
         var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = widgets } : item).ToArray();
         store.SaveUserTabs(nextTabs);
         userTabs = nextTabs;
+        PruneWebWidgets();
     }
 
     private static string WidgetName(HomeWidgetKind kind) => kind switch
@@ -254,6 +297,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.PcResources => "PC 자원",
         HomeWidgetKind.Agents => "AI 에이전트",
+        HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings => WebWidgetSite.For(kind).Title,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

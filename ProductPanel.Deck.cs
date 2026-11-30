@@ -31,6 +31,13 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateAgentSampling();
         Unloaded += (_, _) => StopAgentSampling();
         Dispatcher.ShutdownStarted += (_, _) => StopAgentSampling();
+        Loaded += (_, _) => UpdateWebWidgets();
+        Unloaded += (_, _) => UpdateWebWidgets(false);
+        Dispatcher.ShutdownStarted += (_, _) =>
+        {
+            foreach (var widget in webWidgets.Values) widget.Dispose();
+        };
+        SizeChanged += (_, _) => UpdateWebWidgets();
         InitializeDeckAudio();
         HomeCards.SizeChanged += (_, e) =>
         {
@@ -52,6 +59,7 @@ internal partial class ProductPanel
         homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
         UpdateResourceSampling();
         UpdateAgentSampling();
+        UpdateWebWidgets();
         UpdateDeckAudio();
     }
 
