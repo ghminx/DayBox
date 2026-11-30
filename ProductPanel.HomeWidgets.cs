@@ -37,12 +37,14 @@ internal partial class ProductPanel
     {
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
-        var widgets = ActiveUserTab?.Widgets ?? homeWidgets;
+        var tab = ActiveUserTab;
+        var widgets = tab?.Widgets ?? homeWidgets;
         EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var wideLayout = IsWideHomeLayout(HomeCards.ActualWidth);
 
         var row = 0;
         var column = 0;
+        var noteNumber = 0;
         foreach (var widget in widgets)
         {
             var wide = widget.FullWidth || !wideLayout;
@@ -59,6 +61,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Agenda => HomeAgendaCard,
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
+                HomeWidgetKind.Note => StickyNoteCard(tab!.Id, widget, NoteName(++noteNumber)),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             Grid.SetRow(card, row);
@@ -76,28 +79,29 @@ internal partial class ProductPanel
         }
     }
 
-    private void RenderHomeWidgetSettings(HomeWidgetKind? focus = null)
+    private void RenderHomeWidgetSettings(HomeWidget? focus = null)
     {
         HomeWidgetNotice.Text = "";
         HomeWidgetNotice.Visibility = Visibility.Collapsed;
         HomeWidgetRows.Children.Clear();
         var widgets = EditedWidgets;
         EmptyHomeSettings.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        AddHomeWidgetButton.IsEnabled = widgets.Length < Enum.GetValues<HomeWidgetKind>().Length;
+        AddHomeWidgetButton.IsEnabled = AvailableWidgetKinds(widgets).Length > 0;
         Button? focusButton = null;
+        var noteNumber = 0;
 
         for (var index = 0; index < widgets.Length; index++)
         {
             var position = index;
             var widget = widgets[position];
-            var name = WidgetName(widget.Kind);
+            var name = widget.Kind == HomeWidgetKind.Note ? NoteName(++noteNumber) : WidgetName(widget.Kind);
             var width = widget.FullWidth ? "전체 폭" : "한 칸";
             var controls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             var changeWidth = CommandButton(width, $"{name} 폭 변경, 현재 {width}", () =>
             {
                 var next = (HomeWidget[])widgets.Clone();
                 next[position] = widget with { FullWidth = !widget.FullWidth };
-                SaveHomeWidgets(next, widget.Kind);
+                SaveHomeWidgets(next, next[position]);
             });
             var up = CommandButton("↑", $"{name} 위로", () => MoveHomeWidget(position, -1));
             up.IsEnabled = position > 0;
@@ -106,8 +110,11 @@ internal partial class ProductPanel
             controls.Children.Add(changeWidth);
             controls.Children.Add(up);
             controls.Children.Add(down);
-            controls.Children.Add(CommandButton("제거", $"{name} 제거", () => RemoveHomeWidget(position)));
-            if (focus == widget.Kind) focusButton = changeWidth;
+            controls.Children.Add(CommandButton("제거", $"{name} 제거", () =>
+            {
+                if (widget.Kind != HomeWidgetKind.Note || ConfirmStickyNoteRemoval(name)) RemoveHomeWidget(position);
+            }));
+            if (focus == widget) focusButton = changeWidth;
 
             var row = new DockPanel();
             DockPanel.SetDock(controls, Dock.Right);
@@ -117,16 +124,20 @@ internal partial class ProductPanel
             var card = new Border { Child = row, Margin = new Thickness(0, 0, 0, 6) };
             card.SetResourceReference(StyleProperty, "PanelCard");
             card.Padding = new Thickness(9, 7, 8, 7);
-            AutomationProperties.SetAutomationId(card, $"HomeSetting{widget.Kind}");
+            AutomationProperties.SetAutomationId(card, $"HomeSetting{widget.Kind}{widget.NoteId:N}");
             HomeWidgetRows.Children.Add(card);
         }
         if (focusButton is not null) focusButton.Focus();
     }
 
+    private HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
+        .Where(kind => kind == HomeWidgetKind.Note ? EditedWidgetTab is not null : widgets.All(widget => widget.Kind != kind))
+        .ToArray();
+
     private void AddHomeWidget_Click(object sender, RoutedEventArgs e)
     {
         var widgets = EditedWidgets;
-        var available = Enum.GetValues<HomeWidgetKind>().Where(kind => widgets.All(widget => widget.Kind != kind)).ToArray();
+        var available = AvailableWidgetKinds(widgets);
         var form = new StackPanel { Margin = new Thickness(20) };
         var title = EditedWidgetTab is { } tab ? $"{tab.Name} 위젯 추가" : "홈 위젯 추가";
         var (window, _) = CalendarDialogs.CreateWindow(title, form, 380, null);
@@ -146,7 +157,12 @@ internal partial class ProductPanel
         cancel.HorizontalAlignment = HorizontalAlignment.Right;
         form.Children.Add(cancel);
         if (window.ShowDialog() == true && selected is { } widgetKind)
-            SaveHomeWidgets([.. widgets, new HomeWidget(widgetKind)], widgetKind);
+        {
+            var widget = widgetKind == HomeWidgetKind.Note
+                ? new HomeWidget(widgetKind, NoteId: Guid.NewGuid(), NoteText: "")
+                : new HomeWidget(widgetKind);
+            SaveHomeWidgets([.. widgets, widget], widget);
+        }
     }
 
     private void MoveHomeWidget(int index, int step)
@@ -154,26 +170,22 @@ internal partial class ProductPanel
         var next = (HomeWidget[])EditedWidgets.Clone();
         var neighbor = index + step;
         (next[index], next[neighbor]) = (next[neighbor], next[index]);
-        SaveHomeWidgets(next, next[neighbor].Kind);
+        SaveHomeWidgets(next, next[neighbor]);
     }
 
     private void RemoveHomeWidget(int index)
     {
         var next = EditedWidgets.Where((_, position) => position != index).ToArray();
-        if (SaveHomeWidgets(next, next.Length > 0 ? next[Math.Min(index, next.Length - 1)].Kind : null) && next.Length == 0)
+        if (SaveHomeWidgets(next, next.Length > 0 ? next[Math.Min(index, next.Length - 1)] : null) && next.Length == 0)
             AddHomeWidgetButton.Focus();
     }
 
-    private bool SaveHomeWidgets(HomeWidget[] next, HomeWidgetKind? focus)
+    private bool SaveHomeWidgets(HomeWidget[] next, HomeWidget? focus)
     {
         if (!CalendarDialogs.TrySave(HomeWidgetNotice, () =>
         {
             if (EditedWidgetTab is { } tab)
-            {
-                var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = next } : item).ToArray();
-                store.SaveUserTabs(nextTabs);
-                userTabs = nextTabs;
-            }
+                SaveUserTabWidgets(tab, next);
             else
             {
                 store.SaveHomeWidgets(next);
@@ -188,11 +200,19 @@ internal partial class ProductPanel
         return true;
     }
 
+    private void SaveUserTabWidgets(UserTab tab, HomeWidget[] widgets)
+    {
+        var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = widgets } : item).ToArray();
+        store.SaveUserTabs(nextTabs);
+        userTabs = nextTabs;
+    }
+
     private static string WidgetName(HomeWidgetKind kind) => kind switch
     {
         HomeWidgetKind.Agenda => "오늘 일정",
         HomeWidgetKind.Favorites => "즐겨찾기",
         HomeWidgetKind.Clock => "시계",
+        HomeWidgetKind.Note => "스티커 메모",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

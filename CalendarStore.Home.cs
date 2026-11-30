@@ -2,12 +2,15 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3 }
 
-internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false);
+internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? NoteId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NoteText = null);
 
 internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 {
@@ -39,30 +42,55 @@ internal sealed partial class CalendarStore
     public UserTab[] ReadUserTabs(PanelState panelState)
     {
         var tabs = ReadSetting("user-tabs", Array.Empty<UserTab>());
+        ValidateUserTabs(tabs, panelState.CustomTabId);
+        return tabs;
+    }
+
+    private static void ValidateUserTabs(UserTab[] tabs, Guid? activeTabId)
+    {
         var ids = new HashSet<Guid>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tab in tabs)
         {
             if (tab is null || tab.Id == Guid.Empty || !ids.Add(tab.Id) || !UserTab.IsValidName(tab.Name) ||
-                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets))
+                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets, allowNotes: true))
                 throw new InvalidDataException("사용자 탭 구성을 읽을 수 없습니다.");
         }
-        if (panelState.CustomTabId is { } customTabId && !ids.Contains(customTabId))
+        if (activeTabId is { } customTabId && !ids.Contains(customTabId))
             throw new InvalidDataException("마지막 사용자 탭을 찾을 수 없습니다.");
-        return tabs;
     }
 
-    public void SaveUserTabs(UserTab[] tabs) => SaveSetting("user-tabs", tabs);
+    public void SaveUserTabs(UserTab[] tabs)
+    {
+        ValidateUserTabs(tabs, ReadPanelState().CustomTabId);
+        SaveSetting("user-tabs", tabs);
+    }
 
     public void SaveUserTabsAndPanelState(UserTab[] tabs, PanelState panelState)
     {
+        ValidateUserTabs(tabs, panelState.CustomTabId);
         using var transaction = connection.BeginTransaction();
         SaveSetting("user-tabs", tabs, transaction);
         SaveSetting("panel-state", panelState, transaction);
         transaction.Commit();
     }
 
-    private static bool ValidWidgets(HomeWidget[]? widgets) => widgets is not null &&
-        widgets.All(widget => widget is not null && Enum.IsDefined(widget.Kind)) &&
-        widgets.Select(widget => widget.Kind).Distinct().Count() == widgets.Length;
+    private static bool ValidWidgets(HomeWidget[]? widgets, bool allowNotes = false)
+    {
+        if (widgets is null) return false;
+        var kinds = new HashSet<HomeWidgetKind>();
+        var notes = new HashSet<Guid>();
+        foreach (var widget in widgets)
+        {
+            if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
+            if (widget.Kind == HomeWidgetKind.Note)
+            {
+                if (!allowNotes || widget.NoteId is not { } id || id == Guid.Empty ||
+                    widget.NoteText is null || !notes.Add(id)) return false;
+            }
+            else if (widget.NoteId is not null || widget.NoteText is not null || !kinds.Add(widget.Kind))
+                return false;
+        }
+        return true;
+    }
 }

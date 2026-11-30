@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);reference/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);reference/**;Tests/**</DefaultItemExcludes>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
