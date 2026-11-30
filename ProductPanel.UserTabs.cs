@@ -15,6 +15,8 @@ internal partial class ProductPanel
     private UserTab? ActiveUserTab => userTabs.FirstOrDefault(tab => tab.Id == state.CustomTabId);
     private UserTab[]? tabStripSource;
     private Button[] tabStripButtons = [];
+    private int inlineTabCount;
+    private PanelState? tabStripState;
     private bool showAllTabs;
     private Button? firstTabResult;
 
@@ -26,9 +28,11 @@ internal partial class ProductPanel
     private void RenderTabStrip()
     {
         var available = Math.Max(0, PanelNavigation.ActualWidth - BuiltinTabs.ActualWidth - PanelTools.ActualWidth);
-        if (tabStripSource != userTabs)
+        var tabsChanged = tabStripSource != userTabs;
+        var stateChanged = tabStripState != state;
+        tabStripState = state;
+        if (tabsChanged)
         {
-            UserTabStrip.Children.Clear();
             tabStripSource = userTabs;
             tabStripButtons = userTabs.Select(tab => TabButton(tab.Name, () => SelectUserTab(tab.Id))).ToArray();
         }
@@ -48,18 +52,31 @@ internal partial class ProductPanel
         OtherTabsButton.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
         if (overflow) available -= OtherTabsButton.Width + OtherTabsButton.Margin.Left + OtherTabsButton.Margin.Right;
 
-        var previousCount = UserTabStrip.Children.Count;
-        var visibleCount = 0;
+        var previousCount = inlineTabCount;
+        inlineTabCount = 0;
         foreach (var button in tabStripButtons)
         {
             if (button.DesiredSize.Width > available) break;
             available -= button.DesiredSize.Width;
-            if (visibleCount >= previousCount) UserTabStrip.Children.Add(button);
-            visibleCount++;
+            inlineTabCount++;
         }
-        if (visibleCount < previousCount) UserTabStrip.Children.RemoveRange(visibleCount, previousCount - visibleCount);
-        MarkCurrentTab(OtherTabsButton, userTabs.Skip(visibleCount).Any(tab => tab.Id == state.CustomTabId));
-        if (TabPicker.IsOpen && visibleCount != previousCount) RenderTabPicker();
+
+        if (tabsChanged) UserTabStrip.Children.Clear();
+        var renderedCount = tabsChanged ? 0 : previousCount;
+        if (inlineTabCount < renderedCount)
+            UserTabStrip.Children.RemoveRange(inlineTabCount, renderedCount - inlineTabCount);
+        for (var index = renderedCount; index < inlineTabCount; index++)
+            UserTabStrip.Children.Add(tabStripButtons[index]);
+
+        MarkCurrentTab(OtherTabsButton, userTabs.Skip(inlineTabCount).Any(tab => tab.Id == state.CustomTabId));
+        if (!TabPicker.IsOpen) return;
+        if (!showAllTabs && !overflow)
+        {
+            TabPicker.IsOpen = false;
+            PanelMenuButton.Focus();
+        }
+        else if (tabsChanged || stateChanged || !showAllTabs && inlineTabCount != previousCount)
+            RenderTabPicker();
     }
 
     private static Button TabButton(string name, Action select, int textWidth = 120, bool mark = false)
@@ -113,6 +130,7 @@ internal partial class ProductPanel
 
     private void RenderTabPicker()
     {
+        var resultHadFocus = TabPickerRows.IsKeyboardFocusWithin;
         TabPickerRows.Children.Clear();
         firstTabResult = null;
         var search = TabSearch.Text.Trim();
@@ -144,9 +162,10 @@ internal partial class ProductPanel
                 ("달력", isBuiltin && state.Tab == PanelTab.Calendar, () => SelectPanelTab(PanelTab.Calendar)),
                 ("실행 덱", isBuiltin && state.Tab == PanelTab.Deck, () => SelectPanelTab(PanelTab.Deck))]);
         }
-        var tabs = showAllTabs ? userTabs : userTabs.Skip(UserTabStrip.Children.Count);
+        var tabs = userTabs.Skip(showAllTabs ? 0 : inlineTabCount);
         AddGroup("사용자 탭", tabs.Select(tab => (tab.Name, tab.Id == state.CustomTabId, (Action)(() => SelectUserTab(tab.Id)))));
         if (firstTabResult is null) TabPickerRows.Children.Add(Detail("일치하는 탭이 없습니다."));
+        if (resultHadFocus) TabSearch.Focus();
     }
 
     private void AddUserTab_Click(object sender, RoutedEventArgs e)
