@@ -23,6 +23,11 @@ internal partial class ProductPanel
         DeckColumns.ItemsSource = Enumerable.Range(1, 6).ToArray();
         DeckColumns.SelectedItem = deckPreferences.Columns;
         homeTimer.Tick += (_, _) => UpdateHomeTime();
+        HomeCards.SizeChanged += (_, e) =>
+        {
+            if (HomePage.Visibility == Visibility.Visible && IsWideHomeLayout(e.PreviousSize.Width) != IsWideHomeLayout(e.NewSize.Width))
+                LayoutHomeWidgets();
+        };
     }
 
     internal void SetPanelVisible(bool visible)
@@ -37,7 +42,6 @@ internal partial class ProductPanel
     private void UpdateDeckAndHomeLayout()
     {
         var contentWidth = Math.Max(0, ActualWidth - 32);
-        if (HomePage.Visibility == Visibility.Visible) LayoutHomeWidgets(contentWidth);
         HomeFavorites.Columns = contentWidth < 355 ? 1 : 2;
         DockPanel.SetDock(DeckToolbar, contentWidth < 470 ? Dock.Bottom : Dock.Right);
         DeckTiles.Columns = Math.Min(Math.Clamp(deckPreferences.Columns, 1, 6), Math.Max(1, (int)((contentWidth - 16) / 142)));
@@ -51,7 +55,7 @@ internal partial class ProductPanel
         HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
         EditTabWidgetsButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
         EmptyWidgetsText.Text = tab is null ? "설정의 홈 위젯에서 표시할 위젯을 추가할 수 있습니다." : "위젯 편집에서 이 탭에 표시할 위젯을 추가하세요.";
-        LayoutHomeWidgets(Math.Max(0, ActualWidth - 32));
+        LayoutHomeWidgets();
         UpdateHomeTime(refreshAgenda: true);
         if (!(tab?.Widgets ?? homeWidgets).Any(widget => widget.Kind == HomeWidgetKind.Favorites)) return;
         var entries = store.ReadDeck().Where(entry => entry.Favorite).ToList();

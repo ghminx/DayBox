@@ -31,18 +31,21 @@ internal partial class ProductPanel
         else SelectPanelTab(PanelTab.Home);
     }
 
-    private void LayoutHomeWidgets(double contentWidth)
+    private static bool IsWideHomeLayout(double cardWidth) => cardWidth >= 700;
+
+    private void LayoutHomeWidgets()
     {
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
         var widgets = ActiveUserTab?.Widgets ?? homeWidgets;
         EmptyHomeWidgets.Visibility = widgets.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var wideLayout = IsWideHomeLayout(HomeCards.ActualWidth);
 
         var row = 0;
         var column = 0;
         foreach (var widget in widgets)
         {
-            var wide = widget.FullWidth || contentWidth < 700;
+            var wide = widget.FullWidth || !wideLayout;
             if (wide && column != 0)
             {
                 row++;
