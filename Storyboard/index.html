@@ -59,9 +59,9 @@
         </section>
         <section class="review-card design-key">
           <h2>디자인 팔레트</h2>
-          <div><span style="--swatch:#19172e"></span><span>잉크</span><code>#19172E</code></div>
-          <div><span style="--swatch:#9d8aff"></span><span>라벤더</span><code>#9D8AFF</code></div>
-          <div><span style="--swatch:#b8f2d4"></span><span>민트</span><code>#B8F2D4</code></div>
+          <div><span style="--swatch:var(--ink)"></span><span>패널 배경</span><code id="panel-color"></code></div>
+          <div><span style="--swatch:var(--lav)"></span><span>라벤더</span><code id="accent-color"></code></div>
+          <div><span style="--swatch:var(--mint-bg)"></span><span>민트</span><code id="mint-color"></code></div>
         </section>
         <p class="prototype-note"><i data-icon="info"></i> Windows 고정, 앱 실행과 AI 연결은 브라우저에서 상태만 시연합니다.</p>
       </aside>
@@ -69,6 +69,7 @@
   </main>
 
   <dialog id="dialog" class="app-dialog" aria-labelledby="dialog-heading"></dialog>
+  <div id="deck-context" class="deck-context" popover="manual" role="group" aria-label="Deck 타일 메뉴"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <input id="file-input" type="file" accept=".daybox-demo,.json" hidden>
 </body>

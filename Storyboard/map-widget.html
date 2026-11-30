@@ -5,30 +5,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DayBox · 네이버 지도 위젯 시안</title>
 <link rel="stylesheet" href="styles.css">
+<script>
+const themePreference = new URLSearchParams(location.search).get("theme");
+const systemAppearance = matchMedia("(prefers-color-scheme: dark)");
+function applyMapTheme() {
+  document.documentElement.dataset.theme = themePreference === "light" || themePreference === "dark"
+    ? themePreference : systemAppearance.matches ? "dark" : "light";
+}
+applyMapTheme();
+systemAppearance.addEventListener("change",applyMapTheme);
+</script>
 <style>
-body{background:#141320;color:#f4efff;min-height:100vh}
+body{min-height:100vh}
 .review{max-width:1096px;margin:auto;padding:24px 24px 16px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.review h1{font-size:19px;margin:0 0 4px}.review p{margin:0;color:#c1b9d4;font-size:13px}
-.size-switch{display:flex;gap:4px;border:1px solid #544966;padding:4px;border-radius:12px;background:#201b31}
-button,.browser{border:1px solid #554b70;background:#302840;color:#f4efff;padding:9px 12px;border-radius:9px;font-weight:700;min-height:37px}
-button:hover,.browser:hover{background:#48395f}
-button[aria-pressed="true"],.primary{background:#b5a1fa;color:#201632;border-color:#b5a1fa}
-.stage{width:min(1048px,calc(100% - 32px));margin:auto;padding:clamp(12px,4vw,42px);border-radius:20px;background:linear-gradient(#19182a45,#18152970),url('assets/alpine-dusk.jpg') center/cover;min-height:630px}
-.mock{margin:auto;max-width:950px;background:#19172ef2;border:1px solid #675980;border-radius:17px;overflow:hidden;box-shadow:0 20px 45px #09081466;container-type:inline-size}
+.review h1{font-size:19px;margin:0 0 4px}.review p{margin:0;color:var(--soft);font-size:13px}
+.size-switch{display:flex;gap:4px;border:1px solid var(--outline);padding:4px;border-radius:10px;background:var(--raised)}
+button,.browser{border:1px solid var(--outline);background:var(--card);color:var(--text);padding:8px 12px;border-radius:9px;font-weight:600;min-height:35px}
+button:hover,.browser:hover{border-color:var(--focus)}
+.size-switch button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent-border)}
+.primary{background:var(--lav);color:var(--on-lav);border-color:var(--lav)}
+.stage{width:min(1048px,calc(100% - 32px));margin:auto;padding:clamp(12px,4vw,42px);border-radius:20px;background:linear-gradient(#20252a45,#14181d70),url('assets/alpine-dusk.jpg') center/cover;min-height:630px}
+.mock{margin:auto;max-width:950px;background:var(--ink);border:1px solid var(--outline);border-radius:17px;overflow:hidden;box-shadow:0 20px 45px var(--shadow);container-type:inline-size}
 .mock[data-size="compact"]{max-width:416px}
-.appbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:12px 15px;border-bottom:1px solid #4a4260}
-.logo{display:flex;align-items:center;gap:8px;margin-right:12px;font-size:17px;font-weight:700}.logo img{width:33px;height:33px}.tab{padding:7px 10px;color:#ddd1f0;border-radius:8px;font-weight:700}.tab.current{background:#514278;color:#fff}
-.card{padding:17px}.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:13px}.card-head h2{font-size:20px;margin:0}.card-head small{display:block;color:#c3b8d8;margin-top:4px}.actions{display:flex;gap:6px;flex-wrap:wrap}.browser{display:inline-flex;align-items:center;white-space:nowrap}
-.web{height:450px;display:grid;grid-template-columns:minmax(0,1fr) 235px;border-radius:12px;overflow:hidden;border:1px solid #554b70}
+.appbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:12px 15px;border-bottom:1px solid var(--outline)}
+.logo{display:flex;align-items:center;gap:8px;margin-right:12px;font-size:17px;font-weight:700}.logo img{width:33px;height:33px}
+.tab{width:81px;padding:7px 4px;text-align:center;border:1px solid var(--outline);background:var(--card);color:var(--text);border-radius:9px;font-size:13px;font-weight:600}
+a.tab:hover{border-color:var(--focus)}.tab.current{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent-border)}
+.card{padding:17px}.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:13px}.card-head h2{font-size:20px;margin:0}.card-head small{display:block;color:var(--soft);margin-top:4px}.actions{display:flex;gap:6px;flex-wrap:wrap}.browser{display:inline-flex;align-items:center;white-space:nowrap}
+.web{height:450px;display:grid;grid-template-columns:minmax(0,1fr) 235px;border-radius:12px;overflow:hidden;border:1px solid var(--outline)}
 .map{position:relative;overflow:hidden;background:#e9eee8;min-width:0;min-height:260px}.map canvas{position:absolute;width:100%;height:100%;inset:0}
 .map-search{display:flex;gap:4px;position:absolute;top:12px;left:12px;right:12px;max-width:343px;padding:4px;background:#fff;border-radius:9px;box-shadow:0 3px 12px #27333728}
-.map-search input{min-width:0;width:100%;padding:7px 6px;border:0;color:#263a35;background:#fff}.map-search button{flex:none;white-space:nowrap;background:#e5f3ec;border-color:#e5f3ec;color:#1e5143;min-height:33px;padding:5px 10px}
+.map-search input{color-scheme:light;min-width:0;width:100%;padding:7px 6px;border:0;border-radius:6px;color:#263a35;background:#fff}.map-search button{flex:none;white-space:nowrap;background:#e5f3ec;border-color:#e5f3ec;color:#1e5143;min-height:33px;padding:5px 10px}
 .map-controls{display:flex;flex-direction:column;gap:4px;position:absolute;right:10px;top:68px}.map-controls button{font-size:17px;line-height:1;min-width:39px;background:#fff;color:#2a453d;border-color:#d8e4db;box-shadow:0 2px 6px #27333720}
 .pin{position:absolute;transform:translate(-50%,-50%);min-height:35px;max-width:70%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;background:#214d42;border-color:#fff;color:#fff;box-shadow:0 2px 8px #233c3f55;font-size:13px}
 .map-tag{position:absolute;left:10px;bottom:9px;padding:5px 7px;background:#ffffffea;color:#315046;border-radius:6px;font-size:11px}
-.detail{background:#231d36;display:flex;min-width:0;flex-direction:column;padding:16px;gap:10px}.detail h3{margin:0;font-size:15px}.detail p{margin:0;color:#cfc4e1;line-height:1.5}.detail button{align-self:start}.result{display:grid;gap:7px}.result button{width:100%;text-align:left}.mode{font-weight:700;color:#d5c4ff}.route-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.route-bar strong{font-size:18px}.status{min-height:18px;margin:12px 0 0;color:#ddd1f0;font-size:12px;line-height:1.5}.status:empty{min-height:0;margin:0}
+.detail{background:var(--raised);display:flex;min-width:0;flex-direction:column;padding:16px;gap:10px}.detail h3{margin:0;font-size:15px}.detail p{margin:0;color:var(--soft);line-height:1.5}.detail button{align-self:start}.result{display:grid;gap:7px}.result button{width:100%;text-align:left}.mode{font-weight:700;color:var(--mint);background:var(--mint-bg);border-radius:6px;padding:4px 6px}.route-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.route-bar strong{font-size:18px}.status{min-height:18px;margin:12px 0 0;color:var(--soft);font-size:12px;line-height:1.5}.status:empty{min-height:0;margin:0}
+#permission{width:min(330px,calc(100vw - 30px))}
+#permission h2{margin:0 0 8px;font-size:19px}
+#permission p{margin:0;color:var(--soft);line-height:1.5}
 @container (max-width:640px){.web{grid-template-columns:1fr;height:auto}.map{height:310px}.detail{padding:12px}.card{padding:12px}}
-@container (max-width:430px){.appbar{padding:9px}.logo{margin-right:2px}.logo strong{display:none}.tab{padding:7px 8px}.card-head h2{font-size:17px}.actions button,.browser{padding:7px;font-size:12px}.map{height:268px}}
+@container (max-width:430px){.appbar{padding:9px}.logo{margin-right:2px}.logo strong{display:none}.tab{width:55px;font-size:11px}.card-head h2{font-size:17px}.actions button,.browser{padding:7px;font-size:12px}.map{height:268px}}
 @media(max-width:440px){.review{padding:16px}.stage{padding:8px;width:calc(100% - 16px)}}
 </style>
 </head>
@@ -44,7 +60,7 @@ button[aria-pressed="true"],.primary{background:#b5a1fa;color:#201632;border-col
  <section class="mock" data-size="wide" aria-label="DayBox 패널">
   <div class="appbar">
    <span class="logo"><img src="assets/daybox-mark.svg" alt=""><strong>DayBox</strong></span>
-   <span class="tab">홈</span><span class="tab">달력</span><span class="tab">실행 덱</span><span class="tab current">이동</span>
+   <a class="tab" href="index.html#home">Home</a><a class="tab" href="index.html#calendar">Calendar</a><a class="tab" href="index.html#deck">Deck</a><span class="tab current" aria-current="page">이동</span>
   </div>
   <section class="card" aria-labelledby="title">
    <div class="card-head">
@@ -72,10 +88,12 @@ button[aria-pressed="true"],.primary{background:#b5a1fa;color:#201632;border-col
   </section>
  </section>
 </main>
-<dialog id="permission" style="border:1px solid #554b70;border-radius:14px;background:#252036;color:#f4efff;padding:18px;max-width:330px">
- <h2 style="margin:0 0 8px;font-size:17px">내 위치 표시</h2>
- <p style="line-height:1.5">위치 권한을 승인하거나 거부했을 때의 동작을 시연합니다.</p>
- <form method="dialog" style="display:flex;gap:8px;justify-content:flex-end"><button value="deny">거부</button><button class="primary" value="allow">승인</button></form>
+<dialog id="permission" class="app-dialog" aria-labelledby="permission-heading">
+ <div class="dialog-content">
+  <h2 id="permission-heading">내 위치 표시</h2>
+  <p>위치 권한을 승인하거나 거부했을 때의 동작을 시연합니다.</p>
+  <form class="dialog-actions" method="dialog"><button value="deny">거부</button><button class="primary" value="allow">승인</button></form>
+ </div>
 </dialog>
 <script>
 const $ = selector => document.querySelector(selector);
