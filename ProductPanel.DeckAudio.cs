@@ -1,8 +1,8 @@
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace DayBox;
@@ -11,6 +11,8 @@ internal partial class ProductPanel
 {
     private readonly DispatcherTimer deckAudioTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool readingDeckAudio;
+    private bool updatingAudioSelection;
+    private bool settingAudio;
 
     private void InitializeDeckAudio()
     {
@@ -29,26 +31,57 @@ internal partial class ProductPanel
 
     private async Task RefreshDeckAudio()
     {
-        if (!deckAudioTimer.IsEnabled || readingDeckAudio) return;
+        if (!deckAudioTimer.IsEnabled || readingDeckAudio || settingAudio || AudioMenuOpen()) return;
         readingDeckAudio = true;
         try
         {
-            var (output, input) = await Task.Run(DeckRunner.ReadDefaultAudioDevices);
-            if (!deckAudioTimer.IsEnabled) return;
-            DeckAudioOutput.Text = $"기본 출력 · {output}";
-            DeckAudioInput.Text = $"기본 입력 · {input}";
+            var (output, input) = await Task.Run(DeckRunner.ReadAudioDevices);
+            if (!deckAudioTimer.IsEnabled || settingAudio || AudioMenuOpen()) return;
+            SetAudioChoices(DeckAudioOutput, output);
+            SetAudioChoices(DeckAudioInput, input);
         }
+        catch (InvalidOperationException) when (deckAudioTimer.IsEnabled)
+        {
+            SetAudioChoices(DeckAudioOutput, new DeckRunner.AudioDevices([new("", "조회 불가")], ""));
+            SetAudioChoices(DeckAudioInput, new DeckRunner.AudioDevices([new("", "조회 불가")], ""));
+        }
+        catch (InvalidOperationException) { }
         finally { readingDeckAudio = false; }
     }
 
-    private void OpenSoundSettings_Click(object sender, RoutedEventArgs e)
+    private bool AudioMenuOpen() => DeckAudioOutput.IsDropDownOpen || DeckAudioInput.IsDropDownOpen;
+
+    private void SetAudioChoices(ComboBox picker, DeckRunner.AudioDevices snapshot)
     {
+        updatingAudioSelection = true;
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true });
+            var choices = snapshot.Devices;
+            if (choices.Length == 0) choices = [new("", "장치 없음")];
+            else if (snapshot.DefaultId is null) choices = [new("", "기본 장치 미지정"), .. choices];
+            if (picker.ItemsSource is not DeckRunner.AudioDevice[] current || !current.SequenceEqual(choices))
+                picker.ItemsSource = choices;
+            picker.SelectedValue = snapshot.DefaultId ?? "";
+            picker.IsEnabled = choices.Any(device => device.Id.Length > 0);
+        }
+        finally { updatingAudioSelection = false; }
+    }
+
+    private async void DeckAudioDevice_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingAudioSelection || settingAudio || sender is not ComboBox { SelectedValue: string { Length: > 0 } id } picker)
+            return;
+
+        settingAudio = true;
+        DeckAudioOutput.IsEnabled = DeckAudioInput.IsEnabled = false;
+        try
+        {
+            var input = picker == DeckAudioInput;
+            await Task.Run(() => DeckRunner.SetDefaultAudioDevice(input, id));
             DeckNotice.Text = "";
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        { DeckNotice.Text = "Windows 소리 설정을 열지 못했습니다."; }
+        catch (InvalidOperationException ex) { DeckNotice.Text = ex.Message; }
+        finally { settingAudio = false; }
+        await RefreshDeckAudio();
     }
 }

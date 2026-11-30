@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -12,6 +13,11 @@ namespace DayBox;
 internal static class DeckRunner
 {
     private const int MultimediaRole = 1;
+    private const int ConsoleRole = 0;
+    private const int DeviceNotFound = unchecked((int)0x80070490);
+
+    internal sealed record AudioDevice(string Id, string Name);
+    internal sealed record AudioDevices(AudioDevice[] Devices, string? DefaultId);
 
     public static bool HasPath(DeckAction action) => action is DeckAction.App or DeckAction.File or DeckAction.Folder;
 
@@ -106,20 +112,104 @@ internal static class DeckRunner
         }
     }
 
-    internal static (string Output, string Input) ReadDefaultAudioDevices()
+    internal static (AudioDevices Output, AudioDevices Input) ReadAudioDevices()
     {
         IMMDeviceEnumerator? enumerator = null;
         try
         {
             enumerator = CreateDeviceEnumerator();
-            return (ReadDeviceName(enumerator, 0), ReadDeviceName(enumerator, 1));
+            return (ReadDeviceList(enumerator, 0), ReadDeviceList(enumerator, 1));
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
-        { return ("조회 불가", "조회 불가"); }
+        { throw new InvalidOperationException("Windows 오디오 장치를 조회할 수 없습니다.", ex); }
         finally
         {
             if (enumerator is not null) Marshal.ReleaseComObject(enumerator);
         }
+    }
+
+    internal static void SetDefaultAudioDevice(bool input, string id)
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        IPolicyConfig? policy = null;
+        try
+        {
+            enumerator = CreateDeviceEnumerator();
+            var flow = input ? 1 : 0;
+            var console = DefaultDeviceId(enumerator, flow, ConsoleRole);
+            var multimedia = DefaultDeviceId(enumerator, flow, MultimediaRole);
+            if (id == console && id == multimedia) return;
+
+            var type = Type.GetTypeFromCLSID(new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"), throwOnError: true)!;
+            policy = (IPolicyConfig)Activator.CreateInstance(type)!;
+            var consoleChanged = false;
+            var multimediaChanged = false;
+            try
+            {
+                if (console != id)
+                {
+                    Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, ConsoleRole));
+                    consoleChanged = true;
+                }
+                if (multimedia != id)
+                {
+                    Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, MultimediaRole));
+                    multimediaChanged = true;
+                }
+                if (DefaultDeviceId(enumerator, flow, ConsoleRole) != id || DefaultDeviceId(enumerator, flow, MultimediaRole) != id)
+                    throw new InvalidOperationException("Windows에서 장치 변경을 확인하지 못했습니다.");
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+            {
+                if (consoleChanged && console is not null && policy.SetDefaultEndpoint(console, ConsoleRole) < 0)
+                    System.Diagnostics.Trace.TraceWarning("DayBox 기본 콘솔 오디오 장치 복구 실패");
+                if (multimediaChanged && multimedia is not null && policy.SetDefaultEndpoint(multimedia, MultimediaRole) < 0)
+                    System.Diagnostics.Trace.TraceWarning("DayBox 기본 멀티미디어 오디오 장치 복구 실패");
+                throw new InvalidOperationException("기본 장치를 바꾸지 못했습니다. 현재 Windows 장치 상태를 다시 확인하세요.", ex);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidCastException)
+        { throw new InvalidOperationException("이 Windows 환경에서 기본 장치를 변경할 수 없습니다.", ex); }
+        finally
+        {
+            if (policy is not null) Marshal.ReleaseComObject(policy);
+            if (enumerator is not null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+
+    private static AudioDevices ReadDeviceList(IMMDeviceEnumerator enumerator, int flow)
+    {
+        enumerator.EnumAudioEndpoints(flow, 1, out var collection);
+        try
+        {
+            var devices = new List<AudioDevice>();
+            collection.GetCount(out var count);
+            for (uint index = 0; index < count; index++)
+            {
+                collection.Item(index, out var device);
+                try
+                {
+                    device.GetId(out var id);
+                    devices.Add(new AudioDevice(id, ReadDeviceName(device)));
+                }
+                finally { Marshal.ReleaseComObject(device); }
+            }
+            return new AudioDevices(devices.ToArray(), DefaultDeviceId(enumerator, flow, MultimediaRole));
+        }
+        finally { Marshal.ReleaseComObject(collection); }
+    }
+
+    private static string? DefaultDeviceId(IMMDeviceEnumerator enumerator, int flow, int role)
+    {
+        IMMDevice? device = null;
+        try
+        {
+            enumerator.GetDefaultAudioEndpoint(flow, role, out device);
+            device.GetId(out var id);
+            return id;
+        }
+        catch (COMException ex) when (ex.HResult == DeviceNotFound) { return null; }
+        finally { if (device is not null) Marshal.ReleaseComObject(device); }
     }
 
     private static IMMDeviceEnumerator CreateDeviceEnumerator()
@@ -128,27 +218,22 @@ internal static class DeckRunner
         return (IMMDeviceEnumerator)Activator.CreateInstance(type)!;
     }
 
-    private static string ReadDeviceName(IMMDeviceEnumerator enumerator, int flow)
+    private static string ReadDeviceName(IMMDevice device)
     {
-        IMMDevice? device = null;
         IPropertyStore? properties = null;
         PropVariant value = default;
         try
         {
-            enumerator.GetDefaultAudioEndpoint(flow, MultimediaRole, out device);
             device.OpenPropertyStore(0, out properties);
             var key = new PropertyKey(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
             properties.GetValue(in key, out value);
             var name = value.Type == 31 ? Marshal.PtrToStringUni(value.Pointer) : null;
             return string.IsNullOrWhiteSpace(name) ? "이름을 확인할 수 없음" : name;
         }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
-        { return ex.HResult == unchecked((int)0x80070490) ? "장치 없음" : "조회 불가"; }
         finally
         {
             PropVariantClear(ref value);
             if (properties is not null) Marshal.ReleaseComObject(properties);
-            if (device is not null) Marshal.ReleaseComObject(device);
         }
     }
 
@@ -172,8 +257,15 @@ internal static class DeckRunner
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        void EnumAudioEndpoints(int flow, uint state, out IntPtr devices);
+        void EnumAudioEndpoints(int flow, uint state, out IMMDeviceCollection devices);
         void GetDefaultAudioEndpoint(int flow, int role, out IMMDevice endpoint);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection
+    {
+        void GetCount(out uint count);
+        void Item(uint index, out IMMDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -181,6 +273,24 @@ internal static class DeckRunner
     {
         void Activate(ref Guid iid, uint context, IntPtr parameters, [MarshalAs(UnmanagedType.Interface)] out IAudioEndpointVolume volume);
         void OpenPropertyStore(uint access, out IPropertyStore properties);
+        void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    }
+
+    // Windows 오디오 정책의 vtable 순서 보존.
+    [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPolicyConfig
+    {
+        void GetMixFormat();
+        void GetDeviceFormat();
+        void ResetDeviceFormat();
+        void SetDeviceFormat();
+        void GetProcessingPeriod();
+        void SetProcessingPeriod();
+        void GetShareMode();
+        void SetShareMode();
+        void GetPropertyValue();
+        void SetPropertyValue();
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
     }
 
     [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

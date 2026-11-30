@@ -214,16 +214,28 @@
                         <StackPanel>
                             <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
                                     AutomationProperties.AutomationId="DeckAudioDevices">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="소리 설정" Click="OpenSoundSettings_Click"
-                                            VerticalAlignment="Center" Margin="7,0,0,0" />
+                                <StackPanel>
+                                <ContentControl x:Name="DeckAudioHeading" Content="기본 오디오 장치" Margin="0,0,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock x:Name="DeckAudioOutput" Text="기본 출력 · 확인 중…" TextWrapping="Wrap"
-                                                   AutomationProperties.AutomationId="DeckAudioOutput"/>
-                                        <TextBlock x:Name="DeckAudioInput" Text="기본 입력 · 확인 중…" TextWrapping="Wrap"
-                                                   Margin="0,4,0,0" AutomationProperties.AutomationId="DeckAudioInput"/>
+                                        <ContentControl x:Name="DeckSpeakerLabel" Content="스피커 · 출력" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="DeckAudioOutput" SelectedValuePath="Id" IsEnabled="False"
+                                                  AutomationProperties.AutomationId="DeckAudioOutput" AutomationProperties.Name="Windows 기본 스피커"
+                                                  SelectionChanged="DeckAudioDevice_Changed">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </StackPanel>
-                                </DockPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <ContentControl x:Name="DeckMicLabel" Content="마이크 · 입력" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="DeckAudioInput" SelectedValuePath="Id" IsEnabled="False"
+                                                  AutomationProperties.AutomationId="DeckAudioInput" AutomationProperties.Name="Windows 기본 마이크"
+                                                  SelectionChanged="DeckAudioDevice_Changed">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                                </StackPanel>
                             </Border>
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
