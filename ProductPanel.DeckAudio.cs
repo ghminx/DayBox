@@ -55,7 +55,7 @@ internal partial class ProductPanel
 
     private void ArrangeAudioFields(double width)
     {
-        var stacked = width < 350;
+        var stacked = width < WidgetGrid.AudioSideBySideWidth;
         Grid.SetRow(AudioInputField, stacked ? 1 : 0);
         Grid.SetColumn(AudioInputField, stacked ? 0 : 2);
         Grid.SetColumnSpan(AudioInputField, stacked ? 3 : 1);

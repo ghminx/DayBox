@@ -19,6 +19,9 @@ internal partial class ProductPanel
 {
     private StackPanel? agentPanel;
     private WidgetSize agentSize;
+    private StackPanel? agentContent;
+    private double agentCardWidth, agentCardHeight;
+    private bool agentAutomatic;
     private AgentProvider agentProviders;
     private (AgentProvider Providers, bool Sessions) sampledAgents;
     private CancellationTokenSource? agentSampling;
@@ -34,7 +37,7 @@ internal partial class ProductPanel
     {
         agentSize = size;
         agentProviders = providers;
-        var content = new StackPanel();
+        var content = agentContent = new StackPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         agentRefreshButton = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Refresh, 13), Width = 28, MinHeight = 26, Padding = new Thickness(0) };
         AutomationProperties.SetName(agentRefreshButton, "사용량 새로고침");
@@ -67,7 +70,7 @@ internal partial class ProductPanel
             StopAgentSampling();
             return;
         }
-        var settings = (Providers: agentProviders, Sessions: widgetDraft is not null || agentSize != WidgetSize.Small);
+        var settings = (Providers: agentProviders, Sessions: widgetDraft is not null || agentAutomatic || agentCardHeight >= 120);
         if (agentSampling is not null && sampledAgents == settings) return;
         StopAgentSampling(clearActiveSessions: false);
         sampledAgents = settings;
@@ -161,20 +164,50 @@ internal partial class ProductPanel
         reading is { Limits.Length: 0 } && previous is { Limits.Length: > 0 }
             ? reading with { Limits = previous.Limits, MeasuredAt = previous.MeasuredAt } : reading;
 
+    private void FitAgents(double width, double height, bool automatic)
+    {
+        if (agentCardWidth == width && agentCardHeight == height && agentAutomatic == automatic) return;
+        agentCardWidth = width;
+        agentCardHeight = height;
+        agentAutomatic = automatic;
+        RenderAgents();
+    }
+
     private void RenderAgents()
     {
-        if (agentPanel is not { } panel) return;
+        if (agentPanel is not { } panel || agentContent is not { } content) return;
+        var sessionGroups = new System.Collections.Generic.List<(StackPanel Panel, Button[] Buttons)>();
+        var useRing = agentCardWidth >= 260 && (agentAutomatic || agentCardHeight >= 168);
+        var maxHeight = agentAutomatic ? 296 : agentCardHeight;
+        var maxSessions = agentAutomatic && agentCardWidth < 304 ? 1 : 3;
         panel.Children.Clear();
         if (agentProviders.HasFlag(AgentProvider.Codex) && lastCodex is { } codex) AddProvider("Codex", codex, codexExecutable, false);
         if (agentProviders.HasFlag(AgentProvider.Claude) && lastClaude is { } claude && (claude.Sessions.Length > 0 || claude.Limits.Length > 0)) AddProvider("Claude Code", claude, claudeExecutable, true);
         if (panel.Children.Count == 0) panel.Children.Add(Detail("표시할 에이전트 기록이 없습니다."));
+
+        var contentWidth = Math.Max(0, agentCardWidth - 26);
+        var measure = new Size(contentWidth, double.PositiveInfinity);
+        content.Measure(measure);
+        var remainingHeight = maxHeight - content.DesiredSize.Height - 22;
+        for (var index = 0; index < maxSessions; index++)
+        {
+            foreach (var (list, buttons) in sessionGroups)
+            {
+                if (index >= buttons.Length || list.Children.Count != index) continue;
+                list.Children.Add(buttons[index]);
+                buttons[index].Measure(measure);
+                var rowHeight = buttons[index].DesiredSize.Height;
+                if (rowHeight <= remainingHeight) remainingHeight -= rowHeight;
+                else list.Children.RemoveAt(index);
+            }
+        }
 
         void AddProvider(string name, AgentReading reading, string? executable, bool claude)
         {
             var now = DateTimeOffset.UtcNow;
             var preferredPeriod = claude ? 300 : 10080;
             var displayed = reading.Limits.Where(limit => limit.ResetAt is null || limit.ResetAt > now)
-                .OrderByDescending(limit => limit.Minutes == preferredPeriod).Take(agentSize == WidgetSize.Small ? 1 : 2).ToArray();
+                .OrderByDescending(limit => limit.Minutes == preferredPeriod).Take(agentSize == WidgetSize.Large ? 2 : 1).ToArray();
             var details = new StackPanel();
             var provider = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
             panel.Children.Add(provider);
@@ -182,9 +215,9 @@ internal partial class ProductPanel
             {
                 var limit = displayed[index];
                 var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
-                if (index == 0 && agentSize != WidgetSize.Small)
+                if (index == 0 && useRing)
                 {
-                    var gauge = UsageGauge(name, period, limit.Used, 76, claude ? "SuccessBrush" : "AccentBrush");
+                    var gauge = UsageGauge(name, period, limit.Used, 66, claude ? "SuccessBrush" : "AccentBrush");
                     if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } measured)
                         gauge.ToolTip = $"마지막 사용량 확인 {measured.ToLocalTime():M월 d일 HH:mm}";
                     gauge.Margin = new Thickness(0, 0, 9, 0);
@@ -194,7 +227,7 @@ internal partial class ProductPanel
                     if (limit.ResetAt is { } primaryReset) details.Children.Add(ResetCountdown(primaryReset));
                     continue;
                 }
-                if (agentSize == WidgetSize.Small)
+                if (index == 0)
                 {
                     var heading = new DockPanel();
                     if (limit.ResetAt is { } compactReset)
@@ -228,7 +261,7 @@ internal partial class ProductPanel
                 if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } updated)
                     usage.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
                 details.Children.Add(usage);
-                if (agentSize != WidgetSize.Small && limit.ResetAt is { } reset)
+                if (index > 0 && limit.ResetAt is { } reset)
                     details.Children.Add(ResetCountdown(reset));
             }
             Border ResetCountdown(DateTimeOffset reset)
@@ -245,46 +278,51 @@ internal partial class ProductPanel
             provider.Children.Add(details);
             if (displayed.Length == 0 || reading.Notice is not null)
                 details.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
-            if (agentSize == WidgetSize.Small) return;
-
-            var recent = reading.Sessions.FirstOrDefault();
-            if (agentSize == WidgetSize.Medium)
-            {
-                if (recent is not null) AddSession(recent, "최근 세션");
-                return;
-            }
             var active = reading.Sessions.FirstOrDefault(session => session.Active);
             var completed = reading.Sessions.Where(session => session.CompletedAt is not null)
                 .OrderByDescending(session => session.CompletedAt).FirstOrDefault();
-            if (active is not null) AddSession(active, "진행 중", active.Id == completed?.Id ? active.CompletedAt : null);
-            if (completed is not null && completed.Id != active?.Id) AddSession(completed, "최근 응답 완료");
-            if (recent is not null && recent.Id != active?.Id && recent.Id != completed?.Id) AddSession(recent, "최근 세션");
-            void AddSession(AgentSession session, string label, DateTimeOffset? sharedCompletion = null)
+            var preferred = new[] { active, completed }.OfType<AgentSession>();
+            var rows = preferred.Concat(reading.Sessions).DistinctBy(session => session.Id).Take(maxSessions)
+                .Select(session => SessionButton(session, session.Id == active?.Id ? "진행 중" :
+                    session.Id == completed?.Id ? "최근 응답 완료" : "최근 세션",
+                    session.Id == active?.Id && session.Id == completed?.Id ? session.CompletedAt : null))
+                .ToArray();
+            if (rows.Length == 0) return;
+            var list = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+            panel.Children.Add(list);
+            sessionGroups.Add((list, rows));
+
+            Button SessionButton(AgentSession session, string label, DateTimeOffset? sharedCompletion)
             {
                 var time = (label == "최근 응답 완료" ? session.CompletedAt ?? session.UpdatedAt : session.UpdatedAt).ToLocalTime();
                 var stateLabel = sharedCompletion is { } completion
                     ? $"{label} · 최근 응답 완료 {completion.ToLocalTime():M/d HH:mm}" : label;
                 var button = CommandButton($"{stateLabel} · {session.Title}", $"{name} {stateLabel} {session.Title}",
                     () => OpenAgent(executable, session, claude));
+                button.Padding = new Thickness(6, 2, 6, 2);
+                button.Margin = new Thickness(0, 3, 0, 0);
                 var row = new DockPanel();
                 var arrow = DayBoxIcons.Draw(DayBoxIcons.External, 13, "MutedBrush");
                 arrow.Margin = new Thickness(6, 0, 0, 0);
                 DockPanel.SetDock(arrow, Dock.Right);
                 row.Children.Add(arrow);
                 var badge = DayBoxIcons.Badge(claude ? DayBoxIcons.Spark : DayBoxIcons.Code);
+                badge.Width = badge.Height = 24;
                 badge.Margin = new Thickness(0, 0, 7, 0);
                 row.Children.Add(badge);
                 var text = new StackPanel();
                 text.Children.Add(new TextBlock { Text = session.Title, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
                 var state = Detail(stateLabel);
                 state.Margin = new Thickness(0);
+                state.FontSize = 10;
+                state.TextTrimming = TextTrimming.CharacterEllipsis;
                 if (session.Active) state.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
                 text.Children.Add(state);
                 row.Children.Add(text);
                 button.Content = row;
                 button.ToolTip = $"{session.Title} · {time:M/d HH:mm}\n{session.Folder}";
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                details.Children.Add(button);
+                return button;
             }
         }
     }

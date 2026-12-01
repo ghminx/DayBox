@@ -1,0 +1,134 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const fixtures = require('./Fixtures/widget-layout-regressions.json');
+const source = fs.readFileSync(path.join(__dirname, '../Storyboard/storyboard.js'), 'utf8');
+
+function storyboard() {
+  const context = vm.createContext({
+    document: {getElementById: () => ({})}, matchMedia: () => ({matches:false}),
+    dayboxWeather: {create: () => ({})}
+  });
+  vm.runInContext(source.slice(0, source.indexOf('document.addEventListener("click"')) + `
+    render = () => {};
+    notice = () => {};
+    globalThis.demo = {
+      widgetLayout, recommendWidgetLayout, saveWidgetGesture, deckTargetMissing, deckTargetExamples,
+      setMeasuredRows: (rows) => {
+        widgetNaturalSize = (widget) => ({h:rows[widget.key],displayHeight:rows[widget.key]*40-8,info:0,scroll:0,clipped:false});
+      },
+      launchTile: (item) => { launch(item); return deckFeedback; },
+      mediaTimeline: (position, duration, track = 0) => {
+        mediaDemoState = "playing";
+        mediaElapsed = position;
+        mediaTrackIndex = track;
+        mediaDemoTracks[track].duration = duration;
+        return mediaContent();
+      }
+    };
+  })();`, context);
+  return context.demo;
+}
+
+function edit(demo, widgets, width, index, edge, change) {
+  const layout = demo.widgetLayout(widgets, 'wide', width);
+  const widget = widgets[index], key = widget.key, start = layout.get(key);
+  const current = {...start, ...change(start)};
+  demo.saveWidgetGesture({widget, key, start, current, layout, edge, band:'wide', cols:6}, widgets);
+}
+
+test('창 축소 중 다른 카드를 옮겨도 임시 너비와 반대 폭의 저장값이 변하지 않는다', () => {
+  const {width, expandedWidth, widgets: input, index, move} = fixtures.projection;
+  const demo = storyboard(), widgets = structuredClone(input);
+  assert.equal(demo.widgetLayout(widgets, 'wide', width).get('clock').w, 2);
+  edit(demo, widgets, width, index, 'move', start => ({y:start.y+move}));
+  assert.deepEqual(widgets[0], input[0]);
+  assert.deepEqual(widgets[index].slots.narrow, input[index].slots.narrow);
+  assert.equal(widgets[index].slots.wide.y, input[index].slots.wide.y+move);
+  assert.equal(demo.widgetLayout(JSON.parse(JSON.stringify(widgets)), 'wide', expandedWidth).get('clock').w, 1);
+});
+
+test('자동 높이 증가는 저장 좌표의 위아래 순서를 유지한다', () => {
+  const {width, widgets, rows, expectedY} = fixtures.growth;
+  const demo = storyboard();
+  demo.setMeasuredRows(Object.fromEntries(widgets.map((widget, i) => [widget.key, rows[i]])));
+  const layout = demo.widgetLayout(widgets, 'wide', width);
+  assert.deepEqual(widgets.map(widget => layout.get(widget.key).y), expectedY);
+});
+
+test('카드를 옮길 때 간격을 유지하고 실제 높이를 줄일 때만 아래 카드를 당긴다', () => {
+  const {width, widgets: input, index, move, shrink, expectedFollowerY} = fixtures.lift;
+  const demo = storyboard();
+  const moved = structuredClone(input), resized = structuredClone(input);
+  edit(demo, moved, width, index, 'move', start => ({y:start.y+move}));
+  assert.deepEqual(moved[1], input[1]);
+  edit(demo, resized, width, index, 's', start => ({h:start.h+shrink}));
+  assert.equal(resized[1].slots.wide.y, expectedFollowerY);
+  assert.equal(resized[1].slots.wide.w, input[1].slots.wide.w);
+});
+
+test('추천은 어긋난 이웃을 같은 줄로 모으고 내용이 늘어도 아랫선을 맞춘다', () => {
+  const {width, widgets:input, rows, growthRows} = fixtures.recommendation;
+  const demo=storyboard(), widgets=structuredClone(input);
+  const measure=heights=>demo.setMeasuredRows(Object.fromEntries(widgets.map((widget,i)=>[widget.key,heights[i]])));
+  measure(rows);
+  const packed=demo.recommendWidgetLayout(widgets,demo.widgetLayout(widgets,'wide',width),'wide',width);
+  for(const widget of widgets)widget.slots.wide=packed.get(widget.key);
+  assert.ok(widgets.every(widget=>widget.slots.wide.alignRow && widget.slots.wide.y===0 && widget.slots.wide.h===4));
+  assert.equal(widgets.reduce((sum,item)=>sum+item.slots.wide.w,0),6);
+  const preview=demo.widgetLayout(widgets,'wide',width);
+  const again=demo.recommendWidgetLayout(widgets,preview,'wide',width);
+  assert.deepEqual([...again.values()],[...packed.values()]);
+
+  measure(growthRows);
+  const grown=demo.widgetLayout(widgets,'wide',width);
+  assert.ok([...grown.values()].every(slot=>slot.y===0 && slot.h===6 && slot.displayHeight===232));
+  assert.ok(widgets.every(item=>item.slots.wide.h===4));
+  edit(demo,widgets,width,0,'s',start=>({h:start.h+1,autoHeight:false}));
+  assert.equal(widgets[0].slots.wide.alignRow,undefined);
+  assert.ok(widgets.slice(1).every(item=>item.slots.wide.alignRow));
+});
+
+test('추천 배치는 직접 지정한 너비와 높이를 유지한다', () => {
+  const demo=storyboard(), width=716;
+  const widgets=[
+    {key:'note',id:'manual',text:'메모',slots:{wide:{x:0,y:0,w:3,h:8,autoHeight:false}}},
+    {key:'clock',slots:{wide:{x:3,y:0,w:2,h:3,autoHeight:true}}}
+  ];
+  demo.setMeasuredRows({note:3,clock:3});
+  edit(demo,widgets,width,1,'e',start=>({w:start.w+1}));
+  const result=demo.recommendWidgetLayout(widgets,demo.widgetLayout(widgets,'wide',width),'wide',width);
+  const [note,clock]=[...result.values()];
+  assert.deepEqual([note.w,note.h,note.autoHeight],[3,8,false]);
+  assert.deepEqual([clock.w,clock.h,clock.autoHeight],[3,3,true]);
+});
+
+test('동명 앱을 별도 대상으로 유지하고 다른 PC의 미설치 앱을 구분한다', () => {
+  const demo = storyboard();
+  const calculators = demo.deckTargetExamples.app.filter(([name]) => name === '계산기');
+  assert.equal(calculators.length, 2);
+  assert.notEqual(calculators[0][1], calculators[1][1]);
+  const installed = {kind:'app', target:calculators[0][1]};
+  const missing = {kind:'app', target:'shell:AppsFolder\\Other.Sample_abcdefghijklm!App'};
+  assert.equal(demo.deckTargetMissing(installed), false);
+  assert.match(demo.launchTile({...missing, name:'다른 PC의 앱'}).detail, /앱을 다시 선택/);
+  assert.match(demo.launchTile({kind:'project', name:'프로젝트', target:'', targets:[missing, installed]}).detail,
+    /열기 요청 1\/2건/);
+});
+
+test('미디어 진행 시간은 한 시간을 넘겨도 누적 시간을 표시한다', () => {
+  const demo = storyboard();
+  assert.match(demo.mediaTimeline(3599, 3600), /<span>59:59<\/span><span>1:00:00<\/span>/);
+  assert.match(demo.mediaTimeline(3900, 4800), /<span>1:05:00<\/span><span>1:20:00<\/span>/);
+});
+
+test('미디어는 이동 지원, 읽기 전용 및 길이 없음의 진행 조작을 구분한다', () => {
+  const demo = storyboard();
+  assert.match(demo.mediaTimeline(42, 216, 0), /type="range"/);
+  assert.match(demo.mediaTimeline(15, 192, 1), /<progress/);
+  assert.doesNotMatch(demo.mediaTimeline(15, 192, 1), /type="range"/);
+  assert.doesNotMatch(demo.mediaTimeline(15, 0, 2), /class="media-timeline"/);
+});

@@ -3,6 +3,19 @@ using System.Text.Json;
 
 internal static class PcResourceTests
 {
+    public static void ShortenHardwareDisplayNames()
+    {
+        Check(PcResourceSnapshot.CpuDisplayName("AMD Ryzen 9 9950X 16-Core Processor") == "AMD Ryzen 9 9950X" &&
+              PcResourceSnapshot.CpuDisplayName("AMD Ryzen 7 7840U w/ Radeon 780M Graphics") == "AMD Ryzen 7 7840U" &&
+              PcResourceSnapshot.CpuDisplayName("13th Gen Intel(R) Core(TM) i9-13900K CPU @ 3.00GHz") == "Intel Core i9-13900K",
+            "CPU 모델 표시에 제품 번호를 유지하고 설명·클럭을 생략함");
+        Check(PcResourceSnapshot.GpuDisplayName("NVIDIA GeForce RTX 3090Ti") == "RTX 3090 Ti" &&
+              PcResourceSnapshot.GpuDisplayName("NVIDIA GeForce RTX 4070 SUPER") == "RTX 4070 SUPER" &&
+              PcResourceSnapshot.GpuDisplayName("SAPPHIRE NITRO+ AMD Radeon RX 7900 XTX Vapor-X") == "RX 7900 XTX" &&
+              PcResourceSnapshot.GpuDisplayName("Intel(R) Arc(TM) Graphics") == "Intel(R) Arc(TM) Graphics",
+            "GPU 모델 표시에 Ti·SUPER·XTX를 유지하고 알 수 없는 이름은 원문 사용");
+    }
+
     public static void ShowOnlyDiscreteGraphics()
     {
         var snapshot = PcResourceSnapshot.Create(25, 8, 16, [

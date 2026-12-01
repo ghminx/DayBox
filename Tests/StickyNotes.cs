@@ -5,11 +5,15 @@ using System.Text.Json;
 var folder = Directory.CreateTempSubdirectory("daybox-notes-").FullName;
 try
 {
+    BackupFormatTests.UsePatchedSqlite();
     TwoNotesSurviveRestart(folder);
     HomeNotesSurviveRestart(folder);
     NoteFormattingSurvivesRestartAndRestore(folder);
     DuplicateNoteIdsLeaveTheSavedTabIntact(folder);
     BackupRespectsTheSelectedRestoreScope(folder);
+    BackupFormatTests.TransferSchedulesWithoutLocalSettings(folder);
+    SearchSavedSchedules(folder);
+    PcResourceTests.ShortenHardwareDisplayNames();
     PcResourceTests.ShowOnlyDiscreteGraphics();
     PcResourceTests.RestoreMetricChoices(folder);
     PcResourceTests.ReadThermalSensors();
@@ -18,9 +22,12 @@ try
     AgentWidgetTests.KeepEachClaudeLimitUntilReset(folder);
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
+    if (OperatingSystem.IsWindows()) ProjectLauncherTests.ClassifyDroppedTargets(folder);
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
     WidgetLayoutsSurviveRestartAndRestore(folder);
     AutomaticWidgetLayoutSurvivesRestart(folder);
+    WidgetLayoutRegressions.Verify(folder);
+    BackupFormatTests.RecoverWhenHomeWidgetsAreInvalid(folder);
     DefaultClockRespectsSavedHomeLayout(folder);
     CrowdedLayoutSurvivesRestore(folder);
     DeckLayoutSavesAsOneTransaction(folder);
@@ -32,6 +39,7 @@ try
     ProcessWidgetTests.RestoreWidget(folder);
     BrightnessTests.RestoreSettingsAndConvertBrightness(folder);
     PeripheralBatteryTests.ValidateBatteryReportsAndLayout(folder);
+    MediaProgressTests.Verify();
     if (OperatingSystem.IsWindows())
     {
         ProcessWidgetTests.GroupByVerifiedApp();
@@ -43,12 +51,27 @@ finally
     Directory.Delete(folder, recursive: true);
 }
 
+static void SearchSavedSchedules(string folder)
+{
+    using var store = new CalendarStore(Path.Combine(folder, "calendar-search.db"));
+    var day = new DateTime(2026, 12, 1);
+    store.SaveSchedule(new(0, "회의\nRoom A", false, day.AddHours(10), day.AddHours(11)));
+    store.SaveSchedule(new(0, "출장 100%_완료", true, day.AddDays(-3), day.AddDays(-1)));
+    store.SaveSchedule(new(0, "다음 회의", true, day.AddDays(3), day.AddDays(4)));
+    Check(store.SearchSchedules("회의").Select(item => item.Text).SequenceEqual(new[] { "다음 회의", "회의\nRoom A" }),
+        "화면 밖 날짜를 포함한 일정 본문 검색");
+    Check(store.SearchSchedules(" room a ") is [{ AllDay: false }] &&
+        store.SearchSchedules("%_") is [{ AllDay: true } trip] && trip.End - trip.Start == TimeSpan.FromDays(2),
+        "영문·메모 및 특수문자 검색과 여러 날 일정");
+    Check(store.SearchSchedules("없는 일정").Count == 0 && store.SearchSchedules("  ").Count == 0, "일정 검색 결과 없음");
+}
+
 static void AutomaticWidgetLayoutSurvivesRestart(string folder)
 {
     var path = Path.Combine(folder, "widget-auto.db");
     HomeWidget[] widgets =
     [
-        new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "메모", WideCell: new(0, 3, 3, 6),
+        new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "메모", WideCell: new(0, 3, 3, 6, AutoHeight: true),
             NarrowCell: new(0, 8, 3, 4)),
         new(HomeWidgetKind.Weather, WideCell: new(3, 2, 2, 5, true)),
         new(HomeWidgetKind.Audio),
@@ -186,7 +209,7 @@ static void BackupRespectsTheSelectedRestoreScope(string folder)
     Check(afterImport.State.CustomTabId == targetTab.Id &&
           afterImport.Tabs.Single().Widgets.SequenceEqual(targetTab.Widgets) &&
           target.ReadSchedules(start, start.AddDays(1)).Single().Text == "옮긴 일정",
-        "일정·덱만 가져올 때 대상 PC의 메모와 선택 탭을 유지함");
+        "일정만 가져올 때 대상 PC의 메모와 선택 탭을 유지함");
 
     target.RestoreBackup(backup, full: true);
     var afterRestore = target.ReadPanelConfiguration();
@@ -202,6 +225,7 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     var mapTab = new UserTab(Guid.NewGuid(), "이동", [
         new(HomeWidgetKind.NaverMap, FullWidth: true), new(HomeWidgetKind.SmartThings, FullWidth: true)]);
     source.SaveUserTabsAndPanelState([mapTab], new(PanelTab.Home, CustomTabId: mapTab.Id));
+    source.SaveHomeWidgets([mapTab.Widgets[0]]);
     var profiles = mapTab.Widgets.Select(widget => source.WebProfileDirectory(widget.Kind)).ToArray();
     foreach (var profile in profiles)
     {
@@ -226,6 +250,7 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     var (state, tabs) = target.ReadPanelConfiguration();
     Check(profiles.Distinct().Count() == 2 && state.CustomTabId == mapTab.Id &&
           tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
+          target.ReadHomeWidgets().SequenceEqual([mapTab.Widgets[0]]) &&
           mapTab.Widgets.All(widget => !Directory.Exists(target.WebProfileDirectory(widget.Kind))),
           "이전 시험 위젯을 제외하고 지도·SmartThings 배치와 마지막 탭을 복원하며 웹 프로필은 로컬에 유지함");
 }

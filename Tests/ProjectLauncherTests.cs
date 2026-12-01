@@ -3,6 +3,25 @@ using Microsoft.Data.Sqlite;
 
 internal static class ProjectLauncherTests
 {
+    internal static void ClassifyDroppedTargets(string folder)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(folder, "문서 폴더")).FullName;
+        var executable = Path.Combine(directory, "Sample.exe");
+        var document = Path.Combine(directory, "메모.txt");
+        var shortcut = Path.Combine(directory, "바로가기.lnk");
+        foreach (var file in new[] { executable, document, shortcut }) File.WriteAllText(file, "fixture");
+        if (DeckDrop.FromPath(directory) is not { Name: "문서 폴더", Action: DeckAction.Folder } ||
+            DeckDrop.FromPath(executable) is not { Name: "Sample", Action: DeckAction.App } ||
+            DeckDrop.FromPath(document) is not { Name: "메모.txt", Action: DeckAction.File } ||
+            DeckDrop.FromPath(shortcut) is not { Name: "바로가기", Action: DeckAction.App } ||
+            DeckDrop.FromUrl("https://example.org/notes") is not { Name: "example.org", Action: DeckAction.Url } ||
+            DeckDrop.FromUrl("file:///C:/demo.txt") is not null ||
+            DeckDrop.FromPath(@"\\example.invalid\share\x.exe") is not null ||
+            DeckDrop.FromPath(Path.Combine(directory, "missing.txt")) is not null)
+            throw new InvalidOperationException("Deck 드롭의 대상 분류 또는 잘못된 입력 거부 실패");
+        Console.WriteLine("PASS Deck 외부 드롭의 대상 분류 및 잘못된 주소·파일 거부");
+    }
+
     public static void RecoverWhenStoredTargetsAreInvalid(string folder)
     {
         var profile = Directory.CreateDirectory(Path.Combine(folder, "launcher-recovery")).FullName;
@@ -79,12 +98,13 @@ internal static class ProjectLauncherTests
         AssertDeck(reopened);
         using var target = new CalendarStore(Path.Combine(folder, "launcher-target.db"));
         using var backup = target.OpenBackup(backupFile);
-        foreach (var full in new[] { false, true })
-        {
-            target.RestoreBackup(backup, full);
-            AssertDeck(target);
-        }
-        Console.WriteLine("PASS 단일 버튼과 프로젝트 런처의 대상·순서를 재실행, PC 가져오기, 전체 복원 후 유지함");
+        target.SaveDeckEntry(new(0, "받는 PC 버튼", DeckAction.Url, "https://example.com/local", "link", "#C8B8FF", false));
+        target.RestoreBackup(backup, full: false);
+        if (target.ReadDeck() is not [{ Name: "받는 PC 버튼" }])
+            throw new InvalidOperationException("일정 가져오기가 받는 PC의 Deck을 바꿈");
+        target.RestoreBackup(backup, full: true);
+        AssertDeck(target);
+        Console.WriteLine("PASS 일정 가져오기에서 받는 PC의 Deck 유지 및 전체 복원에서 원래 대상·순서 복원");
 
         void AssertDeck(CalendarStore store)
         {

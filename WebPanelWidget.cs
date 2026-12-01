@@ -210,10 +210,12 @@ internal sealed class WebPanelWidget : Border, IDisposable
 
     private async Task InitializeAsync(IWebView2 view)
     {
+        var environmentReady = false;
         try
         {
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profileDirectory);
             if (web != view) return;
+            environmentReady = true;
             await view.EnsureCoreWebView2Async(environment);
             if (web != view) return;
             var core = view.CoreWebView2;
@@ -265,6 +267,12 @@ internal sealed class WebPanelWidget : Border, IDisposable
             UnauthorizedAccessException or Win32Exception or ArgumentException or NotSupportedException or WebView2RuntimeNotFoundException)
         {
             if (web != view) return;
+            if (environmentReady && view is CompositionView composition && composition.CoreWebView2 is null &&
+                ex is not WebView2RuntimeNotFoundException)
+            {
+                FallBackToSeparateWindow(composition);
+                return;
+            }
             CloseBrowser();
             attempted = true;
             SetNotice(ex is WebView2RuntimeNotFoundException

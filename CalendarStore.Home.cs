@@ -150,7 +150,7 @@ internal sealed partial class CalendarStore
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
-            if (WebWidgetSite.Supports(widget.Kind) && (!userTab || !widget.FullWidth || widget.Size is not null)) return false;
+            if (WebWidgetSite.Supports(widget.Kind) && (widget.Kind == HomeWidgetKind.SmartThings && !userTab || !widget.FullWidth || widget.Size is not null)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
             if (widget.AgentProviders is { } agents &&
                 (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;

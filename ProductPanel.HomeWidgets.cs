@@ -107,7 +107,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
-                HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, density),
+                HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
                 HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
                 HomeWidgetKind.Processes => processWidget ??= new ProcessWidget(),
@@ -115,7 +115,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Batteries => batteryWidget ??= new BatteryWidget(),
                 HomeWidgetKind.Audio => DeckAudioCard,
                 HomeWidgetKind.Media => mediaWidget ??= CreateMediaWidget(),
-                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab!.Id),
+                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab?.Id ?? Guid.Empty),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             card.VerticalAlignment = VerticalAlignment.Stretch;
@@ -134,7 +134,7 @@ internal partial class ProductPanel
             card.BorderBrush = DeckDialogs.TileTint(accent, "OutlineBrush", .13);
             HomeCards.Children.Add(card);
             renderedWidgetCards[index] = card;
-            ApplyWidgetDensity(widget.Kind, density, render: false);
+            ApplyWidgetDensity(widget.Kind, density, width / columns * cell.Width - 8, render: false);
         }
         UpdateHomeTime(refreshAgenda: true);
         if (HomeFavoritesCard.Parent is not null) RenderHomeFavorites();
@@ -206,10 +206,13 @@ internal partial class ProductPanel
             var widget = widgets[index];
             var card = renderedWidgetCards[index];
             var cardWidth = width / WidgetGrid.Columns(wide) * cell.Width - 8;
-            var height = cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
-            var visibleHeight = double.IsNaN(height) ? WidgetRowHeight * cell.Height - 8 : height;
+            var gridHeight = WidgetRowHeight * cell.Height - 8;
+            var height = cell.AlignRow ? gridHeight : cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
+            var visibleHeight = double.IsNaN(height) ? gridHeight : height;
             var density = WidgetDensity(widget.Kind, cardWidth, visibleHeight, cell.AutoHeight, widget.AgentProviders);
-            ApplyWidgetDensity(widget.Kind, density, render: true);
+            ApplyWidgetDensity(widget.Kind, density, cardWidth, render: true);
+            if (widget.Kind == HomeWidgetKind.Agents) FitAgents(cardWidth, visibleHeight, cell.AutoHeight);
+            if (card is MediaWidget media) media.ApplySize(cardWidth, visibleHeight, cell.AutoHeight);
             if (widget.Kind == HomeWidgetKind.Weather) FitWeather(cardWidth, visibleHeight, cell.AutoHeight);
             if (widget.Kind == HomeWidgetKind.PcResources) FitResources(cardWidth, visibleHeight);
             card.Height = height;
@@ -222,10 +225,11 @@ internal partial class ProductPanel
     private WidgetGrid.Measurement MeasureWidget(HomeWidget widget, Border card, double slotWidth)
     {
         var width = Math.Max(1, slotWidth - 8);
-        ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, width, 0, automatic: true), render: true);
+        ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, width, 0, automatic: true), width, render: true);
         if (widget.Kind == HomeWidgetKind.Favorites) HomeFavorites.Columns = width >= 320 ? 2 : 1;
         if (widget.Kind == HomeWidgetKind.Audio) ArrangeAudioFields(width);
         if (card is MediaWidget media) media.MeasureForWidth(width);
+        if (widget.Kind == HomeWidgetKind.Agents) FitAgents(width, 0, automatic: true);
         if (widget.Kind == HomeWidgetKind.Weather) FitWeather(width, 0, automatic: true);
         if (widget.Kind == HomeWidgetKind.PcResources) FitResources(width, width >= 513 ? 171 : 205);
         var height = card.Height;
@@ -237,7 +241,8 @@ internal partial class ProductPanel
         {
             HomeWidgetKind.Note => 72, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
-            HomeWidgetKind.NaverMap => 152, HomeWidgetKind.SmartThings => 112,
+            HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
+            HomeWidgetKind.NaverMap => 232, HomeWidgetKind.SmartThings => 112,
             HomeWidgetKind.PcResources when width >= 513 && lastSnapshot is not null => 171,
             _ => 72
         };
@@ -247,14 +252,14 @@ internal partial class ProductPanel
             _ => 304
         };
         var fitted = (int)Math.Ceiling(Math.Clamp(natural, minimum, maximum));
-        var size = WidgetDensity(widget.Kind, width, fitted, automatic: true);
         var visible = natural <= fitted + 1 ? 1 : fitted / natural;
         double information = widget.Kind switch
         {
             HomeWidgetKind.Note => string.IsNullOrWhiteSpace(widget.NoteText) ? 0 : 6 * visible,
-            HomeWidgetKind.Weather when forecast is { } data => size == WidgetSize.Large && data.Daily.Length > 0 ? 4.5 :
-                size == WidgetSize.Medium && data.Hourly.Length > 0 ? 3 : 0,
-            HomeWidgetKind.Agents => AgentInformation(widget.AgentProviders ?? AgentProvider.All, size) * visible,
+            HomeWidgetKind.Weather when forecast is { } data =>
+                (weatherSize == WidgetSize.Large && data.Daily.Length > 0 ? 4.5 : 0) +
+                (weatherShowHourly ? 0.5 * Math.Min(weatherHourCount, data.Hourly.Length) : 0),
+            HomeWidgetKind.Agents => AgentInformation(widget.AgentProviders ?? AgentProvider.All) * visible,
             HomeWidgetKind.PcResources => lastSnapshot is null ? 0 : (width >= 460 ? 6 : 3) * visible,
             HomeWidgetKind.Favorites => HomeFavorites.Children.Count * visible,
             _ => visible
@@ -262,14 +267,11 @@ internal partial class ProductPanel
         return new(Math.Max(WidgetGrid.MinimumHeight, (int)Math.Ceiling((fitted + 8) / WidgetRowHeight)), information, fitted);
     }
 
-    private double AgentInformation(AgentProvider providers, WidgetSize size)
+    private double AgentInformation(AgentProvider providers)
     {
-        var maxSessions = size == WidgetSize.Small ? 0 : size == WidgetSize.Medium ? 1 : 3;
-        return (providers.HasFlag(AgentProvider.Codex) ? Points(lastCodex) : 0) +
-            (providers.HasFlag(AgentProvider.Claude) ? Points(lastClaude) : 0);
-
-        double Points(AgentReading? reading) => reading is null ? 0 :
-            (reading.Limits.Length > 0 ? 3 : 0) + 2 * Math.Min(maxSessions, reading.Sessions.Length);
+        var quota = (providers.HasFlag(AgentProvider.Codex) && lastCodex is { Limits.Length: > 0 } ? 3 : 0) +
+            (providers.HasFlag(AgentProvider.Claude) && lastClaude is { Limits.Length: > 0 } ? 3 : 0);
+        return quota + 2 * (agentPanel?.Children.OfType<StackPanel>().Sum(list => list.Children.Count) ?? 0);
     }
 
     private void QueueWidgetReflow()
@@ -340,8 +342,10 @@ internal partial class ProductPanel
         {
             var keep = WebWidgetSite.For(kind).KeepsSession
                 ? userTabs.Any(saved => saved.Widgets.Any(widget => widget.Kind == kind))
-                : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind)) &&
-                  (HomePage.Visibility != Visibility.Visible || tab?.Id == browser.TabId);
+                : (browser.TabId == Guid.Empty
+                    ? homeWidgets.Any(widget => widget.Kind == kind)
+                    : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind))) &&
+                  (HomePage.Visibility != Visibility.Visible || (tab?.Id ?? Guid.Empty) == browser.TabId);
             if (keep) continue;
             browser.Dispose();
             webWidgets.Remove(kind);
@@ -358,7 +362,7 @@ internal partial class ProductPanel
 
     private HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
         .Where(kind => kind == HomeWidgetKind.Note || widgets.All(widget => widget.Kind != kind))
-        .Where(kind => !WebWidgetSite.Supports(kind) || ActiveUserTab is not null)
+        .Where(kind => kind != HomeWidgetKind.SmartThings || ActiveUserTab is not null)
         .ToArray();
 
     private void AddHomeWidget_Click(object sender, RoutedEventArgs e)
@@ -379,7 +383,6 @@ internal partial class ProductPanel
         {
             var choice = CalendarDialogs.DialogButton(WidgetName(kind), () =>
             {
-                if (kind == HomeWidgetKind.Media && !ConfirmMediaPreview(window)) return;
                 selected = kind;
                 window.DialogResult = true;
             });
@@ -428,21 +431,6 @@ internal partial class ProductPanel
         }
         StageHomeWidgets(next);
         HomeScroll.ScrollToEnd();
-    }
-
-    private static bool ConfirmMediaPreview(Window owner)
-    {
-        var form = new StackPanel { Margin = new Thickness(20) };
-        var (window, _) = CalendarDialogs.CreateWindow("미디어 미리 보기", form, 430, owner);
-        var preview = new MediaWidget(preview: true) { MinHeight = 150 };
-        var states = new WrapPanel { Margin = new Thickness(0, 3, 0, 7) };
-        foreach (var (label, playing) in new (string, bool?)[]
-            { ("미디어 없음", null), ("재생 중", true), ("일시정지", false) })
-            states.Children.Add(CalendarDialogs.DialogButton(label, () => preview.SetPreviewState(playing)));
-        form.Children.Add(states);
-        form.Children.Add(preview);
-        CalendarDialogs.AddActions(form, window, "위젯 추가", () => window.DialogResult = true);
-        return window.ShowDialog() == true;
     }
 
     private void StageHomeWidgets(HomeWidget[] next)

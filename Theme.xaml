@@ -525,28 +525,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="RestoreChoice" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="FontFamily" Value="{DynamicResource DayBoxFont}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Card" CornerRadius="8" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource OutlineBrush}"
-                            BorderThickness="1" Padding="10,9">
-                        <ContentPresenter RecognizesAccessKey="True" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Card" Property="Background" Value="{DynamicResource SelectionBrush}"/>
-                            <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
     <Style TargetType="ListBox">
         <Setter Property="FontFamily" Value="{DynamicResource DayBoxFont}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

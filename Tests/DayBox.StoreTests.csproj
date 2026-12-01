@@ -12,11 +12,16 @@
     <Compile Include="../AgentWidgetData.cs" />
     <Compile Include="../ClaudeAgentBridge.cs" />
     <Compile Include="../ProjectLauncher.cs" />
+    <Compile Include="../DeckDrop.cs" />
     <Compile Include="../WebWidgetSite.cs" />
     <Compile Include="../WeatherForecast.cs" />
+    <Compile Include="../MediaProgress.cs" />
     <Compile Include="../WindowsProcessSampler.cs" />
     <Compile Include="../WindowsBrightness.cs" />
     <Compile Include="../WindowsPeripheralBattery.cs" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <None Update="Fixtures/widget-layout-regressions.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.4" />
+    <PackageReference Include="SQLite" Version="3.54.1" />
   </ItemGroup>
 </Project>

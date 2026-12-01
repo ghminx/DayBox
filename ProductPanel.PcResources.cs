@@ -20,12 +20,11 @@ internal partial class ProductPanel
     private static readonly Lazy<string?> CpuModel = new(() =>
         (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Trim());
     private StackPanel? resourcePanel;
-    private WrapPanel? resourceDrives;
+    private UniformGrid? resourceDrives;
     private UniformGrid? resourceGauges;
     private bool resourceRings;
-    private bool resourceRingDetails;
+    private bool resourceRingDetails, resourceModels, resourceCapacities, resourceDriveDetails;
     private PcMetric shownMetrics;
-    private WidgetSize resourceSize;
     private PcMetric sampledMetrics;
     private CancellationTokenSource? resourceSampling;
     private PcResourceSnapshot? lastSnapshot;
@@ -36,10 +35,9 @@ internal partial class ProductPanel
     private sealed record DriveUsage(string Name, long Used, long Total);
     private readonly List<(TextBlock Group, TextBlock Name, TextBlock Value, TextBlock Detail, ProgressBar Bar)> resourceRows = [];
 
-    private Border CreateResourceCard(PcMetric metrics, WidgetSize? size)
+    private Border CreateResourceCard(PcMetric metrics)
     {
         shownMetrics = metrics;
-        resourceSize = size ?? WidgetSize.Medium;
         var content = new StackPanel();
         var title = DayBoxIcons.WidgetLabel("PC Status", DayBoxIcons.Metrics, HomeWidgetKind.PcResources);
         content.Children.Add(title);
@@ -47,7 +45,7 @@ internal partial class ProductPanel
         resourceGauges = new UniformGrid { Rows = 1, Visibility = Visibility.Collapsed };
         content.Children.Add(resourceGauges);
         Grid.SetIsSharedSizeScope(resourcePanel, true);
-        resourceDrives = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        resourceDrives = new UniformGrid { Margin = new Thickness(0, 6, 0, 0) };
         displayedDrives = [];
         resourceRows.Clear();
         content.Children.Add(resourcePanel);
@@ -68,10 +66,21 @@ internal partial class ProductPanel
     private void FitResources(double width, double height)
     {
         var rings = width >= 460 && (height <= 170 || height <= 209 && width >= 3 * height);
-        var details = height >= 171;
-        if (rings == resourceRings && details == resourceRingDetails) return;
+        var details = rings && height >= 171;
+        var models = !rings && height >= 192;
+        var capacities = !rings && width >= 280 && height >= 166;
+        var storageHeight = lastSnapshot is { Gpus.Length: > 1 } ? 312 : 252;
+        var driveDetails = width >= 460 ? height >= 171 : width >= 250 && height >= storageHeight;
+        var driveColumns = Math.Max(1, Math.Min(Math.Max(1, drives.Length),
+            (int)Math.Floor((width - 20) / (driveDetails ? 205 : 68))));
+        if (resourceDrives is { } driveGrid) driveGrid.Columns = driveColumns;
+        if (rings == resourceRings && details == resourceRingDetails && models == resourceModels &&
+            capacities == resourceCapacities && driveDetails == resourceDriveDetails) return;
         resourceRings = rings;
         resourceRingDetails = details;
+        resourceModels = models;
+        resourceCapacities = capacities;
+        resourceDriveDetails = driveDetails;
         if (lastSnapshot is not { } snapshot) return;
         resourcePanel?.Children.Clear();
         resourceRows.Clear();
@@ -171,8 +180,9 @@ internal partial class ProductPanel
         if (shownMetrics.HasFlag(PcMetric.Cpu))
         {
             var temperature = temperatures.Cpu is { } cpuHeat ? $" · {cpuHeat:0}°C" : "";
-            Add("CPU", snapshot.Cpu, "", "#55C7F0", CpuModel.Value is { Length: > 0 } cpuName ? cpuName + temperature : null,
-                hint: temperatures.Cpu is null ? "CPU 온도 센서에 연결되지 않았습니다." : null);
+            var cpuName = CpuModel.Value;
+            Add("CPU", snapshot.Cpu, "", "#55C7F0", cpuName is { Length: > 0 } ? PcResourceSnapshot.CpuDisplayName(cpuName) + temperature : null,
+                hint: temperatures.Cpu is null ? "CPU 온도 센서에 연결되지 않았습니다." : null, fullGroup: cpuName);
         }
         if (shownMetrics.HasFlag(PcMetric.Ram))
             AddCapacity("RAM", snapshot.RamUsed, snapshot.RamTotal, "#E985B7");
@@ -180,20 +190,20 @@ internal partial class ProductPanel
         {
             var gpu = snapshot.Gpus[gpuIndex];
             var gpuTemperature = temperatures.ForGpu(gpu.Name);
-            var header = gpu.Name + (gpuTemperature is { } heat ? $" · {heat:0}°C" : "");
+            var header = PcResourceSnapshot.GpuDisplayName(gpu.Name) + (gpuTemperature is { } heat ? $" · {heat:0}°C" : "");
             var suffix = snapshot.Gpus.Length > 1 ? $" {gpuIndex + 1}" : "";
             if (shownMetrics.HasFlag(PcMetric.Gpu))
             {
                 Add("GPU" + suffix, gpu.Utilization, "", "#46CDA4", header,
-                    hint: gpuTemperature is null ? "GPU 온도 센서에 연결되지 않았습니다." : null);
+                    hint: gpuTemperature is null ? "GPU 온도 센서에 연결되지 않았습니다." : null, fullGroup: gpu.Name);
                 header = null;
             }
             if (shownMetrics.HasFlag(PcMetric.Vram))
-                AddCapacity("VRAM" + suffix, gpu.DedicatedUsed, gpu.DedicatedTotal, "#F6BE4E", header);
+                AddCapacity("VRAM" + suffix, gpu.DedicatedUsed, gpu.DedicatedTotal, "#F6BE4E", header, header is null ? null : gpu.Name);
         }
         if (snapshot.Gpus.Length == 0 && (shownMetrics & (PcMetric.Gpu | PcMetric.Vram)) != 0)
             Add("GPU", null, "외장 그래픽 없음", "#46CDA4");
-        var showDriveDetails = resourceRings ? resourceRingDetails : resourceSize == WidgetSize.Large;
+        var showDriveDetails = resourceDriveDetails;
         if (resourceDrives is { } chips && (detailedDrives != showDriveDetails || !displayedDrives.SequenceEqual(drives)))
         {
             chips.Children.Clear();
@@ -204,9 +214,13 @@ internal partial class ProductPanel
                 var percent = 100d * drive.Used / drive.Total;
                 const double gb = 1_000_000_000;
                 var caption = $"{drive.Used / gb:0.#} / {drive.Total / gb:0.#} GB · 여유 {(drive.Total - drive.Used) / gb:0.#} GB";
-                var label = new TextBlock { Text = showDriveDetails ? $"{drive.Name}  {percent:0}% · {caption}" : $"{drive.Name}   {percent:0}%",
-                    FontSize = 11, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-                var chip = new Border { Child = label, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
+                var row = new DockPanel();
+                var rate = new TextBlock { Text = $"{percent:0}%", FontSize = 11, FontWeight = FontWeights.Bold };
+                DockPanel.SetDock(rate, Dock.Right);
+                row.Children.Add(rate);
+                row.Children.Add(new TextBlock { Text = showDriveDetails ? $"{drive.Name}  {caption}" : drive.Name,
+                    Margin = new Thickness(0, 0, 4, 0), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+                var chip = new Border { Child = row, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
                     Margin = new Thickness(0, 0, 5, 3), ToolTip = caption };
                 chip.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
                 AutomationProperties.SetName(chip, $"{drive.Name} 사용량 {percent:0}% · {caption}");
@@ -219,11 +233,11 @@ internal partial class ProductPanel
             resourcePanel.Children.RemoveAt(index);
         }
 
-        void AddCapacity(string label, double? used, ulong? total, string tone, string? group = null)
+        void AddCapacity(string label, double? used, ulong? total, string tone, string? group = null, string? fullGroup = null)
         {
             var percent = total is > 0 ? used / total * 100 : null;
             var detail = percent is { } ? Capacity(used, total) : "";
-            Add(label, percent, detail, tone, group);
+            Add(label, percent, detail, tone, group, fullGroup: fullGroup);
         }
 
         static string Capacity(double? used, ulong? total)
@@ -234,13 +248,18 @@ internal partial class ProductPanel
             return $"{used / divisor:0.0} / {total / divisor:0.0} {unit}";
         }
 
-        void Add(string label, double? percent, string detail, string tone, string? group = null, string? hint = null)
+        void Add(string label, double? percent, string detail, string tone, string? group = null, string? hint = null, string? fullGroup = null)
         {
             if (resourceRings)
             {
                 if (percent is { } number) resourceGauges.Children.Add(UsageGauge(label, label, number, 53, tone, fullCircle: true));
                 else resourceGauges.Children.Add(Detail($"{label} —"));
-                if (resourceRingDetails && group is not null) resourcePanel.Children.Add(Detail(group));
+                if (resourceRingDetails && group is not null)
+                {
+                    var heading = Detail(group);
+                    heading.ToolTip = fullGroup;
+                    resourcePanel.Children.Add(heading);
+                }
                 return;
             }
             if (index == resourceRows.Count)
@@ -273,13 +292,13 @@ internal partial class ProductPanel
             }
             var meter = resourceRows[index++];
             meter.Group.Text = group ?? "";
-            meter.Group.ToolTip = group;
-            meter.Group.Visibility = group is null || resourceSize == WidgetSize.Small ? Visibility.Collapsed : Visibility.Visible;
+            meter.Group.ToolTip = fullGroup;
+            meter.Group.Visibility = group is null || !resourceModels ? Visibility.Collapsed : Visibility.Visible;
             meter.Name.Text = label;
             meter.Name.ToolTip = hint;
             meter.Value.Text = percent is { } value ? $"{value:0}%" : "—";
             meter.Detail.Text = detail;
-            meter.Detail.Visibility = resourceSize == WidgetSize.Small || detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            meter.Detail.Visibility = !resourceCapacities || detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             meter.Bar.Value = Math.Clamp(percent ?? 0, 0, 100);
             meter.Bar.Foreground = BrushFrom(tone);
             AutomationProperties.SetName(meter.Bar, $"{label} 사용량");

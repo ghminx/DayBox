@@ -1,0 +1,42 @@
+{
+  "projection": {
+    "width": 739,
+    "expandedWidth": 1152,
+    "widgets": [
+      { "key": "clock", "slots": { "wide": { "x": 0, "y": 0, "w": 1, "h": 3 }, "narrow": { "x": 0, "y": 6, "w": 2, "h": 3 } } },
+      { "key": "note", "text": "메모", "slots": { "wide": { "x": 3, "y": 0, "w": 2, "h": 3 }, "narrow": { "x": 0, "y": 0, "w": 2, "h": 3 } } }
+    ],
+    "index": 1,
+    "move": 1
+  },
+  "growth": {
+    "width": 1000,
+    "widgets": [
+      { "key": "clock", "slots": { "wide": { "x": 0, "y": 4, "w": 2, "h": 3, "autoHeight": true } } },
+      { "key": "note", "text": "메모", "slots": { "wide": { "x": 0, "y": 0, "w": 2, "h": 3, "autoHeight": true } } }
+    ],
+    "rows": [3, 5],
+    "expectedY": [5, 0]
+  },
+  "recommendation": {
+    "width": 1000,
+    "widgets": [
+      { "key": "clock", "slots": { "wide": { "x": 0, "y": 2, "w": 2, "h": 3, "autoHeight": true } } },
+      { "key": "agenda", "slots": { "wide": { "x": 2, "y": 3, "w": 2, "h": 4, "autoHeight": true } } },
+      { "key": "note", "text": "한 줄 메모", "slots": { "wide": { "x": 4, "y": 4, "w": 2, "h": 3, "autoHeight": true } } }
+    ],
+    "rows": [3, 4, 3],
+    "growthRows": [3, 6, 3]
+  },
+  "lift": {
+    "width": 1000,
+    "widgets": [
+      { "key": "note", "text": "메모", "slots": { "wide": { "x": 0, "y": 2, "w": 3, "h": 7 } } },
+      { "key": "clock", "slots": { "wide": { "x": 0, "y": 10, "w": 3, "h": 3 } } }
+    ],
+    "index": 0,
+    "move": -1,
+    "shrink": -2,
+    "expectedFollowerY": 7
+  }
+}

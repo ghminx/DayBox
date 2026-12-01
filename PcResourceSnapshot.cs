@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace DayBox;
 
@@ -12,6 +13,31 @@ internal readonly record struct ResourceCounter(string Name, double Value);
 internal sealed record GraphicsUsage(string Name, double? Utilization, double? DedicatedUsed, ulong? DedicatedTotal);
 internal sealed record PcResourceSnapshot(double? Cpu, ulong? RamUsed, ulong? RamTotal, GraphicsUsage[] Gpus)
 {
+    private const RegexOptions ModelOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex GraphicsModel = new("""
+        \b(?:
+            (?:Quadro\s+)?(?:RTX|GTX)\s+(?:PRO\s+)?\d{3,4}(?:\s*Ti)?(?:\s+SUPER)?
+            (?:\s+(?:SFF\s+)?Ada\s+Generation|\s+Blackwell)?(?:\s+Laptop)?
+            | RX\s+\d{3,4}(?:\s*(?:XTX|XT|GRE|M|S))?
+            | Arc\s+[AB]\d{3}
+        )\b
+        """, ModelOptions | RegexOptions.IgnorePatternWhitespace);
+
+    internal static string CpuDisplayName(string name)
+    {
+        var model = Regex.Replace(name.Trim(), @"\((?:R|TM)\)|^\d+(?:st|nd|rd|th)\s+Gen\s+(?=Intel\b)", "", ModelOptions);
+        model = Regex.Replace(model,
+            @"\s+(?:(?:\d+\s*-\s*Core\s+)?Processor|CPU)(?:\s+@\s*\d[\d.]*\s*[GM]Hz)?\s*$|\s+@\s*\d[\d.]*\s*[GM]Hz\s*$|\s+w/\s+(?:AMD\s+)?Radeon\b.*$",
+            "", ModelOptions);
+        return model.Length == 0 ? name.Trim() : model;
+    }
+
+    internal static string GpuDisplayName(string name)
+    {
+        var match = GraphicsModel.Match(name);
+        return match.Success ? Regex.Replace(match.Value, @"(?<=\d)\s*ti\b", " Ti", ModelOptions) : name.Trim();
+    }
+
     public static PcResourceSnapshot Create(double? cpu, ulong? ramUsed, ulong? ramTotal,
         IEnumerable<GraphicsAdapter> adapters, IEnumerable<ResourceCounter> engineCounters, IEnumerable<ResourceCounter> memoryCounters)
     {

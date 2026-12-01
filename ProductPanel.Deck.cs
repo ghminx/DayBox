@@ -126,7 +126,7 @@ internal partial class ProductPanel
         foreach (var entry in entries.Take(visibleCount)) HomeFavorites.Children.Add(RunTile(entry));
     }
 
-    private void ApplyWidgetDensity(HomeWidgetKind kind, WidgetSize size, bool render)
+    private void ApplyWidgetDensity(HomeWidgetKind kind, WidgetSize size, double cardWidth, bool render)
     {
         switch (kind)
         {
@@ -145,10 +145,6 @@ internal partial class ProductPanel
             case HomeWidgetKind.Agents when agentSize != size:
                 agentSize = size;
                 RenderAgents();
-                break;
-            case HomeWidgetKind.PcResources when resourceSize != size:
-                resourceSize = size;
-                if (lastSnapshot is { } snapshot) RenderResources(snapshot);
                 break;
         }
     }

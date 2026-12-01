@@ -6,7 +6,9 @@ using System.Text.Json.Serialization;
 namespace DayBox;
 
 internal sealed record WidgetCell(int X, int Y, int Width, int Height,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutoHeight = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutoHeight = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AlignRow = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ManualWidth = false)
 {
     internal bool Overlaps(WidgetCell other) =>
         X < other.X + other.Width && other.X < X + Width && Y < other.Y + other.Height && other.Y < Y + Height;
@@ -16,6 +18,7 @@ internal static class WidgetGrid
 {
     internal const int MaxRows = 640;
     internal const int RowPitch = 40;
+    internal const int AudioSideBySideWidth = 350;
 
     internal static int Columns(bool wide) => wide ? 6 : 3;
     internal static int MinimumWidth(HomeWidgetKind kind) => kind == HomeWidgetKind.Clock ? 1 : 2;
@@ -25,8 +28,8 @@ internal static class WidgetGrid
     {
         HomeWidgetKind.Agenda => (204, 112), HomeWidgetKind.Favorites => (196, 112), HomeWidgetKind.Clock => (135, 112),
         HomeWidgetKind.Agents => (208, 152), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
-        HomeWidgetKind.NaverMap => (230, 152), HomeWidgetKind.SmartThings => (216, 129), HomeWidgetKind.Media => (178, 112),
-        HomeWidgetKind.Audio => (206, 152), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
+        HomeWidgetKind.NaverMap => (230, 232), HomeWidgetKind.SmartThings => (216, 129), HomeWidgetKind.Media => (178, 112),
+        HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
         HomeWidgetKind.Brightness => (220, 176), HomeWidgetKind.Batteries => (196, 152),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
@@ -50,10 +53,15 @@ internal static class WidgetGrid
     {
         var columns = Columns(wide);
         var slots = new WidgetCell?[widgets.Length];
-        for (var index = 0; index < widgets.Length; index++)
+        WidgetCell? SavedCell(int index) => wide ? widgets[index].WideCell : widgets[index].NarrowCell;
+        var indices = Enumerable.Range(0, widgets.Length);
+        var ordered = indices.OrderBy(i => SavedCell(i)?.Y ?? MaxRows).ThenBy(i => SavedCell(i)?.X ?? 0).ToArray();
+        foreach (var index in ordered)
         {
-            var cell = wide ? widgets[index].WideCell : widgets[index].NarrowCell;
-            if (cell is null || !Fits(cell, widgets[index].Kind, wide)) continue;
+            var cell = SavedCell(index);
+            if (slots[index] is not null || cell is null || !Fits(cell, widgets[index].Kind, wide)) continue;
+            if (cell is { AlignRow: true, AutoHeight: true } && rows is not null && PlaceAlignedRow(cell.Y)) continue;
+            cell = cell with { AlignRow = false };
             if (availableWidth is { } width)
             {
                 var minimum = MinimumSpan(widgets[index].Kind, columns, width);
@@ -61,7 +69,8 @@ internal static class WidgetGrid
             }
             if (rows is not null)
             {
-                var height = cell.AutoHeight ? rows(index, cell.Width) : Math.Max(cell.Height, ManualRows(widgets[index].Kind));
+                var height = cell.AutoHeight ? rows(index, cell.Width) :
+                    Math.Max(cell.Height, ManualRows(widgets[index].Kind, CardWidth(availableWidth, columns, cell.Width)));
                 cell = cell with { Height = height };
                 while (cell.Y + cell.Height <= MaxRows && slots.FirstOrDefault(other => other is not null && cell.Overlaps(other)) is { } obstacle)
                     cell = cell with { Y = obstacle.Y + obstacle.Height };
@@ -69,7 +78,7 @@ internal static class WidgetGrid
             if (Fits(cell, widgets[index].Kind, wide) && !slots.Any(other => other is not null && cell.Overlaps(other)))
                 slots[index] = cell;
         }
-        var order = Enumerable.Range(0, widgets.Length);
+        var order = indices;
         if (!wide)
         {
             var wideSlots = Arrange(widgets, wide: true, allowOverflow);
@@ -106,7 +115,7 @@ internal static class WidgetGrid
                 widget.Kind is HomeWidgetKind.Clock or HomeWidgetKind.Agenda or HomeWidgetKind.Weather) width = 2;
             if (availableWidth is { } current) width = Math.Max(width, MinimumSpan(widget.Kind, columns, current));
             if (automatic) height = rows!(index, width);
-            else if (rows is not null) height = Math.Max(height, ManualRows(widget.Kind));
+            else if (rows is not null) height = Math.Max(height, ManualRows(widget.Kind, CardWidth(availableWidth, columns, width)));
             for (var y = 0; y <= MaxRows - height && slots[index] is null; y++)
             for (var x = 0; x <= columns - width; x++)
             {
@@ -122,6 +131,37 @@ internal static class WidgetGrid
             slots[index] = new WidgetCell(0, Math.Max(MaxRows, bottom), width, height);
         }
         return slots.Select(cell => cell!).ToArray();
+
+        bool PlaceAlignedRow(int y)
+        {
+            var row = ordered.Select(index => (Index: index, Cell: SavedCell(index)))
+                .Where(item => item.Cell is { AlignRow: true, AutoHeight: true } cell && cell.Y == y).ToArray();
+            if (row.Length < 2) return false;
+            var right = 0;
+            var height = 0;
+            foreach (var (index, saved) in row)
+            {
+                var cell = saved!;
+                var kind = widgets[index].Kind;
+                if (!Fits(cell, kind, wide) || cell.X < right ||
+                    availableWidth is { } width && cell.Width < MinimumSpan(kind, columns, width)) return false;
+                right = cell.X + cell.Width;
+                height = Math.Max(height, rows!(index, cell.Width));
+            }
+            var placed = row.Select(item => item.Cell! with { Height = height }).ToArray();
+            while (y + height <= MaxRows)
+            {
+                var obstacle = slots.Where(slot => slot is not null && placed.Any(cell => (cell with { Y = y }).Overlaps(slot)))
+                    .Select(slot => slot!.Y + slot.Height).DefaultIfEmpty(0).Max();
+                if (obstacle == 0)
+                {
+                    for (var i = 0; i < row.Length; i++) slots[row[i].Index] = placed[i] with { Y = y };
+                    return true;
+                }
+                y = obstacle;
+            }
+            return false;
+        }
     }
 
     internal static WidgetCell Transform(WidgetCell start, bool wide, HomeWidgetKind kind, int edgeX, int edgeY, int dx, int dy,
@@ -132,82 +172,155 @@ internal static class WidgetGrid
             return start with { X = Math.Clamp(start.X + dx, 0, columns - start.Width),
                 Y = Math.Clamp(start.Y + dy, 0, MaxRows - start.Height) };
         var minimumWidth = availableWidth is { } width ? MinimumSpan(kind, columns, width) : MinimumWidth(kind);
-        var minimumHeight = availableWidth is not null ? Math.Min(start.Height, ManualRows(kind)) : MinimumHeight;
         var left = edgeX < 0 ? Math.Clamp(start.X + dx, 0, start.X + start.Width - minimumWidth) : start.X;
         var right = edgeX > 0 ? Math.Clamp(start.X + start.Width + dx, left + minimumWidth, columns) : start.X + start.Width;
-        var top = edgeY < 0 ? Math.Clamp(start.Y + dy, 0, start.Y + start.Height - minimumHeight) : start.Y;
-        var bottom = edgeY > 0 ? Math.Clamp(start.Y + start.Height + dy, top + minimumHeight, MaxRows) : start.Y + start.Height;
-        return new(left, top, right - left, bottom - top, start.AutoHeight && bottom - top == start.Height);
+        var requiredRows = ManualRows(kind, CardWidth(availableWidth, columns, right - left));
+        var minimumHeight = availableWidth is null ? MinimumHeight : kind == HomeWidgetKind.Audio ? requiredRows : Math.Min(start.Height, requiredRows);
+        var top = edgeY < 0 && dy != 0 ? Math.Clamp(start.Y + dy, 0, Math.Max(0, start.Y + start.Height - minimumHeight)) : start.Y;
+        var bottom = edgeY > 0 && dy != 0 ? Math.Clamp(start.Y + start.Height + dy, Math.Min(top + minimumHeight, MaxRows), MaxRows) : start.Y + start.Height;
+        return new(left, top, right - left, bottom - top, start.AutoHeight && bottom - top == start.Height,
+            ManualWidth: start.ManualWidth);
     }
 
-    private static int ManualRows(HomeWidgetKind kind) => (MinimumPixels(kind).Height + 8 + RowPitch - 1) / RowPitch;
+    private static double CardWidth(double? availableWidth, int columns, int span) => availableWidth.GetValueOrDefault() * span / columns - 8;
+
+    internal static int ManualRows(HomeWidgetKind kind, double cardWidth)
+    {
+        var height = MinimumHeightAtWidth(kind, cardWidth);
+        return (height + 8 + RowPitch - 1) / RowPitch;
+    }
+
+    internal static int MinimumHeightAtWidth(HomeWidgetKind kind, double cardWidth) =>
+        kind == HomeWidgetKind.Audio && cardWidth >= AudioSideBySideWidth ? 96 : MinimumPixels(kind).Height;
+
+    internal static HomeWidget[] ApplyEdit(HomeWidget[] widgets, WidgetCell[] displayed, int index, WidgetCell before, WidgetCell after,
+        bool wide, bool resize)
+    {
+        var edited = (HomeWidget[])widgets.Clone();
+        var saved = (wide ? widgets[index].WideCell : widgets[index].NarrowCell) ?? after;
+        var changes = saved with
+        {
+            X = before.X != after.X ? after.X : saved.X,
+            Y = before.Y != after.Y ? after.Y : saved.Y,
+            Width = before.Width != after.Width ? after.Width : saved.Width,
+            Height = !after.AutoHeight && before.Height != after.Height ? after.Height : saved.Height,
+            AutoHeight = after.AutoHeight,
+            ManualWidth = before.Width != after.Width || after.ManualWidth,
+            AlignRow = false
+        };
+        changes = changes with { X = Math.Min(changes.X, Columns(wide) - changes.Width), Y = Math.Min(changes.Y, MaxRows - changes.Height) };
+        SaveCell(index, changes);
+        if (!resize || after.Height >= before.Height || after.Y + after.Height >= before.Y + before.Height) return edited;
+
+        var slots = (WidgetCell[])displayed.Clone();
+        slots[index] = after;
+        foreach (var position in Enumerable.Range(0, slots.Length).OrderBy(i => slots[i].Y))
+        {
+            var cell = slots[position];
+            if (position == index || cell.Y < before.Y + before.Height ||
+                cell.X >= before.X + before.Width || cell.X + cell.Width <= before.X) continue;
+            var y = slots.Where(other => other.Y + other.Height <= cell.Y && other.X < cell.X + cell.Width &&
+                cell.X < other.X + other.Width).Select(other => other.Y + other.Height).Append(before.Y).Max();
+            if (y == cell.Y) continue;
+            slots[position] = cell with { Y = y };
+            var original = wide ? widgets[position].WideCell : widgets[position].NarrowCell;
+            if (original is not null) SaveCell(position, original with { Y = y });
+        }
+        return edited;
+
+        void SaveCell(int position, WidgetCell cell)
+        {
+            if (!Fits(cell, widgets[position].Kind, wide)) return;
+            edited[position] = wide ? edited[position] with { WideCell = cell } : edited[position] with { NarrowCell = cell };
+        }
+    }
+
+    private readonly record struct RecommendationShape(int Width, int Height, double Cost, WidgetCell? Saved);
+    private sealed record RecommendationRow(double Cost, int Rows, int Height, int Next, RecommendationShape[] Shapes);
 
     internal static WidgetCell[]? Recommend(HomeWidget[] widgets, bool wide, WidgetCell[] original, Func<int, int, Measurement> measure,
         double availableWidth)
     {
         var columns = Columns(wide);
         var order = Enumerable.Range(0, widgets.Length).OrderBy(i => original[i].Y).ThenBy(i => original[i].X).ToArray();
-        List<(WidgetCell[] Cells, int Bottom, int Area, int Floor, double Penalty, double Score)> candidates =
-            [(new WidgetCell[widgets.Length], 0, 0, 0, 0, 0)];
-        for (var position = 0; position < order.Length; position++)
+        var rowBreaks = new double[order.Length + 1];
+        for (var i = 1; i < order.Length; i++)
         {
-            var index = order[position];
+            var previous = original[order[i - 1]];
+            var current = original[order[i]];
+            if (current.Y - previous.Y <= 2 &&
+                (previous.X + previous.Width <= current.X || current.X + current.Width <= previous.X))
+                rowBreaks[i] = 4;
+        }
+
+        var options = order.Select(index =>
+        {
             var widget = widgets[index];
-            var reference = original[index];
+            var saved = wide ? widget.WideCell : widget.NarrowCell;
+            if (saved is { AutoHeight: false })
+                return new[] { new RecommendationShape(original[index].Width, original[index].Height, 0, saved) };
             var fixedWidth = !wide || widget.FullWidth || widget.Size == WidgetSize.Large ||
                 widget.Kind is HomeWidgetKind.Processes or HomeWidgetKind.NaverMap or HomeWidgetKind.SmartThings;
-            var minimum = fixedWidth ? columns : MinimumSpan(widget.Kind, columns, availableWidth);
-            var preferred = Math.Max(minimum, widget.Kind is HomeWidgetKind.Agenda or HomeWidgetKind.Clock or HomeWidgetKind.Weather ? 2 : 3);
-            var previous = order.Take(position).ToArray();
-            var nearby = previous.Where(i => Math.Abs(reference.Y - original[i].Y) <= 2 ||
-                Beside(reference, original[i]) &&
-                Math.Min(reference.Y + reference.Height, original[i].Y + original[i].Height) -
-                Math.Max(reference.Y, original[i].Y) >= Math.Min(reference.Height, original[i].Height) / 2d).ToArray();
-            var above = previous.Where(i => !nearby.Contains(i) && original[i].Y + original[i].Height + 2 < reference.Y).ToArray();
-            var shapes = Enumerable.Range(minimum, columns - minimum + 1).Select(width => (Width: width, Fit: measure(index, width))).ToArray();
-            var next = new List<(WidgetCell[] Cells, int Bottom, int Area, int Floor, double Penalty, double Score)>();
-            foreach (var candidate in candidates)
+            var minimum = MinimumSpan(widget.Kind, columns, availableWidth);
+            var compact = widget.Kind == HomeWidgetKind.Clock || widget.Kind == HomeWidgetKind.Note && (widget.NoteText?.Length ?? 0) < 80;
+            var preferred = Math.Max(minimum, compact || widget.Kind is HomeWidgetKind.Agenda or HomeWidgetKind.Weather ? 2 : 3);
+            var first = saved?.ManualWidth == true ? original[index].Width : fixedWidth ? columns : minimum;
+            var last = saved?.ManualWidth == true ? first : columns;
+            return Enumerable.Range(first, last - first + 1).Select(width =>
             {
-                var occupied = candidate.Cells.OfType<WidgetCell>().ToArray();
-                var floor = above.Select(i => candidate.Cells[i].Y).Append(candidate.Floor).Max();
-                foreach (var (width, fit) in shapes)
+                var fit = measure(index, width);
+                var widthCost = .45 * Math.Abs(width - preferred) + (compact ? .95 * Math.Max(0, width - preferred) : 0);
+                return new RecommendationShape(width, fit.Rows, widthCost - .7 * fit.Information, saved);
+            }).ToArray();
+        }).ToArray();
+
+        var best = new RecommendationRow?[order.Length + 1];
+        best[order.Length] = new(0, 0, 0, order.Length, []);
+        for (var start = order.Length - 1; start >= 0; start--)
+        {
+            var row = new List<RecommendationShape>();
+            TryRow(start, 0, 0, 0, 0);
+
+            void TryRow(int next, int used, int height, int area, double cost)
+            {
+                if (row.Count > 0 && best[next] is { } tail && height + tail.Rows <= MaxRows)
                 {
-                    var row = floor;
-                    for (; row + fit.Rows <= MaxRows; row++)
-                        if (Enumerable.Range(0, columns - width + 1).Any(x => !occupied.Any(new WidgetCell(x, row, width, fit.Rows).Overlaps))) break;
-                    if (row + fit.Rows > MaxRows) continue;
-                    var rows = nearby.Select(i => candidate.Cells[i].Y).Where(y => y >= floor && Math.Abs(y - row) <= 2)
-                        .Append(row).Distinct();
-                    foreach (var y in rows)
-                    for (var x = 0; x <= columns - width; x++)
-                    {
-                        var cell = new WidgetCell(x, y, width, fit.Rows, AutoHeight: true);
-                        if (y + fit.Rows > MaxRows || occupied.Any(cell.Overlaps)) continue;
-                        var alignment = nearby.Sum(i =>
-                        {
-                            var peer = candidate.Cells[i];
-                            if (!Beside(reference, original[i]) || !Beside(cell, peer)) return 0;
-                            var swapped = (original[i].X < reference.X) != (peer.X < x);
-                            return (swapped ? 2 : 0) + Math.Min(2, Math.Abs(y - peer.Y));
-                        });
-                        var penalty = candidate.Penalty + .65 * y + .22 * Math.Abs(x - reference.X)
-                            + .35 * Math.Abs(width - preferred) + alignment - fit.Information;
-                        var bottom = Math.Max(candidate.Bottom, y + fit.Rows);
-                        var area = candidate.Area + width * fit.Rows;
-                        var score = 1.5 * bottom + .18 * (bottom * columns - area) + penalty;
-                        var cells = (WidgetCell[])candidate.Cells.Clone();
-                        cells[index] = cell;
-                        next.Add((cells, bottom, area, reference.Width == columns || fixedWidth ? y + fit.Rows : candidate.Floor, penalty, score));
-                    }
+                    var padding = used * height - area;
+                    var score = 1.65 * height + .32 * (columns - used) * height + .22 * padding + cost + tail.Cost + rowBreaks[next];
+                    if (best[start] is not { } previous || score < previous.Cost - 1e-8)
+                        best[start] = new(score, height + tail.Rows, height, next, row.ToArray());
+                }
+                if (next == order.Length || used == columns) return;
+                foreach (var shape in options[next])
+                {
+                    if (used + shape.Width > columns) continue;
+                    row.Add(shape);
+                    TryRow(next + 1, used + shape.Width, Math.Max(height, shape.Height), area + shape.Width * shape.Height, cost + shape.Cost);
+                    row.RemoveAt(row.Count - 1);
                 }
             }
-            if (next.Count == 0) return null;
-            candidates = next.OrderBy(candidate => candidate.Score).Take(16).ToList();
         }
-        return candidates[0].Cells;
 
-        static bool Beside(WidgetCell first, WidgetCell second) =>
-            first.X + first.Width <= second.X || second.X + second.Width <= first.X;
+        if (best[0] is null) return null;
+        var cells = new WidgetCell[widgets.Length];
+        for (int start = 0, y = 0; start < order.Length;)
+        {
+            var row = best[start]!;
+            var alignRow = row.Shapes.Length > 1 && row.Shapes.All(shape => shape.Saved is not { AutoHeight: false });
+            var x = 0;
+            for (var i = 0; i < row.Shapes.Length; i++)
+            {
+                var shape = row.Shapes[i];
+                var saved = shape.Saved;
+                cells[order[start + i]] = saved is { AutoHeight: false } ? saved with { X = x, Y = y, AlignRow = false } :
+                    new(x, y, saved?.ManualWidth == true ? saved.Width : shape.Width, alignRow ? row.Height : shape.Height,
+                        AutoHeight: true, AlignRow: alignRow, ManualWidth: saved?.ManualWidth == true);
+                x += shape.Width;
+            }
+            y += row.Height;
+            start = row.Next;
+        }
+        return cells;
     }
 
     internal static WidgetSize Density(double width, double height, HomeWidgetKind? kind = null) =>
