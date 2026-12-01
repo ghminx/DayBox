@@ -55,9 +55,9 @@
                                 <MenuItem Header="탭 관리" Click="ManageUserTabs_Click" />
                                 <Separator />
                                 <MenuItem Header="위치 및 크기 편집" Click="EditLayout_Click" />
+                                <MenuItem Header="패널 숨기기" Click="Hide_Click" />
                                 <MenuItem Header="위치·크기 초기화" Click="ResetLayout_Click" />
                                 <Separator />
-                                <MenuItem Header="패널 숨기기" Click="Hide_Click" />
                                 <MenuItem Header="DayBox 종료" Click="Quit_Click" />
                             </ContextMenu>
                         </Button.ContextMenu>

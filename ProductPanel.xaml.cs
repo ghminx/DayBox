@@ -376,7 +376,12 @@ internal partial class ProductPanel : UserControl
     {
         var button = (Button)sender;
         button.ContextMenu.PlacementTarget = button;
-        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.Placement = PlacementMode.Custom;
+        button.ContextMenu.CustomPopupPlacementCallback = (menuSize, buttonSize, offset) =>
+        [
+            new(new Point(buttonSize.Width - menuSize.Width, buttonSize.Height + 4), PopupPrimaryAxis.Horizontal),
+            new(new Point(buttonSize.Width - menuSize.Width, -menuSize.Height - 4), PopupPrimaryAxis.Horizontal)
+        ];
         button.ContextMenu.IsOpen = true;
     }
 }

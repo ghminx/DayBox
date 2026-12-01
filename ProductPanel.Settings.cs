@@ -66,7 +66,7 @@ internal partial class ProductPanel
         DeckMicLabel.Content = DayBoxIcons.Label("마이크 · 입력", DayBoxIcons.Mic);
         DayBoxIcons.SetButtonLabel(DeckSettingsButton, "Deck 설정", DayBoxIcons.Edit);
         WidgetClockTitle.Content = DayBoxIcons.Label("시계", DayBoxIcons.Clock);
-        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Refresh, DayBoxIcons.Eye, DayBoxIcons.Power };
+        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Power };
         var menuIndex = 0;
         foreach (var item in PanelMenuButton.ContextMenu.Items)
         {
