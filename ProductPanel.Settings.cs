@@ -39,11 +39,10 @@ internal partial class ProductPanel
         if (HomePage.Visibility == Visibility.Visible) RenderHome();
     }
 
-    private enum SettingsSection { Home, Calendar, Deck, Data }
+    private enum SettingsSection { Calendar, Deck, Data }
     private SettingsSection? settingsSection;
     private static readonly (string Title, string Detail, string Icon)[] SettingsLinks =
     [
-        ("홈 위젯", "위젯 추가, 크기와 배치", DayBoxIcons.Grid),
         ("달력 설정", "보기, 글꼴, 색상과 배경", DayBoxIcons.Calendar),
         ("Deck 설정", "실행 버튼, 아이콘 및 순서", DayBoxIcons.Edit),
         ("데이터", "백업, 다른 PC에서 가져오기 및 복원", DayBoxIcons.Database)
@@ -51,8 +50,6 @@ internal partial class ProductPanel
 
     private void InitializeSettings()
     {
-        DayBoxIcons.SetButtonLabel(HomeSettingsEdit, "Home에서 배치 편집", DayBoxIcons.Edit);
-        HomeSettingsEdit.SetResourceReference(StyleProperty, "PrimaryButton");
         DayBoxIcons.SetButtonLabel(CancelDeckSettingsButton, "취소", DayBoxIcons.Close);
         DayBoxIcons.SetButtonLabel(ApplyDeckSettingsButton, "적용", DayBoxIcons.Check);
         DayBoxIcons.SetButtonLabel(CancelLayoutButton, "취소", DayBoxIcons.Close);
@@ -60,9 +57,10 @@ internal partial class ProductPanel
         DayBoxIcons.SetButtonLabel(AddScheduleButton, "일정 추가", DayBoxIcons.Plus);
         DayBoxIcons.SetButtonLabel(EditTabWidgetsButton, "위젯 편집", DayBoxIcons.Edit);
         DayBoxIcons.SetButtonLabel(AddHomeWidgetButton, "위젯 추가", DayBoxIcons.Plus);
+        DayBoxIcons.SetButtonLabel(RecommendWidgetButton, "추천 배치", DayBoxIcons.Grid);
         DayBoxIcons.SetButtonLabel(CancelWidgetButton, "취소", DayBoxIcons.Close);
         DayBoxIcons.SetButtonLabel(ApplyWidgetButton, "적용", DayBoxIcons.Check);
-        DeckAudioHeading.Content = DayBoxIcons.Label("기본 오디오 장치", DayBoxIcons.Headphones, bold: true);
+        DeckAudioHeading.Content = DayBoxIcons.WidgetLabel("기본 오디오 장치", DayBoxIcons.Headphones, HomeWidgetKind.Audio);
         DeckSpeakerLabel.Content = DayBoxIcons.Label("스피커 · 출력", DayBoxIcons.Speaker);
         DeckMicLabel.Content = DayBoxIcons.Label("마이크 · 입력", DayBoxIcons.Mic);
         DayBoxIcons.SetButtonLabel(DeckSettingsButton, "Deck 설정", DayBoxIcons.Gear);
@@ -92,7 +90,6 @@ internal partial class ProductPanel
         if (settingsSection == section) return;
         switch (section)
         {
-            case SettingsSection.Home: OpenHomeSettings(); break;
             case SettingsSection.Calendar: OpenSettings(); break;
             case SettingsSection.Deck: OpenDeckSettings(); break;
             case SettingsSection.Data: OpenDataSettings(); break;
@@ -103,7 +100,6 @@ internal partial class ProductPanel
     {
         settingsSection = section;
         SettingsChrome.Visibility = section is null ? Visibility.Collapsed : Visibility.Visible;
-        HomeSettingsEdit.Visibility = section == SettingsSection.Home ? Visibility.Visible : Visibility.Collapsed;
         DeckToolbar.Visibility = section == SettingsSection.Deck ? Visibility.Visible : Visibility.Collapsed;
         CalendarSettingsActions.Visibility = section == SettingsSection.Calendar ? Visibility.Visible : Visibility.Collapsed;
         if (section != SettingsSection.Calendar) CalendarSettingsActions.Content = null;
@@ -113,15 +109,6 @@ internal partial class ProductPanel
         {
             var button = (Button)SettingsSections.Children[index];
             button.SetResourceReference(Control.BackgroundProperty, index == (int)active ? "SelectionBrush" : "CardBrush");
-        }
-    }
-
-    private void HomeSettingsEdit_Click(object sender, RoutedEventArgs e)
-    {
-        if (SavePanelState(state with { Tab = PanelTab.Home, CustomTabId = null }))
-        {
-            ShowSavedTab();
-            StartWidgetEditing();
         }
     }
 

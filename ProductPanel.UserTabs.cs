@@ -13,7 +13,7 @@ internal partial class ProductPanel
 {
     private static readonly string[] BuiltinTabNames = ["Home", "Calendar", "Deck"];
     private UserTab[] userTabs = [];
-    private UserTab? ActiveUserTab => settingsSection == SettingsSection.Home ? null : userTabs.FirstOrDefault(tab => tab.Id == state.CustomTabId);
+    private UserTab? ActiveUserTab => userTabs.FirstOrDefault(tab => tab.Id == state.CustomTabId);
     private UserTab[]? tabStripSource;
     private Button[] tabStripButtons = [];
     private int inlineTabCount;

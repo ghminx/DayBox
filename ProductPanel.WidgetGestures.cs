@@ -24,13 +24,29 @@ internal partial class ProductPanel
             HomeCards.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WidgetRowHeight) });
     }
 
-    private Grid WidgetHandles(int index, HomeWidget widget, WidgetCell[] slots, bool wide, FrameworkElement card)
+    private Grid WidgetHandles(int index, HomeWidget widget, WidgetCell[] slots, bool wide, Border card)
     {
         var controls = new Grid { Margin = new Thickness(4) };
         Panel.SetZIndex(controls, 2);
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), IsHitTestVisible = false };
         frame.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
         controls.Children.Add(frame);
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8) };
+        if (widget.Kind == HomeWidgetKind.PcResources) AddTool("표시 지표", DayBoxIcons.Tune, () => EditResourceMetrics(index));
+        if (widget.Kind == HomeWidgetKind.Agents) AddTool("에이전트 제공자", DayBoxIcons.Tune, () => EditAgentProviders(index));
+        var reset = AddTool("자동 높이로 되돌리기", DayBoxIcons.Refresh, () =>
+        {
+            slots[index] = slots[index] with { AutoHeight = true };
+            SaveDraftCells();
+            RenderHome();
+        });
+        reset.Visibility = slots[index].AutoHeight ? Visibility.Collapsed : Visibility.Visible;
+        AddTool("위젯 제거", DayBoxIcons.Close, () =>
+        {
+            if (widget.Kind == HomeWidgetKind.Note && !ConfirmStickyNoteRemoval(WidgetName(widget.Kind))) return;
+            StageHomeWidgets(EditedWidgets.Where((_, position) => position != index).ToArray());
+        });
         if (WidgetGrid.Fits(slots[index], widget.Kind, wide))
         {
             AddHandle(0, 0, "이동");
@@ -43,31 +59,17 @@ internal partial class ProductPanel
                 AddHandle(x, y, $"{vertical}{horizontal}크기 조절");
             }
         }
-
-        var menu = new ContextMenu();
-        if (widget.Kind == HomeWidgetKind.PcResources) AddMenu("표시 지표", () => EditResourceMetrics(index));
-        if (widget.Kind == HomeWidgetKind.Agents) AddMenu("에이전트 제공자", () => EditAgentProviders(index));
-        AddMenu("위젯 제거", () =>
-        {
-            if (widget.Kind == HomeWidgetKind.Note && !ConfirmStickyNoteRemoval(WidgetName(widget.Kind))) return;
-            StageHomeWidgets(EditedWidgets.Where((_, position) => position != index).ToArray());
-        });
-        controls.ContextMenu = menu;
-        var open = CommandButton("⋯", $"{WidgetName(widget.Kind)} 옵션", () => menu.IsOpen = true);
-        open.HorizontalAlignment = HorizontalAlignment.Right;
-        open.VerticalAlignment = VerticalAlignment.Top;
-        open.MinHeight = 24;
-        open.Margin = new Thickness(0, 8, 8, 0);
-        open.Padding = new Thickness(5, 2, 5, 2);
-        menu.PlacementTarget = open;
-        controls.Children.Add(open);
+        controls.Children.Add(tools);
         return controls;
 
-        void AddMenu(string label, Action action)
+        Button AddTool(string label, string glyph, Action action)
         {
-            var item = new MenuItem { Header = label };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
+            var button = CommandButton("", label, action);
+            button.Content = DayBoxIcons.Draw(glyph, 14);
+            button.MinHeight = 24;
+            button.Padding = new Thickness(5, 2, 5, 2);
+            tools.Children.Add(button);
+            return button;
         }
 
         void AddHandle(int x, int y, string label)
@@ -105,7 +107,7 @@ internal partial class ProductPanel
             {
                 movingWidget = false;
                 if (e.Canceled) slots[index] = saved;
-                else if (slots[index] != saved) SaveDraftCells();
+                else if (slots[index] != saved) { RaiseCards(saved, slots[index]); SaveDraftCells(); }
                 RenderHome();
             };
             handle.PreviewKeyDown += (_, e) =>
@@ -113,13 +115,25 @@ internal partial class ProductPanel
                 var dx = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0;
                 var dy = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;
                 if (dx == 0 && dy == 0) return;
-                if (TryMove(slots[index], dx, dy)) SaveDraftCells();
+                var before = slots[index];
+                if (TryMove(before, dx, dy))
+                {
+                    RaiseCards(before, slots[index]);
+                    SaveDraftCells();
+                    RenderHome();
+                    var overlay = HomeCards.Children.OfType<Grid>().ElementAtOrDefault(index);
+                    overlay?.Children.OfType<Thumb>().FirstOrDefault(thumb =>
+                        AutomationProperties.GetName(thumb) == AutomationProperties.GetName(handle))?.Focus();
+                }
                 e.Handled = true;
             };
 
             bool TryMove(WidgetCell start, int dx, int dy)
             {
-                var next = WidgetGrid.Transform(start, wide, widget.Kind, x, y, dx, dy);
+                var next = WidgetGrid.Transform(start, wide, widget.Kind, x, y, dx, dy, WidgetAreaWidth);
+                var slotWidth = WidgetAreaWidth / WidgetGrid.Columns(wide) * next.Width;
+                var measurement = next.AutoHeight ? MeasureWidget(widget, card, slotWidth) : (WidgetGrid.Measurement?)null;
+                if (measurement is { } fit) next = next with { Height = fit.Rows };
                 var blocked = slots.Where((_, position) => position != index).Any(next.Overlaps);
                 frame.SetResourceReference(Border.BorderBrushProperty, blocked ? "ErrorBrush" : "FocusBrush");
                 if (blocked || next == slots[index]) return false;
@@ -127,9 +141,27 @@ internal partial class ProductPanel
                 EnsureWidgetRows(Math.Min(WidgetGrid.MaxRows, next.Y + next.Height + 2));
                 PositionWidget(card, next);
                 PositionWidget(controls, next);
-                ApplyWidgetDensity(widget.Kind, WidgetGrid.Density(HomeCards.ActualWidth / WidgetGrid.Columns(wide) * next.Width - 8,
-                    WidgetRowHeight * next.Height - 8), render: true);
+                card.Height = controls.Height = measurement?.Height ?? double.NaN;
+                card.VerticalAlignment = controls.VerticalAlignment = next.AutoHeight ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+                reset.Visibility = next.AutoHeight ? Visibility.Collapsed : Visibility.Visible;
+                ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, slotWidth - 8,
+                    WidgetRowHeight * next.Height - 8, next.AutoHeight, widget.AgentProviders), render: true);
                 return true;
+            }
+        }
+
+        void RaiseCards(WidgetCell before, WidgetCell after)
+        {
+            if (after.Y + after.Height >= before.Y + before.Height && after.Width >= before.Width) return;
+            foreach (var position in Enumerable.Range(0, slots.Length).OrderBy(i => slots[i].Y))
+            {
+                var cell = slots[position];
+                if (position == index || cell.Y < before.Y + before.Height ||
+                    cell.X >= before.X + before.Width || cell.X + cell.Width <= before.X) continue;
+                var y = slots.Where(other => other.Y + other.Height <= cell.Y &&
+                    other.X < cell.X + cell.Width && cell.X < other.X + other.Width)
+                    .Select(other => other.Y + other.Height).Append(before.Y).Max();
+                slots[position] = cell with { Y = y };
             }
         }
 

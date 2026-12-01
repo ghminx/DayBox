@@ -19,11 +19,13 @@ internal partial class ProductPanel
         deckAudioTimer.Tick += async (_, _) => await RefreshDeckAudio();
         Loaded += (_, _) => UpdateDeckAudio();
         Unloaded += (_, _) => deckAudioTimer.Stop();
+        DeckAudioCard.SizeChanged += (_, args) => ArrangeAudioFields(args.NewSize.Width);
     }
 
     private void UpdateDeckAudio()
     {
-        var enabled = IsLoaded && panelVisible && DeckPage.Visibility == Visibility.Visible && !manageDeck;
+        var enabled = IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible &&
+            DeckAudioCard.Parent == HomeCards && widgetDraft is null && !editingLayout;
         if (deckAudioTimer.IsEnabled == enabled) return;
         deckAudioTimer.IsEnabled = enabled;
         if (enabled) _ = RefreshDeckAudio();
@@ -50,6 +52,16 @@ internal partial class ProductPanel
     }
 
     private bool AudioMenuOpen() => DeckAudioOutput.IsDropDownOpen || DeckAudioInput.IsDropDownOpen;
+
+    private void ArrangeAudioFields(double width)
+    {
+        var stacked = width < 350;
+        Grid.SetRow(AudioInputField, stacked ? 1 : 0);
+        Grid.SetColumn(AudioInputField, stacked ? 0 : 2);
+        Grid.SetColumnSpan(AudioInputField, stacked ? 3 : 1);
+        Grid.SetColumnSpan((UIElement)AudioLayout.Children[0], stacked ? 3 : 1);
+        AudioInputField.Margin = new Thickness(0, stacked ? 4 : 0, 0, 0);
+    }
 
     private void SetAudioChoices(ComboBox picker, DeckRunner.AudioDevices snapshot)
     {
@@ -78,9 +90,9 @@ internal partial class ProductPanel
         {
             var input = picker == DeckAudioInput;
             await Task.Run(() => DeckRunner.SetDefaultAudioDevice(input, id));
-            DeckNotice.Text = "";
+            AudioWidgetNotice.Text = "";
         }
-        catch (InvalidOperationException ex) { DeckNotice.Text = ex.Message; }
+        catch (InvalidOperationException ex) { AudioWidgetNotice.Text = ex.Message; }
         finally { settingAudio = false; }
         await RefreshDeckAudio();
     }

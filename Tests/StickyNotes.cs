@@ -7,6 +7,7 @@ try
 {
     TwoNotesSurviveRestart(folder);
     HomeNotesSurviveRestart(folder);
+    NoteFormattingSurvivesRestartAndRestore(folder);
     DuplicateNoteIdsLeaveTheSavedTabIntact(folder);
     BackupRespectsTheSelectedRestoreScope(folder);
     PcResourceTests.ShowOnlyDiscreteGraphics();
@@ -19,6 +20,7 @@ try
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
     WidgetLayoutsSurviveRestartAndRestore(folder);
+    AutomaticWidgetLayoutSurvivesRestart(folder);
     DefaultClockRespectsSavedHomeLayout(folder);
     CrowdedLayoutSurvivesRestore(folder);
     DeckLayoutSavesAsOneTransaction(folder);
@@ -41,6 +43,36 @@ finally
     Directory.Delete(folder, recursive: true);
 }
 
+static void AutomaticWidgetLayoutSurvivesRestart(string folder)
+{
+    var path = Path.Combine(folder, "widget-auto.db");
+    HomeWidget[] widgets =
+    [
+        new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "메모", WideCell: new(0, 3, 3, 6),
+            NarrowCell: new(0, 8, 3, 4)),
+        new(HomeWidgetKind.Weather, WideCell: new(3, 2, 2, 5, true)),
+        new(HomeWidgetKind.Audio),
+        new(HomeWidgetKind.Media)
+    ];
+    var before = WidgetGrid.Arrange(widgets, wide: true);
+    var recommended = WidgetGrid.Recommend(widgets, true, before,
+        (index, width) => new(3, index == 1 && width >= 3 ? 8 : 0, 112), 716)!;
+    Check(recommended.All(cell => cell.AutoHeight) && recommended[1].Width >= 3 &&
+        recommended.SelectMany((cell, i) => recommended.Skip(i + 1).Select(cell.Overlaps)).All(overlaps => !overlaps),
+        "추천 배치의 정보량·겹침·자동 높이");
+    var saved = widgets.Select((widget, i) => widget with { WideCell = recommended[i] }).ToArray();
+    using (var store = new CalendarStore(path)) store.SaveHomeWidgets(saved);
+    using var reopened = new CalendarStore(path);
+    var restored = reopened.ReadHomeWidgets();
+    Check(restored.SequenceEqual(saved) && restored[0].NarrowCell == widgets[0].NarrowCell, "폭별 자동·수동 높이 저장");
+    var measured = WidgetGrid.Arrange(restored, wide: true, (_, _) => 5, availableWidth: 716);
+    Check(measured.All(cell => cell.Height == 5) && reopened.ReadHomeWidgets().SequenceEqual(saved), "자동 측정 중 저장값 보존");
+    var resized = WidgetGrid.Transform(recommended[0], true, widgets[0].Kind, 0, 1, 0, 1, 716);
+    Check(!resized.AutoHeight && resized.Height == recommended[0].Height + 1, "높이 직접 조절 시 수동 높이");
+    Check(DeckTarget.Validate(DeckAction.App, @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App") == null &&
+        DeckTarget.Validate(DeckAction.App, @"shell:AppsFolder\example!App\..") is not null, "설치 앱 식별자 경계");
+}
+
 static void TwoNotesSurviveRestart(string folder)
 {
     var path = Path.Combine(folder, "restart.db");
@@ -61,6 +93,43 @@ static void TwoNotesSurviveRestart(string folder)
           notes[0] == new HomeWidget(HomeWidgetKind.Note, true, firstId, "회의 준비\n안건 확인") &&
           notes[1] == new HomeWidget(HomeWidgetKind.Note, false, secondId, "보낼 첨부 파일"),
           "한 탭에 저장한 두 메모의 텍스트·순서·폭이 재실행 후 유지됨");
+}
+
+static void NoteFormattingSurvivesRestartAndRestore(string folder)
+{
+    var path = Path.Combine(folder, "formatted-notes.db");
+    var backup = Path.Combine(folder, "formatted-notes.daybox");
+    var note = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "안건\n완료\n다음",
+        NoteFormat: new([new(0, 2, true, false), new(3, 2, true, true)], [1, 2]));
+    var legacy = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "**원문**\r\n- 메모");
+    using (var source = new CalendarStore(path))
+    {
+        source.SaveHomeWidgets([note, legacy]);
+        source.SaveUserTabs([new(Guid.NewGuid(), "서식", [note])]);
+        var malformed = note with { NoteFormat = new([new(0, 3, true, false)], [1]) };
+        try
+        {
+            source.SaveHomeWidgets([malformed]);
+            throw new Exception("줄 경계를 넘는 메모 서식 저장 오류가 발생해야 함");
+        }
+        catch (InvalidOperationException) { }
+        source.ExportBackup(backup);
+    }
+
+    bool HasFormatting(HomeWidget saved) => saved.NoteText == note.NoteText &&
+        saved.NoteFormat is { } format && format.Marks.SequenceEqual(note.NoteFormat!.Marks) &&
+        format.Bullets.SequenceEqual(note.NoteFormat.Bullets);
+
+    using var reopened = new CalendarStore(path);
+    Check(HasFormatting(reopened.ReadHomeWidgets()[0]) && reopened.ReadHomeWidgets()[1] == legacy &&
+        HasFormatting(reopened.ReadPanelConfiguration().Tabs[0].Widgets.Single()),
+        "Home·사용자 탭 메모 서식이 유지되고 기존 메모 원문을 그대로 읽음");
+
+    using var target = new CalendarStore(Path.Combine(folder, "formatted-restore.db"));
+    using (var input = target.OpenBackup(backup)) target.RestoreBackup(input, full: true);
+    Check(HasFormatting(target.ReadHomeWidgets()[0]) && target.ReadHomeWidgets()[1] == legacy &&
+        HasFormatting(target.ReadPanelConfiguration().Tabs[0].Widgets.Single()),
+        "전체 백업에서 메모 서식과 원문을 복원함");
 }
 
 static void DuplicateNoteIdsLeaveTheSavedTabIntact(string folder)
@@ -241,7 +310,7 @@ static void DefaultClockRespectsSavedHomeLayout(string folder)
         var wide = WidgetGrid.Arrange(widgets, wide: true);
         var narrow = WidgetGrid.Arrange(widgets, wide: false);
         Check(widgets.Select(widget => widget.Kind).SequenceEqual(order) &&
-              wide.Take(3).SequenceEqual([new(0, 0, 2, 4), new(2, 0, 2, 4), new(4, 0, 2, 4)]) &&
+              wide.Take(3).SequenceEqual([new(0, 0, 2, 4, true), new(2, 0, 2, 4, true), new(4, 0, 2, 4, true)]) &&
               narrow.All(cell => cell.X == 0 && cell.Width == 3) && WidgetGrid.CanApply(widgets),
             "기본 홈의 시계·일정·날씨가 넓은 첫 줄과 좁은 한 열에 배치됨");
 

@@ -35,7 +35,7 @@ internal partial class ProductPanel
         agentSize = size;
         agentProviders = providers;
         var content = new StackPanel();
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         agentRefreshButton = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Refresh, 13), Width = 28, MinHeight = 26, Padding = new Thickness(0) };
         AutomationProperties.SetName(agentRefreshButton, "사용량 새로고침");
         agentRefreshButton.Click += (_, _) =>
@@ -55,7 +55,7 @@ internal partial class ProductPanel
         RenderAgents();
         UpdateAgentRefresh();
         var body = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var card = new Border { Child = body, VerticalAlignment = VerticalAlignment.Top };
+        var card = new Border { Child = body, Padding = new Thickness(12, 10, 12, 10), VerticalAlignment = VerticalAlignment.Top };
         card.SetResourceReference(StyleProperty, "PanelCard");
         return card;
     }
@@ -147,6 +147,7 @@ internal partial class ProductPanel
                     lastCodex = KeepLastQuota(codexReading, lastCodex);
                     lastClaude = claudeReading;
                     RenderAgents();
+                    QueueWidgetReflow();
                     agentLoading = false;
                     UpdateAgentRefresh();
                 }, DispatcherPriority.Background, token);
@@ -181,26 +182,35 @@ internal partial class ProductPanel
             {
                 var limit = displayed[index];
                 var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
-                if (index == 0)
+                if (index == 0 && agentSize != WidgetSize.Small)
                 {
-                    var size = agentSize == WidgetSize.Small ? 68 : 86;
-                    var gauge = UsageGauge(name, period, limit.Used, size, claude ? "SuccessBrush" : "AccentBrush");
+                    var gauge = UsageGauge(name, period, limit.Used, 76, claude ? "SuccessBrush" : "AccentBrush");
                     if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } measured)
                         gauge.ToolTip = $"마지막 사용량 확인 {measured.ToLocalTime():M월 d일 HH:mm}";
                     gauge.Margin = new Thickness(0, 0, 9, 0);
                     DockPanel.SetDock(gauge, Dock.Left);
                     provider.Children.Add(gauge);
-                    details.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis,
-                        ToolTip = limit.ResetAt is { } when ? $"한도 재설정 {when.ToLocalTime():M월 d일 HH:mm}" : null });
-                    if (limit.ResetAt is { } primaryReset && agentSize != WidgetSize.Small)
-                        details.Children.Add(Detail($"한도 재설정 · {primaryReset.ToLocalTime():M월 d일 HH:mm}"));
+                    details.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+                    if (limit.ResetAt is { } primaryReset) details.Children.Add(ResetCountdown(primaryReset));
                     continue;
                 }
-                var usage = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+                if (agentSize == WidgetSize.Small)
+                {
+                    var heading = new DockPanel();
+                    if (limit.ResetAt is { } compactReset)
+                    {
+                        var chip = ResetCountdown(compactReset);
+                        DockPanel.SetDock(chip, Dock.Right);
+                        heading.Children.Add(chip);
+                    }
+                    heading.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+                    details.Children.Add(heading);
+                }
+                var usage = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
                 var percent = new TextBlock { Text = $"{limit.Used:0}%", Width = 34, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.Bold };
                 DockPanel.SetDock(percent, Dock.Right);
                 usage.Children.Add(percent);
-                var label = Detail($"{name} {period}");
+                var label = Detail($"{period} 사용량");
                 label.Margin = new Thickness(0, 0, 8, 0);
                 DockPanel.SetDock(label, Dock.Left);
                 usage.Children.Add(label);
@@ -218,16 +228,19 @@ internal partial class ProductPanel
                 if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } updated)
                     usage.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
                 details.Children.Add(usage);
-                if (limit.ResetAt is not { } reset) continue;
-                var resetTime = reset.ToLocalTime().ToString("M월 d일 HH:mm", Korean);
-                label.ToolTip = $"한도 재설정 {resetTime}";
-                if (agentSize == WidgetSize.Small) continue;
-                var resetDetail = new TextBlock { Text = $"한도 재설정 · {resetTime}", FontSize = 11 };
-                resetDetail.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-                var chip = new Border { Child = resetDetail, CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 3, 6, 3),
-                    Margin = new Thickness(0, 5, 0, 3), HorizontalAlignment = HorizontalAlignment.Left };
+                if (agentSize != WidgetSize.Small && limit.ResetAt is { } reset)
+                    details.Children.Add(ResetCountdown(reset));
+            }
+            Border ResetCountdown(DateTimeOffset reset)
+            {
+                var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
+                var text = $"{hours / 24}d {hours % 24}h";
+                var label = new TextBlock { Text = text, FontSize = 11, ToolTip = "한도 재설정까지 남은 시간" };
+                AutomationProperties.SetName(label, $"한도 재설정까지 {text}");
+                var chip = new Border { Child = label, CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 1),
+                    Margin = new Thickness(0, 1, 0, 1), HorizontalAlignment = HorizontalAlignment.Left };
                 chip.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                details.Children.Add(chip);
+                return chip;
             }
             provider.Children.Add(details);
             if (displayed.Length == 0 || reading.Notice is not null)
@@ -276,16 +289,17 @@ internal partial class ProductPanel
         }
     }
 
-    private static Grid UsageGauge(string name, string period, double used, int size, string accent)
+    private static Grid UsageGauge(string name, string period, double used, int size, string accent, bool fullCircle = false)
     {
         var gauge = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top };
         AutomationProperties.SetName(gauge, $"{name} {period} 사용량 {used:0}%");
-        gauge.Children.Add(Arc(270, "OutlineBrush"));
-        if (used > 0) gauge.Children.Add(Arc(Math.Clamp(used, 0, 100) * 2.7, accent));
+        var sweep = fullCircle ? 359.99 : 270;
+        gauge.Children.Add(Arc(sweep, "OutlineBrush"));
+        if (used > 0) gauge.Children.Add(Arc(Math.Clamp(used, 0, 100) / 100 * sweep, accent));
         var labels = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        labels.Children.Add(new TextBlock { Text = $"{used:0}%", FontSize = size == 68 ? 20 : 25, FontWeight = FontWeights.Bold,
+        labels.Children.Add(new TextBlock { Text = $"{used:0}%", FontSize = fullCircle ? 16 : 24, FontWeight = FontWeights.Bold,
             TextAlignment = TextAlignment.Center });
-        var label = new TextBlock { Text = $"{period} 사용량", FontSize = 9, TextAlignment = TextAlignment.Center };
+        var label = new TextBlock { Text = fullCircle ? period : $"{period} 사용량", FontSize = 9, TextAlignment = TextAlignment.Center };
         label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         labels.Children.Add(label);
         gauge.Children.Add(labels);
@@ -296,15 +310,17 @@ internal partial class ProductPanel
             var geometry = new StreamGeometry();
             using (var context = geometry.Open())
             {
-                context.BeginFigure(PointAt(135), isFilled: false, isClosed: false);
+                var start = fullCircle ? -90 : 135;
+                context.BeginFigure(PointAt(start), isFilled: false, isClosed: false);
                 var radius = size / 2d - 4;
-                context.ArcTo(PointAt(135 + sweep), new Size(radius, radius), 0, sweep > 180,
+                context.ArcTo(PointAt(start + sweep), new Size(radius, radius), 0, sweep > 180,
                     SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
             }
             geometry.Freeze();
             var arc = new ArcPath { Data = geometry, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
-            arc.SetResourceReference(Shape.StrokeProperty, brush);
+            if (brush.StartsWith('#')) arc.Stroke = BrushFrom(brush);
+            else arc.SetResourceReference(Shape.StrokeProperty, brush);
             return arc;
         }
 

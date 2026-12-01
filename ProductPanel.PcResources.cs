@@ -7,16 +7,23 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace DayBox;
 
 internal partial class ProductPanel
 {
     private static readonly (PcMetric Metric, string Label)[] ResourceChoices =
-        [(PcMetric.Cpu, "CPU"), (PcMetric.Gpu, "GPU"), (PcMetric.Vram, "VRAM"), (PcMetric.Ram, "RAM"), (PcMetric.Disk, "드라이브")];
+        [(PcMetric.Cpu, "CPU"), (PcMetric.Ram, "RAM"), (PcMetric.Gpu, "GPU"), (PcMetric.Vram, "VRAM"), (PcMetric.Disk, "드라이브")];
+    private static readonly Lazy<string?> CpuModel = new(() =>
+        (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Trim());
     private StackPanel? resourcePanel;
     private WrapPanel? resourceDrives;
+    private UniformGrid? resourceGauges;
+    private bool resourceRings;
+    private bool resourceRingDetails;
     private PcMetric shownMetrics;
     private WidgetSize resourceSize;
     private PcMetric sampledMetrics;
@@ -25,6 +32,7 @@ internal partial class ProductPanel
     private ResourceTemperatures temperatures = ResourceTemperatures.Empty;
     private DriveUsage[] drives = [];
     private DriveUsage[] displayedDrives = [];
+    private bool detailedDrives;
     private sealed record DriveUsage(string Name, long Used, long Total);
     private readonly List<(TextBlock Group, TextBlock Name, TextBlock Value, TextBlock Detail, ProgressBar Bar)> resourceRows = [];
 
@@ -33,9 +41,11 @@ internal partial class ProductPanel
         shownMetrics = metrics;
         resourceSize = size ?? WidgetSize.Medium;
         var content = new StackPanel();
-        var title = DayBoxIcons.WidgetLabel("PC 자원", DayBoxIcons.Metrics, HomeWidgetKind.PcResources);
+        var title = DayBoxIcons.WidgetLabel("PC Status", DayBoxIcons.Metrics, HomeWidgetKind.PcResources);
         content.Children.Add(title);
         resourcePanel = new StackPanel();
+        resourceGauges = new UniformGrid { Rows = 1, Visibility = Visibility.Collapsed };
+        content.Children.Add(resourceGauges);
         Grid.SetIsSharedSizeScope(resourcePanel, true);
         resourceDrives = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         displayedDrives = [];
@@ -47,7 +57,25 @@ internal partial class ProductPanel
         var card = new Border { Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             VerticalAlignment = VerticalAlignment.Top };
         card.SetResourceReference(StyleProperty, "PanelCard");
+        card.Padding = new Thickness(10);
+        card.SizeChanged += (_, args) =>
+        {
+            if (card.Parent is not null) FitResources(args.NewSize.Width, args.NewSize.Height);
+        };
         return card;
+    }
+
+    private void FitResources(double width, double height)
+    {
+        var rings = width >= 460 && (height <= 170 || height <= 209 && width >= 3 * height);
+        var details = height >= 171;
+        if (rings == resourceRings && details == resourceRingDetails) return;
+        resourceRings = rings;
+        resourceRingDetails = details;
+        if (lastSnapshot is not { } snapshot) return;
+        resourcePanel?.Children.Clear();
+        resourceRows.Clear();
+        RenderResources(snapshot);
     }
 
     private void UpdateResourceSampling()
@@ -110,6 +138,7 @@ internal partial class ProductPanel
                     drives = driveReading;
                     temperatures = reading;
                     RenderResources(snapshot);
+                    QueueWidgetReflow();
                 }, DispatcherPriority.Background, token);
             }
         }
@@ -136,39 +165,47 @@ internal partial class ProductPanel
     {
         if (resourcePanel is null) return;
         if (resourceRows.Count == 0) resourcePanel.Children.Clear();
+        resourceGauges!.Children.Clear();
+        resourceGauges.Visibility = resourceRings ? Visibility.Visible : Visibility.Collapsed;
         var index = 0;
         if (shownMetrics.HasFlag(PcMetric.Cpu))
         {
             var temperature = temperatures.Cpu is { } cpuHeat ? $" · {cpuHeat:0}°C" : "";
-            Add("CPU", snapshot.Cpu, $"{Environment.ProcessorCount} threads{temperature}", "#55C7F0",
+            Add("CPU", snapshot.Cpu, "", "#55C7F0", CpuModel.Value is { Length: > 0 } cpuName ? cpuName + temperature : null,
                 hint: temperatures.Cpu is null ? "CPU 온도 센서에 연결되지 않았습니다." : null);
         }
-        foreach (var gpu in snapshot.Gpus)
+        if (shownMetrics.HasFlag(PcMetric.Ram))
+            AddCapacity("RAM", snapshot.RamUsed, snapshot.RamTotal, "#E985B7");
+        for (var gpuIndex = 0; gpuIndex < snapshot.Gpus.Length; gpuIndex++)
         {
-            var header = gpu.Name;
+            var gpu = snapshot.Gpus[gpuIndex];
+            var gpuTemperature = temperatures.ForGpu(gpu.Name);
+            var header = gpu.Name + (gpuTemperature is { } heat ? $" · {heat:0}°C" : "");
+            var suffix = snapshot.Gpus.Length > 1 ? $" {gpuIndex + 1}" : "";
             if (shownMetrics.HasFlag(PcMetric.Gpu))
             {
-                var temperature = temperatures.ForGpu(gpu.Name);
-                Add("GPU", gpu.Utilization, temperature is { } gpuHeat ? $"{gpuHeat:0}°C" : "", "#46CDA4", header,
-                    hint: temperature is null ? "GPU 온도 센서에 연결되지 않았습니다." : null);
+                Add("GPU" + suffix, gpu.Utilization, "", "#46CDA4", header,
+                    hint: gpuTemperature is null ? "GPU 온도 센서에 연결되지 않았습니다." : null);
                 header = null;
             }
             if (shownMetrics.HasFlag(PcMetric.Vram))
-                AddCapacity("VRAM", gpu.DedicatedUsed, gpu.DedicatedTotal, "#F6BE4E", header);
+                AddCapacity("VRAM" + suffix, gpu.DedicatedUsed, gpu.DedicatedTotal, "#F6BE4E", header);
         }
         if (snapshot.Gpus.Length == 0 && (shownMetrics & (PcMetric.Gpu | PcMetric.Vram)) != 0)
             Add("GPU", null, "외장 그래픽 없음", "#46CDA4");
-        if (shownMetrics.HasFlag(PcMetric.Ram))
-            AddCapacity("RAM", snapshot.RamUsed, snapshot.RamTotal, "#E985B7");
-        if (resourceDrives is { } chips && !displayedDrives.SequenceEqual(drives))
+        var showDriveDetails = resourceRings ? resourceRingDetails : resourceSize == WidgetSize.Large;
+        if (resourceDrives is { } chips && (detailedDrives != showDriveDetails || !displayedDrives.SequenceEqual(drives)))
         {
             chips.Children.Clear();
             displayedDrives = drives;
+            detailedDrives = showDriveDetails;
             foreach (var drive in drives)
             {
                 var percent = 100d * drive.Used / drive.Total;
-                var caption = Capacity(drive.Used, (ulong)drive.Total);
-                var label = new TextBlock { Text = $"{drive.Name}   {percent:0}%", FontSize = 11, FontWeight = FontWeights.SemiBold };
+                const double gb = 1_000_000_000;
+                var caption = $"{drive.Used / gb:0.#} / {drive.Total / gb:0.#} GB · 여유 {(drive.Total - drive.Used) / gb:0.#} GB";
+                var label = new TextBlock { Text = showDriveDetails ? $"{drive.Name}  {percent:0}% · {caption}" : $"{drive.Name}   {percent:0}%",
+                    FontSize = 11, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
                 var chip = new Border { Child = label, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
                     Margin = new Thickness(0, 0, 5, 3), ToolTip = caption };
                 chip.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
@@ -199,6 +236,13 @@ internal partial class ProductPanel
 
         void Add(string label, double? percent, string detail, string tone, string? group = null, string? hint = null)
         {
+            if (resourceRings)
+            {
+                if (percent is { } number) resourceGauges.Children.Add(UsageGauge(label, label, number, 53, tone, fullCircle: true));
+                else resourceGauges.Children.Add(Detail($"{label} —"));
+                if (resourceRingDetails && group is not null) resourcePanel.Children.Add(Detail(group));
+                return;
+            }
             if (index == resourceRows.Count)
             {
                 var row = new StackPanel { Margin = new Thickness(0, 3, 0, 0) };
@@ -230,7 +274,7 @@ internal partial class ProductPanel
             var meter = resourceRows[index++];
             meter.Group.Text = group ?? "";
             meter.Group.ToolTip = group;
-            meter.Group.Visibility = group is null ? Visibility.Collapsed : Visibility.Visible;
+            meter.Group.Visibility = group is null || resourceSize == WidgetSize.Small ? Visibility.Collapsed : Visibility.Visible;
             meter.Name.Text = label;
             meter.Name.ToolTip = hint;
             meter.Value.Text = percent is { } value ? $"{value:0}%" : "—";
@@ -249,7 +293,7 @@ internal partial class ProductPanel
         var current = widgets[position];
         var metrics = current.ResourceMetrics ?? PcMetric.All;
         var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CalendarDialogs.CreateWindow("PC 자원 표시 지표", form, 350, null);
+        var (window, error) = CalendarDialogs.CreateWindow("PC Status 표시 지표", form, 350, null);
         var choices = ResourceChoices.Select(item => (item.Metric,
             Toggle: new CheckBox { Content = item.Label, IsChecked = metrics.HasFlag(item.Metric), Margin = new Thickness(0, 4, 0, 4) })).ToArray();
         foreach (var choice in choices) form.Children.Add(choice.Toggle);

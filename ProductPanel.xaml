@@ -88,7 +88,6 @@
                 <StackPanel x:Name="SettingsChrome" Visibility="Collapsed" Margin="4,0,4,8">
                     <DockPanel Margin="0,0,0,7">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="HomeSettingsEdit" Style="{DynamicResource PrimaryButton}" Click="HomeSettingsEdit_Click"/>
                             <ContentControl x:Name="CalendarSettingsActions"/>
                             <WrapPanel x:Name="DeckToolbar">
                                 <Button x:Name="CancelDeckSettingsButton" Click="Deck_Click"/>
@@ -133,34 +132,65 @@
                 </DockPanel>
                 <DockPanel x:Name="HomePage" Grid.Row="1" Visibility="Collapsed" Margin="4">
                     <StackPanel x:Name="HomeHeader" DockPanel.Dock="Top">
+                        <DockPanel Margin="0,4,0,7">
+                            <Button x:Name="ManageHomeTabButton" DockPanel.Dock="Right" Content="탭 관리"
+                                    Visibility="Collapsed" Click="ManageUserTabs_Click" />
                             <TextBlock x:Name="HomeHeading" Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" Margin="0,4,0,7" />
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
                         <WrapPanel x:Name="WidgetEditToolbar" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,0,0,7">
                             <Button x:Name="EditTabWidgetsButton" Content="위젯 편집" Visibility="Collapsed" Click="EditTabWidgets_Click" />
                             <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
+                            <Button x:Name="RecommendWidgetButton" Content="추천 배치" Click="RecommendWidgets_Click" Visibility="Collapsed" />
                             <Button x:Name="CancelWidgetButton" Content="취소" Click="CancelWidgetSettings_Click" />
                             <Button x:Name="ApplyWidgetButton" Content="적용" Style="{DynamicResource PrimaryButton}" Click="ApplyWidgetSettings_Click" />
                         </WrapPanel>
                         <TextBlock x:Name="HomeWidgetNotice" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <Grid>
-                    <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Auto">
                         <Grid x:Name="HomeCards">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
+                                    Padding="10" AutomationProperties.AutomationId="HomeWidgetAudio">
+                                <StackPanel>
+                                <ContentControl x:Name="DeckAudioHeading" Margin="0,0,0,8"/>
+                                <Grid x:Name="AudioLayout">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <ContentControl x:Name="DeckSpeakerLabel" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="DeckAudioOutput" SelectedValuePath="Id" IsEnabled="False"
+                                                  AutomationProperties.AutomationId="DeckAudioOutput" AutomationProperties.Name="Windows 기본 스피커"
+                                                  SelectionChanged="DeckAudioDevice_Changed">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="AudioInputField" Grid.Column="2">
+                                        <ContentControl x:Name="DeckMicLabel" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="DeckAudioInput" SelectedValuePath="Id" IsEnabled="False"
+                                                  AutomationProperties.AutomationId="DeckAudioInput" AutomationProperties.Name="Windows 기본 마이크"
+                                                  SelectionChanged="DeckAudioDevice_Changed">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="AudioWidgetNotice" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                </StackPanel>
+                            </Border>
                             <Border x:Name="HomeAgendaCard" Style="{DynamicResource PanelCard}" Padding="10"
                                     AutomationProperties.AutomationId="HomeWidgetAgenda">
                                 <StackPanel>
                                     <ContentControl x:Name="WidgetAgendaTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,5" />
                                     <StackPanel x:Name="HomeAgenda" />
-                                    <Button x:Name="TodayAgendaButton" Content="일정 보기"
+                                    <Button x:Name="TodayAgendaButton" Content="일정 보기" Style="{DynamicResource PrimaryButton}"
                                             HorizontalAlignment="Left" Margin="0,5,0,0" Padding="7,2" MinHeight="23" Click="HomeAgenda_Click" />
-                                    <StackPanel x:Name="HomeNextSection">
-                                        <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,5,0,5" />
-                                        <TextBlock Text="다음 일정" FontSize="13" FontWeight="Bold" Margin="0,0,0,3" />
-                                        <Border x:Name="HomeNextBadge" Padding="8,4" CornerRadius="6" HorizontalAlignment="Left">
-                                            <TextBlock x:Name="HomeNext" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
-                                        </Border>
-                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Border x:Name="HomeFavoritesCard" Style="{DynamicResource PanelCard}" Padding="10"
@@ -189,13 +219,16 @@
                                     </Viewbox>
                                     <StackPanel VerticalAlignment="Center">
                                         <ContentControl x:Name="WidgetClockTitle" />
-                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                            <TextBlock x:Name="WidgetClock" FontSize="31" FontWeight="Bold"
-                                                       Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime"><Run x:Name="ClockHourMinute"/><Run x:Name="ClockSeconds" Foreground="{DynamicResource WidgetSkyBrush}"/></TextBlock>
-                                        </Viewbox>
-                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
-                                            <TextBlock x:Name="WidgetClockDate" Foreground="{DynamicResource MutedBrush}" />
-                                        </Viewbox>
+                                        <WrapPanel x:Name="ClockReading">
+                                            <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                     MaxWidth="{Binding ActualWidth, ElementName=ClockReading}">
+                                                <TextBlock x:Name="WidgetClock" FontSize="31" FontWeight="Bold"
+                                                           Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime"><Run x:Name="ClockHourMinute"/><Run x:Name="ClockSeconds" Foreground="{DynamicResource WidgetSkyBrush}"/></TextBlock>
+                                            </Viewbox>
+                                            <TextBlock x:Name="WidgetClockDate" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                       MaxWidth="{Binding ActualWidth, ElementName=ClockReading}" />
+                                        </WrapPanel>
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -226,31 +259,6 @@
                     </TextBlock>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
-                                    AutomationProperties.AutomationId="DeckAudioDevices">
-                                <StackPanel>
-                                <ContentControl x:Name="DeckAudioHeading" Margin="0,0,0,8"/>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <ContentControl x:Name="DeckSpeakerLabel" Margin="0,0,0,4"/>
-                                        <ComboBox x:Name="DeckAudioOutput" SelectedValuePath="Id" IsEnabled="False"
-                                                  AutomationProperties.AutomationId="DeckAudioOutput" AutomationProperties.Name="Windows 기본 스피커"
-                                                  SelectionChanged="DeckAudioDevice_Changed">
-                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <ContentControl x:Name="DeckMicLabel" Margin="0,0,0,4"/>
-                                        <ComboBox x:Name="DeckAudioInput" SelectedValuePath="Id" IsEnabled="False"
-                                                  AutomationProperties.AutomationId="DeckAudioInput" AutomationProperties.Name="Windows 기본 마이크"
-                                                  SelectionChanged="DeckAudioDevice_Changed">
-                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                    </StackPanel>
-                                </Grid>
-                                </StackPanel>
-                            </Border>
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
                             </Border>

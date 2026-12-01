@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -22,7 +22,34 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetSize? Size = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentProvider? AgentProviders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? WideCell = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? NarrowCell = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? NarrowCell = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StickyNoteFormat? NoteFormat = null);
+
+internal readonly record struct StickyNoteMark(int Start, int Length, bool Bold, bool Strike);
+
+internal sealed record StickyNoteFormat(StickyNoteMark[] Marks, int[] Bullets)
+{
+    public bool Fits(string text)
+    {
+        if (Marks is null || Bullets is null || text.Contains('\r')) return false;
+        var end = 0;
+        foreach (var mark in Marks)
+        {
+            if (mark.Start < end || mark.Length <= 0 || mark.Start > text.Length - mark.Length ||
+                (!mark.Bold && !mark.Strike) || text.AsSpan(mark.Start, mark.Length).Contains('\n')) return false;
+            end = mark.Start + mark.Length;
+        }
+
+        var lastLine = -1;
+        var lineCount = 1 + text.Count(character => character == '\n');
+        foreach (var line in Bullets)
+        {
+            if (line <= lastLine || line >= lineCount) return false;
+            lastLine = line;
+        }
+        return true;
+    }
+}
 
 internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 {
@@ -44,14 +71,14 @@ internal sealed partial class CalendarStore
     {
         HomeWidget[] defaults =
         [
-            new(HomeWidgetKind.Clock, WideCell: new(0, 0, 2, 4), NarrowCell: new(0, 0, 3, 3)),
-            new(HomeWidgetKind.Agenda, WideCell: new(2, 0, 2, 4), NarrowCell: new(0, 3, 3, 4)),
-            new(HomeWidgetKind.Weather, WideCell: new(4, 0, 2, 4), NarrowCell: new(0, 7, 3, 4)),
-            new(HomeWidgetKind.Agents, WideCell: new(0, 4, 3, 5), NarrowCell: new(0, 11, 3, 5)),
-            new(HomeWidgetKind.PcResources, WideCell: new(3, 4, 3, 5), NarrowCell: new(0, 16, 3, 5)),
-            new(HomeWidgetKind.Favorites, WideCell: new(0, 9, 3, 4), NarrowCell: new(0, 21, 3, 5)),
+            new(HomeWidgetKind.Clock, WideCell: new(0, 0, 2, 4, true), NarrowCell: new(0, 0, 3, 3, true)),
+            new(HomeWidgetKind.Agenda, WideCell: new(2, 0, 2, 4, true), NarrowCell: new(0, 3, 3, 4, true)),
+            new(HomeWidgetKind.Weather, WideCell: new(4, 0, 2, 4, true), NarrowCell: new(0, 7, 3, 4, true)),
+            new(HomeWidgetKind.Agents, WideCell: new(0, 4, 3, 5, true), NarrowCell: new(0, 11, 3, 5, true)),
+            new(HomeWidgetKind.PcResources, WideCell: new(3, 4, 3, 5, true), NarrowCell: new(0, 16, 3, 5, true)),
+            new(HomeWidgetKind.Favorites, WideCell: new(0, 9, 3, 4, true), NarrowCell: new(0, 21, 3, 5, true)),
             new(HomeWidgetKind.Note, NoteId: new("3b5e7abc-bc6e-4f94-9947-1571fe593ee4"), NoteText: "",
-                WideCell: new(3, 9, 3, 4), NarrowCell: new(0, 26, 3, 4))
+                WideCell: new(3, 9, 3, 4, true), NarrowCell: new(0, 26, 3, 4, true))
         ];
         var widgets = ReadSetting("home-widgets", defaults);
         if (!ValidWidgets(widgets))
@@ -132,9 +159,11 @@ internal sealed partial class CalendarStore
             if (widget.Kind == HomeWidgetKind.Note)
             {
                 if (widget.NoteId is not { } id || id == Guid.Empty ||
-                    widget.NoteText is null || !notes.Add(id)) return false;
+                    widget.NoteText is null || !notes.Add(id) ||
+                    widget.NoteFormat is { } format && !format.Fits(widget.NoteText)) return false;
             }
-            else if (widget.NoteId is not null || widget.NoteText is not null || !kinds.Add(widget.Kind))
+            else if (widget.NoteId is not null || widget.NoteText is not null || widget.NoteFormat is not null ||
+                !kinds.Add(widget.Kind))
                 return false;
         }
         return true;

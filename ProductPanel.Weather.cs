@@ -20,7 +20,7 @@ internal partial class ProductPanel
     private readonly DispatcherTimer weatherTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private StackPanel? weatherPanel;
     private WidgetSize weatherSize;
-    private bool weatherShowHourly, weatherAllowed;
+    private bool weatherShowHourly, weatherCompactDays, weatherAllowed;
     private CancellationTokenSource? weatherLoad;
     private WeatherForecast? forecast;
     private (double Latitude, double Longitude)? forecastLocation;
@@ -46,18 +46,26 @@ internal partial class ProductPanel
         weatherPanel = content;
         weatherSize = size;
         weatherShowHourly = size == WidgetSize.Medium;
+        weatherCompactDays = false;
         card.SizeChanged += (_, e) =>
         {
             if (content != weatherPanel) return;
-            var next = WidgetGrid.Density(e.NewSize.Width, e.NewSize.Height, HomeWidgetKind.Weather);
-            var hourly = next == WidgetSize.Medium || next == WidgetSize.Large && e.NewSize.Height >= 325;
-            if (next == weatherSize && hourly == weatherShowHourly) return;
-            weatherSize = next;
-            weatherShowHourly = hourly;
-            RenderWeather();
+            FitWeather(e.NewSize.Width, e.NewSize.Height, card.VerticalAlignment == VerticalAlignment.Top);
         };
         RenderWeather();
         return card;
+    }
+
+    private void FitWeather(double width, double height, bool automatic)
+    {
+        var next = WidgetDensity(HomeWidgetKind.Weather, width, height, automatic);
+        var hourly = next == WidgetSize.Medium || !automatic && next == WidgetSize.Large && height >= 325;
+        var compact = automatic && width >= 350;
+        if (next == weatherSize && hourly == weatherShowHourly && compact == weatherCompactDays) return;
+        weatherSize = next;
+        weatherShowHourly = hourly;
+        weatherCompactDays = compact;
+        RenderWeather();
     }
 
     private bool WeatherVisible => IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible &&
@@ -172,6 +180,7 @@ internal partial class ProductPanel
             {
                 weatherTimer.IsEnabled = weatherAllowed;
                 RenderWeather();
+                QueueWidgetReflow();
             }
         }
     }
@@ -213,7 +222,7 @@ internal partial class ProductPanel
             main.Children.Add(labels);
             panel.Children.Add(main);
             if (weatherShowHourly) ShowHours(panel, reading, stale);
-            if (weatherSize == WidgetSize.Large) ShowDays(panel, reading, now);
+            if (weatherSize == WidgetSize.Large) ShowDays(panel, reading, now, weatherCompactDays);
         }
 
         var status = weatherLoad is not null ? "날씨 불러오는 중" : weatherError;
@@ -259,13 +268,19 @@ internal partial class ProductPanel
         panel.Children.Add(hours);
     }
 
-    private static void ShowDays(Panel panel, WeatherForecast reading, DateTimeOffset now)
+    private static void ShowDays(Panel panel, WeatherForecast reading, DateTimeOffset now, bool compact)
     {
         panel.Children.Add(WeatherDetail("7일 예보 · 최저 / 최고 · 최대 강수확률"));
         if (reading.Daily.Length == 0) { panel.Children.Add(WeatherDetail("일별 예보를 받을 수 없습니다.")); return; }
         var today = reading.Today(now);
-        foreach (var day in reading.Daily)
+        var list = new Grid();
+        list.ColumnDefinitions.Add(new ColumnDefinition());
+        if (compact) list.ColumnDefinitions.Add(new ColumnDefinition());
+        var rows = compact ? (reading.Daily.Length + 1) / 2 : reading.Daily.Length;
+        for (var index = 0; index < rows; index++) list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var index = 0; index < reading.Daily.Length; index++)
         {
+            var day = reading.Daily[index];
             var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 4, MinHeight = 16 };
             row.Children.Add(WeatherDetail(day.LocalTime == today ? "오늘" : $"{day.LocalTime:M/d}"));
             var condition = DayBoxIcons.Draw(WeatherIcon(day.Code), 13, "SuccessBrush");
@@ -273,8 +288,11 @@ internal partial class ProductPanel
             row.Children.Add(condition);
             row.Children.Add(WeatherDetail($"{Temperature(day.Low)} / {Temperature(day.High)}"));
             row.Children.Add(WeatherDetail(Chance(day.RainChance)));
-            panel.Children.Add(row);
+            Grid.SetRow(row, index % rows);
+            Grid.SetColumn(row, index / rows);
+            list.Children.Add(row);
         }
+        panel.Children.Add(list);
     }
 
     private static TextBlock WeatherDetail(string text)

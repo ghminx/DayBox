@@ -38,7 +38,7 @@ internal sealed class App : Application
         Set("MutedBrush", "#59616A", "#B2BAC4");
         Set("AccentBrush", "#694EAF", "#B7A3F1");
         Set("WidgetSkyBrush", "#23688E", "#A5D9FA");
-        Set("WidgetAmberBrush", "#88580E", "#F5CC90");
+        Set("WidgetAmberBrush", "#7E5114", "#F4D49F");
         Set("OnAccentBrush", "#FFFFFF", "#211933");
         Set("SelectionBrush", "#EEE8F8", "#362D48");
         Set("FocusBrush", "#8C70D0", "#A890EE");
@@ -122,7 +122,6 @@ internal sealed class App : Application
         var reconnect = menu.Items.Add("바탕화면 다시 연결");
         reconnect.Click += (_, _) => Reconnect(notify: true);
         var settings = new Forms.ToolStripMenuItem("설정");
-        settings.DropDownItems.Add("홈 위젯", null, (_, _) => ShowAndOpen(panel.OpenHomeSettings));
         settings.DropDownItems.Add("달력 설정", null, (_, _) => ShowAndOpen(panel.OpenSettings));
         settings.DropDownItems.Add("Deck 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
         settings.DropDownItems.Add("데이터", null, (_, _) => ShowAndOpen(panel.OpenDataSettings));

@@ -45,6 +45,8 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateBatteryWidget();
         Unloaded += (_, _) => batteryWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateBatteryWidget();
+        Loaded += (_, _) => UpdateMediaWidget();
+        LayoutEditor.IsVisibleChanged += (_, _) => { UpdateMediaWidget(); UpdateDeckAudio(); };
         Dispatcher.ShutdownStarted += (_, _) =>
         {
             processWidget?.SetActive(false);
@@ -54,13 +56,14 @@ internal partial class ProductPanel
         SizeChanged += (_, _) => UpdateWebWidgets();
         InitializeDeckAudio();
         InitializeWeather();
-        HomeCards.SizeChanged += (_, e) =>
+        HomeScroll.ScrollChanged += (_, e) =>
         {
-            if (!movingWidget && HomePage.Visibility == Visibility.Visible && e.WidthChanged) RenderHome();
-        };
-        SizeChanged += (_, e) =>
-        {
-            if (!movingWidget && HomePage.Visibility == Visibility.Visible && e.HeightChanged) RenderHome();
+            if (e.ViewportWidthChange == 0 || e.ViewportWidth <= 0 || movingWidget || HomePage.Visibility != Visibility.Visible) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (!movingWidget && HomePage.Visibility == Visibility.Visible && HomeCards.Width != WidgetAreaWidth)
+                    RenderHome();
+            });
         };
     }
 
@@ -83,6 +86,7 @@ internal partial class ProductPanel
         UpdateBatteryWidget();
         UpdateWebWidgets();
         UpdateDeckAudio();
+        UpdateMediaWidget();
     }
 
     private void UpdateHomeTick()
@@ -105,8 +109,6 @@ internal partial class ProductPanel
         HomeHeading.Text = tab?.Name ?? "Home";
         HomeHeading.ToolTip = tab?.Name;
         LayoutHomeWidgets();
-        UpdateHomeTime(refreshAgenda: true);
-        if (HomeFavoritesCard.Parent is not null) RenderHomeFavorites();
         UpdateHomeTick();
     }
 
@@ -115,7 +117,7 @@ internal partial class ProductPanel
         var entries = store.ReadDeck().Where(entry => entry.Favorite).ToList();
         NoFavorites.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFavorites.Children.Clear();
-        var visibleCount = favoritesSize switch { WidgetSize.Small => 2, WidgetSize.Medium => 4, _ => 8 };
+        var visibleCount = favoritesSize == WidgetSize.Small ? 2 : 4;
         foreach (var entry in entries.Take(visibleCount)) HomeFavorites.Children.Add(RunTile(entry));
     }
 
@@ -155,12 +157,12 @@ internal partial class ProductPanel
             ClockSeconds.Text = now.ToString(":ss", Korean);
             WidgetClock.FontSize = clockSize == WidgetSize.Large ? 43 : 31;
             ClockSeconds.FontSize = Math.Round(WidgetClock.FontSize * .54);
-            var dateFormat = clockSize switch { WidgetSize.Large => "yyyy년 M월 d일 dddd", WidgetSize.Medium => "M월 d일 dddd", _ => "M월 d일" };
-            WidgetClockDate.Text = now.ToString(dateFormat, Korean);
+            WidgetClockDate.Text = now.ToString("yyyy년 M월 d일 dddd", Korean);
         }
         if (refreshAgenda || now < agendaRefreshedAt || now.Date != agendaRefreshedAt.Date ||
             now - agendaRefreshedAt >= TimeSpan.FromSeconds(15))
             RenderHomeAgenda(now);
+        if (refreshAgenda == false && agendaRefreshedAt == now) QueueWidgetReflow();
     }
 
     private void RenderHomeAgenda(DateTime now)
@@ -169,33 +171,27 @@ internal partial class ProductPanel
         if (HomeAgendaCard.Parent is null) return;
         var today = now.Date;
         var items = store.ReadSchedules(today, today.AddDays(1));
-        var next = store.ReadNextSchedule(now);
         HomeAgenda.Children.Clear();
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
-        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 5, _ => 2 };
+        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 3, _ => 2 };
         foreach (var item in items.Take(visibleCount))
         {
             var row = new DockPanel();
             var badge = new Border { Child = row, Margin = new Thickness(0, 0, 0, 2), Padding = new Thickness(6, 2, 6, 2),
                 CornerRadius = new CornerRadius(6), ToolTip = Describe(item, today) };
-            badge.SetResourceReference(Border.BackgroundProperty, item.Id == next?.Id ? "SelectionBrush" : "PanelBrush");
+            badge.SetResourceReference(Border.BackgroundProperty, item == items[0] ? "SelectionBrush" : "PanelBrush");
             var time = new TextBlock
             {
                 Text = item.AllDay ? "종일" : item.Start.Date == today ? item.Start.ToString("HH:mm", Korean) : "계속",
                 Width = 42
             };
-            time.SetResourceReference(ForegroundProperty, item.Id == next?.Id ? "AccentBrush" : "MutedBrush");
+            time.SetResourceReference(ForegroundProperty, item == items[0] ? "AccentBrush" : "MutedBrush");
             row.Children.Add(time);
             row.Children.Add(new TextBlock { Text = item.Text.Split('\n', 2)[0].TrimEnd(), TextTrimming = TextTrimming.CharacterEllipsis });
             HomeAgenda.Children.Add(badge);
         }
-        TodayAgendaButton.Content = items.Count > visibleCount ? $"일정 보기 · +{items.Count - visibleCount}" : "일정 보기";
+        TodayAgendaButton.Content = items.Count > visibleCount ? $"외 {items.Count - visibleCount}건" : "일정 보기";
         TodayAgendaButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        HomeNextSection.Visibility = agendaSize == WidgetSize.Small ? Visibility.Collapsed : Visibility.Visible;
-        HomeNextBadge.SetResourceReference(Border.BackgroundProperty, next is null ? "CardBrush" : "SuccessFill");
-        HomeNext.SetResourceReference(ForegroundProperty, next is null ? "MutedBrush" : "SuccessBrush");
-        HomeNext.Text = next is null ? "예정된 일정이 없습니다." :
-            $"{next.Start.ToString(next.AllDay ? "M월 d일" : "M월 d일 HH:mm", Korean)} · {next.Text}";
     }
 
     private static TextBlock Detail(string text)
@@ -215,7 +211,6 @@ internal partial class ProductPanel
         DeckTitle.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckSettingsButton.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckEditHint.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
-        DeckAudioCard.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckHeader.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckBoardOutline.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTiles.Margin = new Thickness(manageDeck ? 7 : 0);

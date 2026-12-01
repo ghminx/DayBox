@@ -53,6 +53,8 @@ const glyphs = {
   volume:"<path d='M4 9v6h4l5 4V5L8 9H4m12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10'/>",
   mute:"<path d='M4 9v6h4l5 4V5L8 9H4m12 1 5 5m0-5-5 5'/>",
   play:"<path d='M7 4l13 8-13 8z'/>",pause:"<path d='M9 5v14m6-14v14'/>",
+  previousTrack:"<path d='M5 5v14m14-14L8 12l11 7z'/>",
+  nextTrack:"<path d='M19 5v14M5 5l11 7-11 7z'/>",
   bolt:"<path d='m13 2-9 12h7l-1 8 10-12h-7z'/>",
   activity:"<path d='M2 12h5l3-7 4 14 3-7h5'/>",
   plus:"<path d='M12 5v14M5 12h14'/>",
@@ -99,7 +101,7 @@ const scenarios = [
   ["batteries","battery","무선 기기 배터리","키보드·마우스·헤드셋 잔량","연결 방식과 배터리 잔량을 확인하세요."],
   ["calendar","calendar","달력","이어 보기와 일정 편집","날짜를 선택하거나 더블클릭해 일정을 작성하세요. ‘외 N건’에서 하루치 일정을 볼 수 있습니다."],
   ["deck","grid","Deck","버튼 실행과 편집","‘이전 자료’ 버튼으로 경로 오류를 확인하고 ‘Deck 편집’에서 버튼을 다시 지정하세요."],
-  ["settings","tune","표시 설정","달력 외형과 홈 위젯","배경·글자·간격을 바꿔 미리 보고 적용하세요. 위젯 표시와 순서도 조정할 수 있습니다."],
+  ["settings","tune","표시 설정","달력 외형과 배치","배경·글자·간격을 바꿔 미리 보고 적용하세요."],
   ["layout","move","패널 배치","위치 이동과 크기 조절","패널 헤더를 끌어 이동하고 테두리를 끌어 크기를 조절하세요. 적용하거나 Esc로 취소할 수 있습니다."],
   ["data","database","데이터 관리","가져오기와 전체 복원","예제 백업을 선택해 복원 범위를 비교하거나 실제 시연용 백업 파일을 내려받으세요."]
 ];
@@ -118,23 +120,33 @@ const deckKinds = {
 const iconOptions = {folder:"폴더",file:"문서",code:"앱",globe:"웹",volume:"볼륨",mute:"음소거",play:"재생",star:"즐겨찾기",bolt:"실행",terminal:"터미널",editor:"코드 편집기",headphones:"헤드폰",metrics:"성능",
   calculator:"계산기",notepad:"메모장",calendar:"달력",checklist:"체크리스트",camera:"카메라·캡처",mail:"메일",mic:"마이크",monitor:"모니터"};
 const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","즐겨찾기"],clock:["clock","시계"],
-  ai:["spark","AI Usage"],system:["metrics","PC 자원"],note:["editor","스티커 메모"],
+  ai:["spark","AI Usage"],system:["metrics","PC Status"],note:["editor","스티커 메모"],
   processes:["metrics","프로세스"],
   brightness:["sun","화면 밝기"],
   batteries:["battery","무선 기기 배터리"],
+  media:["headphones","미디어"],
+  audio:["headphones","기본 오디오 장치"],
   "weather-summary":["sun","날씨"],
   map:["globe","네이버 지도"],smart:["home","SmartThings"]};
-const widgetDescriptions = {agenda:"오늘과 다음 일정",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
-  ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM",note:"탭에 붙여 두는 짧은 메모",
+const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
+  ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM·드라이브",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
   brightness:"연결된 화면의 밝기와 밝기 단축키",
   batteries:"연결된 무선 기기의 배터리 잔량",
+  media:"재생 상태와 YouTube 바로가기",
+  audio:"기본 스피커와 마이크 선택",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
   map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
 const widgetOptions = {
   ai:{key:"providers", title:"AI Usage 제공자", choices:[[1,"Codex"],[2,"Claude Code"]], defaultMask:1},
-  system:{key:"metrics", title:"PC 자원 표시 지표", choices:[[1,"CPU"],[4,"GPU"],[8,"VRAM"],[2,"RAM"],[16,"드라이브"]], defaultMask:31}
+  system:{key:"metrics", title:"PC Status 설정", choices:[[1,"CPU"],[2,"RAM"],[4,"GPU"],[8,"VRAM"],[16,"드라이브"]], defaultMask:31}
 };
+const pcExamples = {single:"외장 GPU 1개",dual:"외장 GPU 2개",noD:"C:만 사용"};
+const pcAdapters = [
+  {name:"GIGABYTE AORUS GeForce RTX 4090 MASTER 24G",load:7,temp:30,used:3.5,total:24},
+  {name:"SAPPHIRE NITRO+ AMD Radeon RX 7900 XTX Vapor-X",load:42,temp:67,used:9.6,total:24}
+];
+const pcDrives = [{name:"C:",used:320,total:500},{name:"D:",used:1460,total:2000}];
 const weatherSource = dayboxWeather.create({
   locate: () => new Promise((resolve,reject) => {
     if (!navigator.geolocation) { reject(); return; }
@@ -158,6 +170,15 @@ const brightnessExamples = [
   {id:"unsupported", name:"디스플레이 3", level:null}
 ];
 let brightnessDisplays = clone(brightnessExamples);
+const mediaDemoStates = {empty:"미디어 없음",playing:"재생 중",paused:"일시정지"};
+const mediaDemoTracks = [
+  {title:"새벽선",artist:"윤슬",duration:216},
+  {title:"푸른 창",artist:"여울",duration:192},
+  {title:"느린 파도",artist:"해온",duration:247}
+];
+let mediaDemoState = "empty";
+let mediaTrackIndex = 0;
+let mediaElapsed = 84;
 const brightnessKeyName = key=>({ArrowUp:"↑",ArrowDown:"↓",ArrowLeft:"←",ArrowRight:"→",PageUp:"Page Up",PageDown:"Page Down"}[key] || key);
 const brightnessKeyPattern = /^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F(?:[1-9]|1[01])|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End)$/;
 let processSort = "cpu";
@@ -166,7 +187,20 @@ const endedProcesses = new Set();
 let processMessage = "";
 const widgetColumns = {wide:6,narrow:3};
 const widgetEdges = {n:"위",s:"아래",w:"왼쪽",e:"오른쪽",nw:"왼쪽 위",ne:"오른쪽 위",sw:"왼쪽 아래",se:"오른쪽 아래"};
-const widgetGap = 8, maxWidgetRows = 640;
+const widgetRow = 32, widgetGap = 8, maxWidgetRows = 640;
+const widgetRowGap = band => band === "narrow" ? 16 : widgetGap;
+// 카드별 최소 너비·높이와 자동으로 늘어날 수 있는 높이의 상한
+const widgetDimensions = {
+  agenda:[204,112,264], favorites:[196,112,226], clock:[135,112,144],
+  ai:[208,152,304], system:[206,152,360], note:[174,112,216],
+  map:[230,152,216], smart:[216,129,176], media:[178,112,192], audio:[206,152,192],
+  "weather-summary":[205,152,340], processes:[276,192,302],
+  brightness:[220,176,274], batteries:[196,152,250]
+};
+const legacyHomeSlots = {
+  clock:[0,0,2,4,0,3], agenda:[2,0,2,4,3,4], "weather-summary":[4,0,2,4,7,4],
+  ai:[0,4,3,5,11,5], system:[3,4,3,5,16,5], favorites:[0,9,3,4,21,5], note:[3,9,3,4,26,4]
+};
 const tileColors = {"#bfa9ff":"라벤더","#9edcf5":"하늘","#b8f2d4":"민트","#ffd9ae":"살구","#ffbdcb":"로즈","#cbd0db":"실버","#8faefb":"블루","#dbc67d":"골드"};
 const systemPresets = {
   "메모장":["notepad.exe","notepad"],"계산기":["calc.exe","calculator"],"작업 관리자":["Taskmgr.exe","metrics"],"Windows Terminal":["wt.exe","terminal"]
@@ -209,11 +243,7 @@ function tileIcon(item) {
 
 function homeWidgets(legacyKeys) {
   if(legacyKeys)return legacyKeys.map(key=>({key,span:1}));
-  return [
-    ["clock",0,0,2,4,0,3],["agenda",2,0,2,4,3,4],["weather-summary",4,0,2,4,7,4],
-    ["ai",0,4,3,5,11,5],["system",3,4,3,5,16,5],["favorites",0,9,3,4,21,5],["note",3,9,3,4,26,4]
-  ].map(([key,x,y,w,h,ny,nh])=>({key,span:1,...(key==="note"?{id:"home-default-note",text:""}:{}),
-    slots:{wide:{x,y,w,h},narrow:{x:0,y:ny,w:3,h:nh}}}));
+  return Object.keys(legacyHomeSlots).map(key=>({key,span:1,...(key==="note"?{id:"home-default-note",text:""}:{})}));
 }
 const demoEvents = [
   ["e1","2026-11-28","목업 검토","15:00","", "#f8d0a7"],
@@ -268,6 +298,16 @@ function normalizePrefs(prefs) {
     const optional = order.filter(key=>key==="ai" ? widgets.ai || widgets.usage : key==="system" && widgets.system);
     settings.homeWidgets = homeWidgets(["agenda","favorites",...optional]);
   }
+  if(Array.isArray(settings.homeWidgets))settings.homeWidgets=settings.homeWidgets.map(widget=>{
+    const original=Object.hasOwn(legacyHomeSlots,widget?.key) && legacyHomeSlots[widget.key];
+    if(!original || !widget.slots || typeof widget.slots!=="object" || Array.isArray(widget.slots))return widget;
+    const [x,y,w,h,ny,nh]=original;
+    const defaults={wide:{x,y,w,h},narrow:{x:0,y:ny,w:3,h:nh}};
+    const slots=Object.fromEntries(Object.entries(widget.slots).filter(([band,slot])=>
+      !slot || !Object.hasOwn(defaults,band) || slot.autoHeight!==undefined ||
+      !Object.keys(defaults[band]).every(key=>slot[key]===defaults[band][key])));
+    return {...widget,slots};
+  });
   return settings;
 }
 function readState() {
@@ -296,7 +336,7 @@ let pageEdit = false;
 let widgetDraft = null;
 let deckDraft = null;
 let widgetGesture = null;
-let settingsTab = "home";
+let settingsTab = "calendar";
 let prefsDraft = null;
 let selectedDay = demoDate;
 let calendarCursor = demoDate;
@@ -422,78 +462,104 @@ function clockMarkup() {
 const clockDigits = time => `<span>${time.slice(0,5)}</span><small>${time.slice(5)}</small>`;
 
 let agentDemoReadAt = new Date();
-const agentResetExample = "12월 7일 08:32";
+const agentDemoResetAt = {codex:+agentDemoReadAt+132.5*3600000,claude:+agentDemoReadAt+(3+1/3)*3600000};
 
-function clockDateLabel(today, style) {
-  return (style === "year" ? today.getFullYear()+"년 " : "")+dateLabel(keyDate(today),style !== "short");
-}
-function clockDateMarkup(style) {
-  return `<span data-clock-date="${style}">${clockDateLabel(new Date(),style)}</span>`;
+const clockDateLabel = today => `${today.getFullYear()}년 ${dateLabel(keyDate(today))}`;
+function resetCountdown(reset, now) {
+  const hours = Math.max(0,Math.floor((reset-now)/3600000));
+  return `${Math.floor(hours/24)}d ${hours%24}h`;
 }
 
 function tickClocks() {
   if (document.hidden || panel.hidden) return;
-  const clocks = canvas.querySelectorAll("[data-clock]");
-  if (!clocks.length) return;
-  const time = clockFormat.format(new Date());
-  for (const clock of clocks) {
+  const today = new Date();
+  const time = clockFormat.format(today);
+  for (const clock of canvas.querySelectorAll("[data-clock]")) {
     clock.dateTime = time;
     clock.innerHTML = clockDigits(time);
   }
-  const today = new Date();
   for (const date of canvas.querySelectorAll("[data-clock-date]")) {
-    const text = clockDateLabel(today,date.dataset.clockDate);
+    const text = clockDateLabel(today);
     if (date.textContent !== text) date.textContent = text;
+  }
+  for (const reset of document.querySelectorAll("[data-agent-reset]")) {
+    const text = resetCountdown(Number(reset.dataset.agentReset),today);
+    if (reset.textContent !== text) {
+      reset.textContent = text;
+      reset.setAttribute("aria-label",`한도 재설정까지 ${text}`);
+    }
   }
 }
 
 function homeCards(widget) {
-  const events = eventsFor(demoDate);
-  const next = events.find(event => event.time >= "10:42") ||
-    state.events.filter(event => event.date > demoDate).sort((a,b)=>
-      a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
-  const maximum=8;
-  const shortcuts=state.deck.filter(entry=>entry.favorite).slice(0,maximum);
+  const shortcuts=state.deck.filter(entry=>entry.favorite).slice(0,4);
   const sessions=[["DayBox 화면 구성","진행 중","방금","working"],["Deck 아이콘 정리","최근 완료","28분 전","complete"],["위젯 배치 검토","최근 세션","56분 전","recent"]];
   return {
     ai: `<section class="card agent-card">${cardHeading(galleryWidgets.ai[1],"spark",iconButton("사용량 새로고침","agent-refresh","reset"))}
-      ${((widget.providers ?? widgetOptions.ai.defaultMask)&1) ? agentUsage("Codex","주간",24,agentResetExample,sessions) : ""}
-      ${((widget.providers ?? widgetOptions.ai.defaultMask)&2) ? agentUsage("Claude Code","5시간",38,"오늘 15:20",
+      ${((widget.providers ?? widgetOptions.ai.defaultMask)&1) ? agentUsage("Codex","주간",24,agentDemoResetAt.codex,sessions) : ""}
+      ${((widget.providers ?? widgetOptions.ai.defaultMask)&2) ? agentUsage("Claude Code","5시간",38,agentDemoResetAt.claude,
         [["문서 초안 검토","최근 세션","12분 전","recent"]]) : ""}
       </section>`,
-    system: `<section class="card resources">${cardHeading("PC 자원","metrics",'<span class="muted micro">시연 값</span>')}
-      <div class="resource-grid">
-        ${showsMetric(1) ? resourceMeter("CPU",12,"#55C7F0","32 threads · 48°C") : ""}
-        ${showsMetric(12) ? '<div class="resource-hardware">GeForce RTX 4090</div>' : ""}
-        ${showsMetric(4) ? resourceMeter("GPU",7,"#46CDA4","30°C") : ""}
-        ${showsMetric(8) ? resourceMeter("VRAM",15,"#F6BE4E","3.5 / 24.0 GiB") : ""}
-        ${showsMetric(2) ? resourceMeter("RAM",43,"#E985B7","26.3 / 61.6 GiB") : ""}
-        ${showsMetric(16) ? '<div class="resource-drives" aria-label="드라이브 사용량"><span title="610 / 1000 GiB">C: <b>61%</b></span><span title="1.4 / 2.0 TiB">D: <b>73%</b></span></div>' : ""}
-      </div></section>`,
-    agenda: `<section class="card home-agenda">${cardHeading("오늘 일정","calendar")}
-      <ul class="home-agenda-list">${events.length ? events.slice(0,5).map(event=>`<li><span>${event.time ? event.date === demoDate ? esc(event.time) : "계속" : "종일"}</span><b title="${esc(event.title)}">${esc(event.title)}</b></li>`).join("") : '<li class="agenda-empty">오늘 등록된 일정이 없습니다.</li>'}</ul>
-      ${events.length ? button("일정 보기","day-list",null,"quiet-button widget-action",`data-date="${demoDate}"`) : ""}
-      <div class="home-next"><h3>다음 일정</h3><p>${next ? `${dateLabel(next.date,false)}${next.time ? ` ${esc(next.time)}` : ""} · ${esc(next.title)}` : "예정된 일정이 없습니다."}</p></div></section>`,
     favorites: `<section class="card favorites-card">${cardHeading("즐겨찾기","star",'<button type="button" class="quiet-button widget-action" data-route="deck">Deck</button>')}
       ${shortcuts.length ? `<div class="shortcuts">${shortcuts.map(item=>renderLaunchTile(item)).join("")}</div>` : `<p class="muted">Deck에서 즐겨찾기를 지정하세요.</p>`}</section>`,
-    clock: `<section class="card widget-clock">${cardHeading("시계","clock")}${clockMarkup()}
-      <p>${["short","local","year"].map(clockDateMarkup).join("")}</p></section>`
+    clock: `<section class="card widget-clock">${cardHeading("시계","clock")}
+      <div class="widget-clock-reading">${clockMarkup()}<p data-clock-date>${clockDateLabel(new Date())}</p></div></section>`
   };
-  function showsMetric(mask) {return Boolean((widget.metrics ?? widgetOptions.system.defaultMask)&mask);}
+}
+function agendaCard() {
+  const events=eventsFor(demoDate);
+  const countLabel=limit=>events.length>limit ? `외 ${events.length-limit}건` : "일정 보기";
+  return `<section class="card home-agenda"${!events.length ? ' data-agenda-empty="true"' : ""}>${cardHeading("오늘 일정","calendar")}
+    ${events.length ? `<ul class="home-agenda-list">${events.slice(0,3).map(event=>`<li><span>${event.time ? event.date===demoDate ? esc(event.time) : "계속" : "종일"}</span><b title="${esc(event.title)}">${esc(event.title)}</b></li>`).join("")}</ul>
+      ${button([1,2,3].map(limit=>`<span data-agenda-count="${limit}">${countLabel(limit)}</span>`).join(""),
+        "day-list",null,"quiet-button widget-action",`data-date="${demoDate}"`)}` : '<p class="muted agenda-empty">오늘 등록된 일정이 없습니다.</p>'}
+  </section>`;
 }
 function agentUsage(tool, period, used, reset, sessions) {
+  const remaining = resetCountdown(reset,Date.now());
   return `<div class="agent-provider" role="group" aria-label="${tool}">
     <div class="usage-gauge" style="--quota-angle:${used*2.7}deg" role="meter" aria-label="${tool} ${period} 사용량" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"
-      title="마지막 사용량 확인 ${clockFormat.format(agentDemoReadAt)}"><strong>${used}%</strong><small>${period} 사용량</small></div>
-    <div class="usage-detail"><b>${tool}</b><div class="agent-reset"><span>한도 재설정</span> <time>${reset}</time></div>
+      title="마지막 사용량 확인 ${clockFormat.format(agentDemoReadAt)}"><strong>${used}%</strong><small>${period} 사용량</small>
+      <progress aria-hidden="true" max="100" value="${used}"></progress></div>
+    <div class="usage-detail"><b>${tool}</b><div class="agent-reset"><time data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}" title="한도 재설정까지 남은 시간">${remaining}</time></div>
       ${sessions.map(([name,stateLabel,time,status])=>`<button class="session-row" data-action="session" data-tool="${tool}" data-name="${name}">
         <i class="session-logo">${icon("code")}</i><span><b>${name}</b><small><span class="session-state ${status}">${stateLabel}</span> · ${time}</small></span><i class="arrow">${icon("external")}</i></button>`).join("")}
     </div></div>`;
 }
-function resourceMeter(label, value, tone, detail) {
-  return `<div class="resource-line" style="--meter:${tone}"><span>${label}</span>
-    <progress aria-label="${label} 사용량" max="100" value="${value}"></progress><strong>${value}%</strong>
-    <small>${detail}</small></div>`;
+function resourceMeter(label,value,tone,detail="") {
+  return `<div class="resource-meter" style="--meter:var(--${tone});--used:${value}%">
+    <span class="resource-label">${label}</span><strong>${value}%</strong>
+    <progress aria-label="${label} 사용량" max="100" value="${value}"></progress>
+    ${detail ? `<small class="resource-capacity">${detail}</small>` : ""}</div>`;
+}
+function pcStatusCard(widget) {
+  const example=widget.pcExample ?? "single";
+  const showing=flag=>Boolean((widget.metrics ?? widgetOptions.system.defaultMask)&flag);
+  const adapters=pcAdapters.slice(0,example==="dual" ? 2 : 1);
+  const drives=pcDrives.slice(0,example==="noD" ? 1 : 2);
+  const percent=(used,total)=>Math.round(used/total*100);
+  const model=(name,temp)=>`<div class="resource-model"><b>${esc(name)}</b><span aria-label="온도 ${temp}도">${temp}°C</span></div>`;
+  const cpu=showing(1) ? `<div class="resource-unit">
+    ${model("AMD Ryzen 9 9950X 16-Core Processor",48)}
+    ${resourceMeter("CPU",12,"pc-cpu")}</div>` : "";
+  const ram=showing(2) ? `<div class="resource-unit">${resourceMeter("RAM",43,"pc-ram","26.3 / 61.6 GiB")}</div>` : "";
+  const gpu=showing(4), vram=showing(8);
+  const graphics=gpu || vram ? `<div class="resource-adapters">${adapters.map((adapter,index)=>{
+    const suffix=adapters.length>1 ? ` ${index+1}` : "";
+    return `<div class="resource-adapter" style="--group-metrics:${Number(gpu)+Number(vram)}" role="group" aria-label="${esc(adapter.name)}">${model(adapter.name,adapter.temp)}
+      ${gpu ? resourceMeter(`GPU${suffix}`,adapter.load,"pc-gpu") : ""}
+      ${vram ? resourceMeter(`VRAM${suffix}`,percent(adapter.used,adapter.total),"pc-vram",`${adapter.used} / ${adapter.total} GiB`) : ""}
+    </div>`;
+  }).join("")}</div>` : "";
+  const storage=showing(16) ? `<div class="resource-drives" aria-label="드라이브 사용량">${drives.map(drive=>
+    `<div class="resource-drive"><b>${drive.name}</b><span class="resource-capacity">${drive.used} / ${drive.total} GB ·</span>
+      <strong>${percent(drive.used,drive.total)}%</strong>
+      <small class="resource-capacity">· 여유 ${drive.total-drive.used} GB</small></div>`).join("")}</div>` : "";
+  const meters=Number(!!cpu)+Number(!!ram)+adapters.length*(Number(gpu)+Number(vram));
+  return `<section class="card resources">${cardHeading("PC Status","metrics",'<span class="muted micro">시연 값</span>')}
+    <div class="resource-grid" style="--metric-count:${Math.max(1,meters)}">
+      ${cpu || ram ? `<div class="resource-basic" style="--group-metrics:${Number(!!cpu)+Number(!!ram)}">${cpu}${ram}</div>` : ""}${graphics}${storage}
+    </div></section>`;
 }
 function runningProcessApps() {
   return processApps.map((app,index)=>{
@@ -717,15 +783,16 @@ function renderLaunchTile(item, mode = "launch") {
 
 function renderDeck() {
   return `<div class="panel-page">${pageHead("Deck","",button("Deck 설정","settings-tab","gear","quiet-button",'data-tab="deck"'))}
-    <section class="card audio-strip" aria-labelledby="audio-heading">
-      <div class="audio-heading">${mark("headphones")}<strong id="audio-heading">기본 오디오 장치</strong><span>시연</span></div>
-      <div class="form-grid">
-        ${choiceField("audio-output","스피커 · 출력",audioDevices["audio-output"],state.prefs["audio-output"])}
-        ${choiceField("audio-input","마이크 · 입력",audioDevices["audio-input"],state.prefs["audio-input"])}
-      </div>
-    </section>
     ${state.deck.length ? `<div class="deck-grid" id="deck-grid">${state.deck.map(item=>renderLaunchTile(item)).join("")}</div>` :
     '<div class="card muted">등록된 실행 버튼이 없습니다.</div>'}</div>`;
+}
+
+function audioCard() {
+  return `<section class="card audio-card">${cardHeading("기본 오디오 장치","headphones",'<span class="muted micro">시연</span>')}
+    <div class="form-grid">
+      ${choiceField("audio-output","스피커 · 출력",audioDevices["audio-output"],state.prefs["audio-output"])}
+      ${choiceField("audio-input","마이크 · 입력",audioDevices["audio-input"],state.prefs["audio-input"])}
+    </div></section>`;
 }
 
 function renderDeckSettings() {
@@ -807,7 +874,7 @@ function check(label,name,value) {
 }
 function settingNav(page) {
   return `<nav class="setting-tabs" aria-label="설정 분류">${[
-    ["홈 위젯","home","grid"],["달력 설정","calendar","tune"],["Deck 설정","deck","edit"],["데이터","data","database"]
+    ["달력 설정","calendar","tune"],["Deck 설정","deck","edit"],["데이터","data","database"]
   ].map(([label,key,svg])=>button(label,"settings-tab",svg,"quiet-button",`data-tab="${key}" aria-current="${key===page}"`)).join("")}</nav>`;
 }
 function settingsHeader(page,title,actions="") {
@@ -825,9 +892,6 @@ function calendarSettingsPreview(p) {
 function renderSettings() {
   const prefs = prefsDraft || state.prefs;
   const actions = button("취소","settings-cancel","x")+button("적용","settings-apply","check","action-button");
-  if (settingsTab === "home") return `<div class="panel-page settings-page">
-    ${settingsHeader("home","홈 위젯",button("Home에서 배치 편집","home-widget-layout","edit","action-button"))}
-    ${renderWidgetGrid(state.prefs.homeWidgets)}</div>`;
   if (settingsTab === "deck") return renderDeckSettings();
   return `<div class="panel-page settings-page">
     ${settingsHeader("calendar","달력 설정",actions)}
@@ -907,29 +971,65 @@ function renderData() {
 function widgetKey(widget) {
   return widget.id || widget.key;
 }
-const widgetBand = () => canvas.clientWidth - 32 >= 700 ? "wide" : "narrow";
-const widgetRowHeight = () => clamp(Math.round((rect?.h ?? 540)/15),32,44);
-function widgetMin(widget) {
-  return {w:widget.key==="clock"?1:2,h:3};
+const widgetAreaWidth = () => Math.max(1,canvas.clientWidth-(panel.clientWidth<=530?24:32));
+const widgetBand = () => widgetAreaWidth()>=700 ? "wide" : "narrow";
+const widgetRows = (height,band) => Math.ceil((height+widgetRowGap(band))/(widgetRow+widgetRowGap(band)));
+const widgetSpanWidth = (width,cols,span) => (width+widgetGap)/cols*span-widgetGap;
+const widgetLayoutWidth = (widgets,width) => Math.max(width,...widgets.map(widget=>widgetDimensions[widget.key][0]));
+
+function widgetMin(widget,band,width) {
+  const [minWidth,minHeight]=widgetDimensions[widget.key], cols=widgetColumns[band];
+  return {w:Math.min(cols,Math.ceil((minWidth+widgetGap)*cols/(width+widgetGap))),h:widgetRows(minHeight,band)};
 }
 
 function overlapsWidget(a,b) {
   return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h;
 }
-function widgetShape(widget,band) {
-  const cols=widgetColumns[band], small=widget.size==="small", large=widget.size==="large";
-  if(webWidgets.has(widget.key))return {w:cols,h:5};
-  if(small)return {...widgetMin(widget)};
-  if(large)return {w:cols,h:band==="wide"?7:6};
-  if(widget.key==="processes")return {w:cols,h:8};
-  if(widget.key==="brightness")return {w:cols,h:7};
-  if(widget.key==="batteries")return {w:3,h:7};
-  if(widget.key==="clock")return {w:2,h:3};
-  if(band==="narrow")return {w:cols,h:widget.key==="ai"?4:5};
-  return {w:widget.span===2?cols:3,h:widget.key==="agenda"?7:5};
+function widgetDefaultWidth(widget,band) {
+  const cols=widgetColumns[band];
+  if(band==="narrow" || widget.size==="large" || widget.span===2 || ["processes","brightness"].includes(widget.key) ||
+    webWidgets.has(widget.key))return cols;
+  return widget.size==="small" || ["clock","agenda","weather-summary"].includes(widget.key) ? 2 : 3;
 }
-function placeWidget(occupied,shape,cols) {
-  for(let y=0;y+shape.h<=maxWidgetRows;y++) {
+
+function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=false) {
+  const [,minHeight,maxHeight]=widgetDimensions[widget.key];
+  const probe=document.createElement("article");
+  probe.className="panel-page widget-tile widget-measure";
+  probe.dataset.card=widget.key;
+  probe.dataset.heightMode="auto";
+  Object.assign(probe.style,{width:`${width}px`,height:`${maxHeight}px`});
+  probe.innerHTML=`<div class="widget-live-content" inert>${markup}</div>`;
+  canvas.append(probe);
+  const card=probe.firstElementChild.firstElementChild;
+  let minimum=minHeight;
+  if(card.hasAttribute("data-agenda-empty") || widget.key==="note")minimum=72;
+  if(widget.key==="audio" && width>=350)minimum=96;
+  if(widget.key==="smart")minimum=112;
+  if(widget.key==="ai")minimum=112;
+  if(widget.key==="media" && card.querySelector(".media-links"))minimum=64;
+  if(widget.key==="system" && width>=460 && card.querySelector(".resource-model,.resource-capacity"))minimum=171;
+  const measure=()=>clamp(Math.ceil(card.getBoundingClientRect().height),minimum,maxHeight);
+  let displayHeight=measure();
+  if(widget.key==="agenda"){
+    probe.style.height=`${minimum}px`;
+    const compactHeight=measure();
+    if(compactHeight<=160)displayHeight=compactHeight;
+  }
+  probe.style.height=`${displayHeight}px`;
+  const fittedHeight=measure();
+  displayHeight=widget.key==="ai" && displayHeight<=160 ? fittedHeight : Math.max(displayHeight,fittedHeight);
+  const size={h:widgetRows(displayHeight,band),displayHeight};
+  if(inspect){
+    probe.style.height=`${displayHeight}px`;
+    probe.firstElementChild.style.height=card.style.height="100%";
+    Object.assign(size,recommendationContent(widget,card));
+  }
+  probe.remove();
+  return size;
+}
+function placeWidget(occupied,shape,cols,startRow=0) {
+  for(let y=startRow;y+shape.h<=maxWidgetRows;y++) {
     for(let x=0;x+shape.w<=cols;x++) {
       const candidate={x,y,...shape};
       if(!occupied.some(slot=>overlapsWidget(candidate,slot)))return candidate;
@@ -937,61 +1037,370 @@ function placeWidget(occupied,shape,cols) {
   }
   return null;
 }
-function widgetLayout(widgets,band) {
+function widgetLayout(widgets,band,width,markups) {
   const cols=widgetColumns[band], result=new Map();
-  for(const widget of widgets){
+  const order=[...widgets].sort((a,b)=>{
+    const aSlot=a.slots?.[band], bSlot=b.slots?.[band];
+    if(aSlot && bSlot)return aSlot.y-bSlot.y || aSlot.x-bSlot.x;
+    if(aSlot || bSlot)return aSlot ? -1 : 1;
+    if(band!=="narrow")return 0;
+    const aWide=a.slots?.wide, bWide=b.slots?.wide;
+    return (aWide?.y ?? maxWidgetRows)-(bWide?.y ?? maxWidgetRows) || (aWide?.x ?? 0)-(bWide?.x ?? 0);
+  });
+  for(const widget of order){
     const saved=widget.slots?.[band];
-    if(saved && ![...result.values()].some(slot=>overlapsWidget(saved,slot)))result.set(widgetKey(widget),saved);
-  }
-  const pending=widgets.filter(widget=>!result.has(widgetKey(widget)));
-  if(band==="narrow"){
-    const wide=widgetLayout(widgets,"wide");
-    pending.sort((a,b)=>{
-      const left=wide.get(widgetKey(a)), right=wide.get(widgetKey(b));
-      return left&&right ? left.y-right.y||left.x-right.x : 0;
-    });
-  }
-  for(const widget of pending){
-    const shape=widgetShape(widget,band), wide=widget.slots?.wide;
-    if(band==="narrow" && wide){
-      shape.w=Math.max(widgetMin(widget).w,Math.ceil(wide.w/2));
-      shape.h=Math.min(wide.h,shape.h);
+    const min=widgetMin(widget,band,width);
+    const autoHeight=!saved || saved.autoHeight===true;
+    const w=Math.max(min.w,saved?.w ?? widgetDefaultWidth(widget,band));
+    const size=autoHeight ? widgetNaturalSize(widget,widgetSpanWidth(width,cols,w),band,markups?.get(widgetKey(widget))) :
+      {h:Math.max(min.h,saved.h)};
+    const {h}=size;
+    const occupied=[...result.values()];
+    let slot;
+    if(saved){
+      const candidate={x:Math.min(cols-w,saved.x),y:saved.y,w,h};
+      while(candidate.y+h<=maxWidgetRows){
+        const collisions=occupied.filter(other=>overlapsWidget(candidate,other));
+        if(!collisions.length){slot=candidate;break;}
+        candidate.y=Math.max(...collisions.map(other=>other.y+other.h));
+      }
     }
-    const slot=placeWidget([...result.values()],shape,cols);
-    if(slot)result.set(widgetKey(widget),slot);
+    slot??=placeWidget(occupied,{w,h},cols);
+    if(slot)result.set(widgetKey(widget),{...slot,...size,autoHeight});
   }
   return result;
 }
-function slotStyle(slot) {
-  return `grid-area:${slot.y+1}/${slot.x+1}/span ${slot.h}/span ${slot.w}`;
+
+const recommendationDetails={
+  agenda:{".home-agenda-list li b":2},
+  favorites:{".shortcuts .deck-label b":2,".shortcuts .deck-label small":0.5},
+  clock:{'[data-clock-date="local"],[data-clock-date="year"]':1},
+  ai:{".usage-gauge strong":3,".agent-reset time":1,".session-row b":2},
+  system:{".resource-meter strong,.resource-drive strong":2,".resource-model b":1.5,".resource-model span,.resource-capacity":1},
+  "weather-summary":{".weather-hourly ul":3,".weather-week ul":4.5},
+  brightness:{".brightness-display input":3},
+  batteries:{".battery-device strong":2},
+  processes:{".process-group,.process-instance":0.75},
+  media:{".media-artist,.media-timeline":1},
+  audio:{".choice-trigger":2},
+  map:{".map-preview span":1},
+  smart:{".smart-preview-row b":1}
+};
+function recommendationContent(widget,card) {
+  const bounds=card.getBoundingClientRect();
+  const lists=".brightness-rows,.battery-rows,.process-list,.note-body";
+  const isVisible=element=>{
+    const rect=element.getBoundingClientRect();
+    const viewport=element.closest(lists)?.getBoundingClientRect() ?? bounds;
+    return rect.width>0 && rect.height>0 && rect.bottom<=Math.min(bounds.bottom,viewport.bottom)+1 &&
+      rect.right<=Math.min(bounds.right,viewport.right)+1;
+  };
+  const fitsText=element=>element.scrollWidth<=element.clientWidth+1;
+  const essentials=card.querySelectorAll(".card-title h3,.card-head :is(button,a),.widget-action,.choice-trigger,.media-links a,.media-playback button,.web-preview-actions :is(button,a)");
+  const clipped=[...essentials].some(element=>!isVisible(element) || !fitsText(element)) ||
+    card.scrollWidth>card.clientWidth+1;
+  let info=0, scroll=0;
+  for(const [selector,value] of Object.entries(recommendationDetails[widget.key] ?? {})){
+    for(const element of card.querySelectorAll(selector)){
+      if(isVisible(element))info+=value*(fitsText(element)?1:0.5);
+    }
+  }
+  for(const element of card.querySelectorAll(lists)){
+    scroll+=Math.max(0,element.scrollHeight-element.clientHeight);
+  }
+  if(widget.key==="note" && widget.text?.trim()){
+    const body=card.querySelector(".note-body");
+    info=6*Math.min(1,body.clientHeight/body.scrollHeight);
+  }
+  return {info,scroll,clipped};
+}
+
+function recommendWidgetLayout(widgets,layout,band,width) {
+  const cols=widgetColumns[band];
+  const ordered=widgets.map(widget=>({widget,id:widgetKey(widget),original:layout.get(widgetKey(widget))}))
+    .sort((a,b)=>a.original.y-b.original.y || a.original.x-b.original.x);
+  const neighbors=(a,b)=>{
+    const aside=a.x+a.w<=b.x || b.x+b.w<=a.x;
+    const overlap=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+    return Math.abs(a.y-b.y)<=2 || aside && overlap>=Math.min(a.h,b.h)/2;
+  };
+  let candidates=[{slots:[],bottom:0,area:0,penalty:0,floor:0,score:0}];
+  for(const [index,{widget,id,original}] of ordered.entries()){
+    const minimum=widgetMin(widget,band,width).w;
+    const preferred=Math.max(minimum,widgetDefaultWidth(widget,band));
+    const fixed=band==="narrow" || webWidgets.has(widget.key) || widget.key==="processes" || widget.size==="large" || widget.span===2;
+    const firstWidth=fixed ? preferred : minimum;
+    const markup=widgetCard(widget);
+    const measured=Array.from({length:cols-firstWidth+1},(_,offset)=>{
+      const w=firstWidth+offset;
+      return {w,...widgetNaturalSize(widget,widgetSpanWidth(width,cols,w),band,markup,true)};
+    });
+    const valid=measured.filter(shape=>!shape.clipped);
+    const nearby=[], distant=[];
+    for(let i=0;i<index;i++){
+      const previous=ordered[i].original;
+      if(neighbors(previous,original))nearby.push(i);
+      else if(original.y>previous.y+previous.h+2)distant.push(i);
+    }
+    const next=[];
+    for(const candidate of candidates){
+      const startRow=distant.reduce((row,i)=>Math.max(row,candidate.slots[i].y),candidate.floor);
+      for(const shape of valid.length?valid:measured.slice(-1)){
+        const first=placeWidget(candidate.slots,shape,cols,startRow);
+        if(!first)continue;
+        const positions=[first];
+        for(let x=first.x+1;x+shape.w<=cols;x++){
+          const position={...first,x};
+          if(!candidate.slots.some(slot=>overlapsWidget(slot,position)))positions.push(position);
+        }
+        for(const i of nearby){
+          const peer=candidate.slots[i];
+          if(peer.y<startRow || peer.y+shape.h>maxWidgetRows || Math.abs(peer.y-first.y)>2)continue;
+          if(positions.some(slot=>slot.y===peer.y))continue;
+          for(let x=0;x+shape.w<=cols;x++){
+            const aligned={...shape,x,y:peer.y};
+            if(!candidate.slots.some(slot=>overlapsWidget(slot,aligned))){
+              positions.push(aligned);
+              break;
+            }
+          }
+        }
+        for(const position of positions){
+          const {x,y,w,h}=position;
+          const bottom=Math.max(candidate.bottom,y+h);
+          const area=candidate.area+w*h;
+          const relative=nearby.reduce((penalty,i)=>{
+            const peer=candidate.slots[i], source=ordered[i].original;
+            const wasBeside=source.x+source.w<=original.x || original.x+original.w<=source.x;
+            const nowBeside=peer.x+peer.w<=x || x+w<=peer.x;
+            const swapped=wasBeside && nowBeside && (source.x<original.x)!==(peer.x<x);
+            return penalty+(swapped?2:0)+(wasBeside && nowBeside?Math.min(2,Math.abs(peer.y-y)):0);
+          },0);
+          const penalty=candidate.penalty+0.65*y+0.22*Math.abs(x-original.x)+0.35*Math.abs(w-preferred)+
+            0.035*shape.scroll+relative-shape.info;
+          const score=1.5*bottom+0.18*(bottom*cols-area)+penalty;
+          const slots=[...candidate.slots,{...position,id,autoHeight:true}];
+          next.push({slots,bottom,area,penalty,score,floor:original.w===cols || fixed && w===cols ? y+h : candidate.floor});
+        }
+      }
+    }
+    if(!next.length)return null;
+    // 바로 아래 카드가 들어갈 자리를 남기는 후보도 보존
+    candidates=next.sort((a,b)=>a.score-b.score).slice(0,16);
+  }
+  return new Map(candidates[0].slots.map(slot=>[slot.id,slot]));
+}
+
+function widgetGridArea({x,y,w,h}) {
+  return `${y+1}/${x+1}/span ${h}/span ${w}`;
+}
+function widgetDisplayHeight(slot) {
+  return slot.autoHeight ? `${slot.displayHeight}px` : "";
+}
+function storedWidgetSlot({x,y,w,h,autoHeight}) {
+  return {x,y,w,h,autoHeight};
+}
+function refreshWidgetGrid(surface=canvas.querySelector(".widget-surface")) {
+  if(!surface)return;
+  const route=scene==="layout"?layoutView:scene;
+  const widgets=standaloneWidgets.has(route) ? [{key:route}] :
+    widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
+  surface.outerHTML=renderWidgetGrid(widgets);
 }
 function renderWidgetGrid(widgets) {
   const edit=!!widgetDraft && !editing;
-  const preview=scene==="settings" && settingsTab==="home";
   if(!widgets.length)return '<div class="card muted">표시할 위젯을 추가하세요.</div>';
-  const band=widgetBand(), layout=widgetLayout(widgets,band);
-  return `<div class="widget-surface ${edit?"is-widget-editing":""}" data-band="${band}" style="--widget-cols:${widgetColumns[band]}">
+  const band=widgetBand(), availableWidth=widgetAreaWidth(), width=widgetLayoutWidth(widgets,availableWidth);
+  const markups=new Map(widgets.map(widget=>[widgetKey(widget),widgetCard(widget)]));
+  const layout=widgetLayout(widgets,band,width,markups);
+  return `<div class="widget-surface ${edit?"is-widget-editing":""}" data-band="${band}" data-width="${width}"
+    data-available-width="${availableWidth}" style="--widget-cols:${widgetColumns[band]};--widget-row-gap:${widgetRowGap(band)}px;min-inline-size:${width}px">
     ${widgets.map(widget=>{
       const key=widgetKey(widget), label=galleryWidgets[widget.key][1], slot=layout.get(key);
       if(!slot)return "";
-      return `<article class="widget-tile" data-widget-id="${esc(key)}" data-card="${widget.key}" style="${slotStyle(slot)}">
-        <div class="widget-live-content" ${edit||preview?"inert":""}>${widgetCard(widget)}</div>
+      return `<article class="widget-tile" data-widget-id="${esc(key)}" data-card="${widget.key}"
+        data-height-mode="${slot.autoHeight?"auto":"manual"}" style="grid-area:${widgetGridArea(slot)};block-size:${widgetDisplayHeight(slot)}">
+        <div class="widget-live-content" ${edit?"inert":""}>${markups.get(key)}</div>
         ${edit?`<button type="button" class="widget-grab" data-widget-handle="move" aria-label="${label} 이동" title="드래그하여 이동"></button>
           ${Object.entries(widgetEdges).map(([edge,side])=>`<button type="button" class="widget-resizer edge-${edge}" data-widget-handle="${edge}" aria-label="${label} ${side} 크기 조절"></button>`).join("")}
           <div class="widget-tile-tools">${Object.hasOwn(widgetOptions,widget.key) ? iconButton(`${label} 설정`,"widget-options","gear",`data-id="${esc(key)}"`) : ""}
+          ${slot.autoHeight ? "" : iconButton("자동 높이로 되돌리기","widget-auto-height","reset",`data-id="${esc(key)}"`)}
           ${iconButton("위젯 제거","page-widget-remove","x",`data-id="${esc(key)}"`)}</div>`:""}
       </article>`;
     }).join("")}</div>`;
 }
+function noteMarkup(text, format) {
+  const bullets=new Set(format?.bullets);
+  const marks=format?.marks ?? [];
+  let offset=0;
+  let index=0;
+  let listOpen=false;
+  let markup="";
+  const lines=text.replace(/\r\n?/g,"\n").split("\n");
+  for(const [line,value] of lines.entries()){
+    let content="";
+    let position=0;
+    while(index<marks.length && marks[index].start<offset+value.length){
+      const {start,length,bold,strike}=marks[index++];
+      const column=start-offset;
+      content+=esc(value.slice(position,column));
+      let styled=esc(value.slice(column,column+length));
+      if(bold)styled=`<strong>${styled}</strong>`;
+      if(strike)styled=`<s>${styled}</s>`;
+      content+=styled;
+      position=column+length;
+    }
+    content=(content+esc(value.slice(position))) || "<br>";
+    const bullet=bullets.has(line);
+    if(bullet!==listOpen)markup+=bullet?"<ul>":"</ul>";
+    listOpen=bullet;
+    markup+=bullet?`<li>${content}</li>`:`<div>${content}</div>`;
+    offset+=value.length+1;
+  }
+  return markup+(listOpen?"</ul>":"");
+}
+
+function readNote(editor) {
+  let text="";
+  let line=-1;
+  let inLine=false;
+  const marks=[];
+  const bullets=[];
+  function beginLine(bullet){
+    if(++line>0)text+="\n";
+    if(bullet)bullets.push(line);
+    inLine=true;
+  }
+  function read(node,bold=false,strike=false){
+    if(node.nodeType===3){
+      if(!inLine)beginLine(false);
+      const value=node.data;
+      if(value && (bold || strike))marks.push({start:text.length,length:value.length,bold,strike});
+      text+=value;
+      return;
+    }
+    if(node.nodeType!==1)return;
+    const tag=node.tagName;
+    if(tag==="BR"){
+      if(!inLine)beginLine(false);
+      if(node.nextSibling)beginLine(false);
+      return;
+    }
+    const block=["DIV","P","LI"].includes(tag);
+    const previousLine=line;
+    if(block)inLine=false;
+    if(tag==="LI")beginLine(true);
+    const weight=node.style.fontWeight;
+    const decoration=node.style.textDecorationLine || node.style.textDecoration;
+    const childBold=weight ? (weight==="bold" || Number(weight)>=600) : bold || tag==="B" || tag==="STRONG";
+    const childStrike=strike || ["S","STRIKE","DEL"].includes(tag) || decoration.includes("line-through");
+    for(const child of node.childNodes)read(child,childBold,childStrike);
+    if(block){
+      if(line===previousLine)beginLine(false);
+      inLine=false;
+    }
+  }
+  for(const child of editor.childNodes)read(child);
+  return {text,format:marks.length || bullets.length ? {marks,bullets} : undefined};
+}
+
+function validNoteFormat(text,format){
+  if(format===undefined)return true;
+  if(typeof text!=="string" || text.includes("\r") ||
+    !Array.isArray(format?.marks) || !Array.isArray(format.bullets))return false;
+  let end=0;
+  for(const mark of format.marks){
+    if(!mark || !Number.isInteger(mark.start) || !Number.isInteger(mark.length) || mark.start<end ||
+      mark.length<1 || mark.start+mark.length>text.length || typeof mark.bold!=="boolean" ||
+      typeof mark.strike!=="boolean" || (!mark.bold && !mark.strike) ||
+      text.slice(mark.start,mark.start+mark.length).includes("\n"))return false;
+    end=mark.start+mark.length;
+  }
+  const lines=text.split("\n").length;
+  return format.bullets.every((number,index)=>Number.isInteger(number) && number>=0 && number<lines &&
+    (index===0 || number>format.bullets[index-1]));
+}
+
+function mediaControls() {
+  return `<div class="media-demo-controls"><span>시연 상태</span>
+    <div class="segment" role="group" aria-label="미디어 시연 상태">${Object.entries(mediaDemoStates).map(([key,label])=>
+      button(label,"media-state",null,"",`data-media-state="${key}" aria-pressed="${mediaDemoState===key}"`)).join("")}</div></div>`;
+}
+
+function mediaContent() {
+  if(mediaDemoState==="empty"){
+    return `<div class="media-links">
+      <a class="quiet-button" href="https://www.youtube.com/" target="_blank" rel="noopener">${icon("play")}YouTube 열기</a>
+      <a class="quiet-button" href="https://music.youtube.com/" target="_blank" rel="noopener">${icon("headphones")}YouTube Music 열기</a>
+    </div>`;
+  }
+  const playing=mediaDemoState==="playing";
+  const track=mediaDemoTracks[mediaTrackIndex];
+  const timestamp=seconds=>`${Math.floor(seconds/60)}:${pad(seconds%60)}`;
+  return `<div class="media-track">
+    <div class="media-cover" data-track="${mediaTrackIndex}" role="img" aria-label="${track.title} 앨범 아트"></div>
+    <div class="media-track-copy">
+      <small class="media-status" data-playing="${playing}">${mediaDemoStates[mediaDemoState]}</small>
+      <h3>${track.title}</h3>
+      <p class="media-artist">${track.artist}</p>
+    </div>
+    <div class="media-playback" role="group" aria-label="미디어 재생 조작">
+      ${iconButton("이전 곡","media-previous","previousTrack")}
+      ${iconButton(playing?"일시정지":"재생","media-toggle",playing?"pause":"play")}
+      ${iconButton("다음 곡","media-next","nextTrack")}
+    </div>
+  </div>
+  <div class="media-timeline">
+    <progress value="${mediaElapsed}" max="${track.duration}" aria-label="시연용 곡 진행 상태"></progress>
+    <div><span>${timestamp(mediaElapsed)}</span><span>${timestamp(track.duration)}</span></div>
+  </div>`;
+}
+
+function setMediaDemoState(next) {
+  if(!Object.hasOwn(mediaDemoStates,next))return;
+  mediaDemoState=next;
+  const active=document.activeElement;
+  const card=active.closest(".media-card");
+  const action=card && active.dataset.action;
+  const inDialog=card && dialog.contains(card);
+  for(const control of document.querySelectorAll("[data-media-state]"))
+    control.setAttribute("aria-pressed",String(control.dataset.mediaState===next));
+  const preview=dialog.querySelector(".media-card");
+  if(preview){preview.innerHTML=mediaContent();sizeMediaPreview();}
+  if(canvas.querySelector(".media-card"))refreshWidgetGrid();
+  if(action)(inDialog?dialog:canvas).querySelector(`.media-card [data-action="${action}"]`)?.focus({preventScroll:true});
+}
+
+function sizeMediaPreview() {
+  const frame=dialog.open && dialog.querySelector(".media-preview-frame");
+  if(!frame)return;
+  const widget={key:"media",span:1}, band=widgetBand();
+  frame.style.setProperty("--preview-width",`${widgetSpanWidth(widgetAreaWidth(),widgetColumns[band],widgetDefaultWidth(widget,band))}px`);
+  if(frame.clientWidth){
+    const {displayHeight}=widgetNaturalSize(widget,frame.clientWidth,widgetBand());
+    frame.style.height=`${displayHeight}px`;
+  }
+}
+
+function moveMediaTrack(step) {
+  mediaTrackIndex=(mediaTrackIndex+step+mediaDemoTracks.length)%mediaDemoTracks.length;
+  mediaElapsed=0;
+  setMediaDemoState(mediaDemoState);
+}
+
 function widgetCard(widget) {
+  if(widget.key==="agenda")return agendaCard();
+  if(widget.key==="system")return pcStatusCard(widget);
+  if(widget.key==="audio")return audioCard();
   if(widget.key==="processes")return processCard();
   if(widget.key==="brightness")return brightnessCard();
   if(widget.key==="batteries")return batteryCard();
+  if(widget.key==="media")return `<section class="card media-card" aria-label="미디어">${mediaContent()}</section>`;
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
-      iconButton("메모 편집","note-edit","edit",attrs)+iconButton("메모 삭제","page-widget-remove","x",attrs))}
-      <p>${esc(widget.text?.trim() ? widget.text : "메모를 작성하세요.")}</p></section>`;
+      `<div class="note-actions">${iconButton("메모 편집","note-edit","edit",attrs)}${iconButton("메모 삭제","page-widget-remove","x",attrs)}</div>`)}
+      <div class="note-body" tabindex="0" role="region" aria-label="메모 내용">${noteMarkup(widget.text?.trim() || widget.format ? widget.text : "메모를 작성하세요.",widget.format)}</div></section>`;
   }
   if(widget.key==="weather-summary")return `<section class="card weather-card">${weatherContent()}</section>`;
   if(webWidgets.has(widget.key))return webPreviewCard(widget.key);
@@ -1056,8 +1465,9 @@ function weatherContent() {
 function updateWeatherCard(card) {
   if (!card) return;
   const restoreFocus = card.contains(document.activeElement);
-  card.innerHTML = weatherContent();
-  if (restoreFocus) card.querySelector("[data-action=weather-refresh]").focus({preventScroll:true});
+  if(card.closest('[data-height-mode="auto"]'))refreshWidgetGrid();
+  else card.innerHTML = weatherContent();
+  if (restoreFocus) canvas.querySelector(".weather-card [data-action=weather-refresh]")?.focus({preventScroll:true});
 }
 async function restoreWeather() {
   const visibleCard = () => !document.hidden && !hiddenPanel && !editing && !widgetDraft && scene !== "settings" && canvas.querySelector(".weather-card");
@@ -1075,9 +1485,11 @@ function widgetEditHint() {
 }
 function widgetToolbar() {
   if(editing)return "";
-  return `<div class="widget-toolbar">${widgetDraft ?
+  const hasMedia=activeWidgetPage()?.widgets.some(widget=>widget.key==="media");
+  return `<div class="widget-toolbar">${hasMedia?mediaControls():""}${widgetDraft ?
     `<span class="widget-edit-hint">${widgetEditHint()}</span>
-      ${button("위젯 추가","widget-gallery","plus")}${button("취소","widget-cancel","x")}${button("적용","widget-apply","check","action-button")}` :
+      ${button("위젯 추가","widget-gallery","plus")}${button("추천 배치","widget-tidy","grid","quiet-button",
+        widgetDraft.widgets.length ? 'title="카드 크기를 내용에 맞추고 위쪽부터 정리합니다"' : "disabled")}${button("취소","widget-cancel","x")}${button("적용","widget-apply","check","action-button")}` :
     `${button("위젯 편집","widget-layout","edit")}${button("위젯 추가","widget-gallery","plus","action-button")}`}</div>`;
 }
 
@@ -1167,7 +1579,7 @@ function updateGeometry() {
   if (!rect) return;
   Object.assign(panel.style,{left:`${rect.x}px`,top:`${rect.y}px`,width:`${rect.w}px`,height:`${rect.h}px`});
   panel.style.setProperty("--panel-height",`${rect.h}px`);
-  panel.style.setProperty("--widget-row",`${widgetRowHeight()}px`);
+  panel.style.setProperty("--widget-row",`${widgetRow}px`);
   const band=widgetBand(), mode=band==="wide"?"넓은 위젯 배치":"좁은 위젯 배치";
   $("panel-dimensions").textContent = `${Math.round(rect.w)} × ${Math.round(rect.h)} · ${mode}`;
   document.querySelectorAll("[data-action=preset]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.mode===presetMode)));
@@ -1178,15 +1590,13 @@ function updateGeometry() {
     if(deckDraft)grid.style.setProperty("--deck-add-span",String(cols-deckDraft.items.length%cols));
   }
   const surface=canvas.querySelector(".widget-surface");
-  if(surface && surface.dataset.band!==band){
+  if(surface && (surface.dataset.band!==band || Number(surface.dataset.availableWidth)!==widgetAreaWidth())){
     widgetGesture=null;
-    const route=scene==="layout"?layoutView:scene;
-    const widgets=standaloneWidgets.has(route) ? [{key:route}] :
-      widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
-    surface.outerHTML=renderWidgetGrid(widgets);
+    refreshWidgetGrid(surface);
   }
   const hint=canvas.querySelector(".widget-edit-hint");
   if(hint && hint.textContent!==widgetEditHint())hint.textContent=widgetEditHint();
+  sizeMediaPreview();
   updateTabOverflow();
 }
 function updateTabOverflow() {
@@ -1570,17 +1980,23 @@ function validWidgets(widgets) {
     [1,2].includes(widget.span) && (widget.size===undefined || ["small","medium","large"].includes(widget.size)) &&
     (widget.providers===undefined || widget.key==="ai" && Number.isInteger(widget.providers) && widget.providers>=1 && widget.providers<=3) &&
     (widget.metrics===undefined || widget.key==="system" && Number.isInteger(widget.metrics) && widget.metrics>=1 && widget.metrics<=31) &&
+    (widget.pcExample===undefined || widget.key==="system" && typeof widget.pcExample==="string" &&
+      Object.hasOwn(pcExamples,widget.pcExample)) &&
     validWidgetSlots(widget) &&
-    (widget.key!=="note" || (typeof widget.id==="string" && /^[\w-]{1,100}$/.test(widget.id) && (widget.text===undefined || (typeof widget.text==="string" && widget.text.length<=500)))))
+    (widget.key==="note"
+      ? typeof widget.id==="string" && /^[\w-]{1,100}$/.test(widget.id) &&
+        (widget.text===undefined || typeof widget.text==="string" && widget.text.length<=500) &&
+        validNoteFormat(widget.text,widget.format)
+      : widget.format===undefined))
     && new Set(widgets.map(widgetKey)).size===widgets.length;
 }
 function validWidgetSlots(widget) {
   if(widget.slots===undefined)return true;
   if(!widget.slots || typeof widget.slots!=="object" || Array.isArray(widget.slots))return false;
-  const min=widgetMin(widget);
   return Object.entries(widget.slots).every(([band,slot])=>Object.hasOwn(widgetColumns,band) && slot &&
     ["x","y","w","h"].every(key=>Number.isInteger(slot[key])) &&
-    slot.x>=0 && slot.y>=0 && slot.w>=min.w && slot.h>=min.h &&
+    (slot.autoHeight===undefined || typeof slot.autoHeight==="boolean") &&
+    slot.x>=0 && slot.y>=0 && slot.w>=1 && slot.h>=1 &&
     slot.x+slot.w<=widgetColumns[band] && slot.y+slot.h<=maxWidgetRows);
 }
 function validPages(pages) {
@@ -1749,7 +2165,7 @@ function showGallery(page) {
   const custom=Boolean(currentPage());
   modal("위젯 추가",esc(page.name),`${field("위젯 검색",'<input type="search" id="gallery-search" autofocus placeholder="이름 또는 기능 검색">')}
     <div class="gallery-grid" id="gallery-options">${Object.entries(galleryWidgets).filter(([key])=>custom||!webWidgets.has(key)).map(([key,[symbol,label]])=>
-    button(`<span>${label}<small>${present.has(key)&&key!=="note" ? "추가됨" : widgetDescriptions[key]}</small></span>`,"widget-add",symbol,"gallery-option",
+    button(`<span>${label}<small>${present.has(key)&&key!=="note" ? "추가됨" : widgetDescriptions[key]}</small></span>`,key==="media"?"media-preview":"widget-add",symbol,"gallery-option",
       `data-id="${key}" ${present.has(key)&&key!=="note" ? "disabled" : ""}`)).join("")}</div><p class="muted" id="gallery-empty" hidden>일치하는 위젯이 없습니다.</p>
     <div class="dialog-actions">${button("닫기","close-dialog")}</div>`);
 }
@@ -1765,14 +2181,17 @@ function editPageWidgets(update) {
   render();
 }
 function fitWidgets(widgets) {
-  return widgets.length<=80 && Object.keys(widgetColumns).every(band=>widgetLayout(widgets,band).size===widgets.length);
+  return widgets.length<=80 && Object.keys(widgetColumns).every(band=>
+    widgetLayout(widgets,band,widgetLayoutWidth(widgets,band===widgetBand()?widgetAreaWidth():band==="wide"?700:400)).size===widgets.length);
 }
 function editWidgetOptions(id) {
   const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
   if(!widgetDraft || !widget || !Object.hasOwn(widgetOptions,widget.key))return;
   const {key,title,choices,defaultMask}=widgetOptions[widget.key];
+  const exampleChoice=widget.key==="system" ? choiceField("pc-example","시연 구성",
+    Object.entries(pcExamples).map(([value,label])=>[value,label,"metrics"]),widget.pcExample ?? "single","pcExample") : "";
   modal(title,"",`<form>
-      <div class="fields">${choices.map(([flag,label])=>check(label,`flag-${flag}`,Boolean((widget[key] ?? defaultMask)&flag))).join("")}</div>
+      <div class="fields">${choices.map(([flag,label])=>check(label,`flag-${flag}`,Boolean((widget[key] ?? defaultMask)&flag))).join("")}${exampleChoice}</div>
       <p class="notice" role="alert" id="widget-option-error" hidden></p>
       <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">저장</button></div>
     </form>`,data=>{
@@ -1781,15 +2200,12 @@ function editWidgetOptions(id) {
       const error=$("widget-option-error");error.hidden=false;error.textContent="표시할 항목을 한 개 이상 선택하세요.";
       return;
     }
-    editPageWidgets(()=>{widget[key]=mask;});
+    editPageWidgets(()=>{
+      widget[key]=mask;
+      if(widget.key==="system" && Object.hasOwn(pcExamples,data.get("pcExample")))widget.pcExample=data.get("pcExample");
+    });
     dialog.close();
   });
-}
-function rememberWidgetLayout(band,layout) {
-  for(const widget of widgetDraft.widgets){
-    const slot=layout.get(widgetKey(widget));
-    if(slot)widget.slots={...widget.slots,[band]:slot};
-  }
 }
 function proposedWidgetSlot(gesture,dx,dy) {
   const {start,edge,cols,min}=gesture;
@@ -1809,36 +2225,69 @@ function proposedWidgetSlot(gesture,dx,dy) {
     next.y=clamp(start.y+dy,0,start.y+start.h-min.h);
     next.h=start.y+start.h-next.y;
   }
+  if(next.h!==start.h)next.autoHeight=false;
+  else if(next.autoHeight && next.w!==start.w){
+    if(!gesture.heights.has(next.w))gesture.heights.set(next.w,
+      widgetNaturalSize(gesture.widget,widgetSpanWidth(gesture.width,cols,next.w),gesture.band));
+    Object.assign(next,gesture.heights.get(next.w));
+  }
   return next;
 }
 function widgetGestureAt(handle) {
   const tile=handle.closest(".widget-tile"), surface=tile.closest(".widget-surface");
   const {band}=surface.dataset, key=tile.dataset.widgetId;
   const widget=widgetDraft.widgets.find(item=>widgetKey(item)===key);
-  const layout=widgetLayout(widgetDraft.widgets,band), start=layout.get(key);
-  return {tile,surface,band,key,layout,start,current:start,min:widgetMin(widget),cols:widgetColumns[band],edge:handle.dataset.widgetHandle};
+  const width=Number(surface.dataset.width);
+  const layout=widgetLayout(widgetDraft.widgets,band,width), start=layout.get(key);
+  const min=widgetMin(widget,band,width);
+  min.h=Math.min(min.h,start.h);
+  return {tile,surface,band,key,widget,width,layout,start,current:start,heights:new Map(),
+    min,cols:widgetColumns[band],edge:handle.dataset.widgetHandle};
 }
 function changeWidgetSlot(gesture,dx,dy) {
   const next=proposedWidgetSlot(gesture,dx,dy);
-  const blocked=[...gesture.layout].some(([key,slot])=>key!==gesture.key && overlapsWidget(next,slot));
+  const blocked=next.y+next.h>maxWidgetRows ||
+    [...gesture.layout].some(([key,slot])=>key!==gesture.key && overlapsWidget(next,slot));
   gesture.surface.classList.toggle("has-collision",blocked);
   if(blocked)return;
   gesture.current=next;
-  gesture.tile.style.gridArea=slotStyle(next).slice("grid-area:".length);
+  gesture.tile.style.gridArea=widgetGridArea(next);
+  gesture.tile.style.blockSize=widgetDisplayHeight(next);
+  gesture.tile.dataset.heightMode=next.autoHeight?"auto":"manual";
 }
 function finishWidgetGesture(gesture,apply) {
   gesture.surface.classList.remove("has-collision","is-dragging");
   const {start,current}=gesture;
   if(!apply){
-    gesture.tile.style.gridArea=slotStyle(start).slice("grid-area:".length);
+    gesture.tile.style.gridArea=widgetGridArea(start);
+    gesture.tile.style.blockSize=widgetDisplayHeight(start);
+    gesture.tile.dataset.heightMode=start.autoHeight?"auto":"manual";
     return;
   }
   if(["x","y","w","h"].every(key=>start[key]===current[key]))return;
-  gesture.layout.set(gesture.key,current);
-  rememberWidgetLayout(gesture.band,gesture.layout);
+  const {widget,band,key,edge}=gesture;
+  widget.slots={...widget.slots,[band]:storedWidgetSlot(current)};
+  if(current.y+current.h<start.y+start.h || current.w<start.w){
+    const positions=new Map(gesture.layout);
+    positions.set(key,current);
+    for(const [id,slot] of [...positions].sort((a,b)=>a[1].y-b[1].y)){
+      if(id===key || slot.y<start.y+start.h || slot.x>=start.x+start.w || slot.x+slot.w<=start.x)continue;
+      const above=[...positions.values()].filter(other=>other.y+other.h<=slot.y &&
+        other.x<slot.x+slot.w && slot.x<other.x+other.w);
+      const y=Math.max(start.y,...above.map(other=>other.y+other.h));
+      if(y===slot.y)continue;
+      const next={...slot,y};
+      positions.set(id,next);
+      const raised=widgetDraft.widgets.find(item=>widgetKey(item)===id);
+      if(raised.slots?.[band])raised.slots[band]=storedWidgetSlot(next);
+    }
+  }
+  refreshWidgetGrid(gesture.surface);
+  [...canvas.querySelectorAll(".widget-tile")].find(tile=>tile.dataset.widgetId===key)
+    ?.querySelector(`[data-widget-handle="${edge}"]`)?.focus({preventScroll:true});
 }
 function showSettingsHub() {
-  const sections=[["홈 위젯","위젯 추가, 크기와 배치","home","grid"],["달력 설정","보기, 글꼴, 색상과 배경","calendar","calendar"],
+  const sections=[["달력 설정","보기, 글꼴, 색상과 배경","calendar","calendar"],
     ["Deck 설정","실행 버튼, 아이콘 및 순서","deck","edit"],["데이터","백업, 다른 PC에서 가져오기 및 복원","data","database"]];
   modal("설정","",`<div class="settings-hub">
     <div class="card setting-link theme-setting">${mark("tune")}<div><b>화면 테마</b></div>
@@ -1906,7 +2355,7 @@ const actions={
     const field=control.closest(".choice-field");
     applyChoice(field,value);
     closeChoices();
-    field.querySelector(".choice-trigger").focus();
+    field.querySelector(".choice-trigger").focus({preventScroll:true});
   },
   "layout-start":()=>navigate("layout"),
   "layout-cancel":()=>finishLayout(false),
@@ -1931,6 +2380,18 @@ const actions={
     });
   },
   "widget-gallery":()=>{const page=activeWidgetPage();if(page)showGallery(page);},
+  "media-preview":()=>{
+    modal("미디어 미리보기","재생 정보와 제어는 시연용입니다.",
+      `${mediaControls()}<div class="media-preview-frame panel-page widget-tile" data-height-mode="auto">
+        <div class="widget-live-content">${widgetCard({key:"media"})}</div>
+      </div>
+      <div class="dialog-actions">${button("목록으로","widget-gallery","left")}${button("위젯 추가","widget-add","plus","action-button",'data-id="media"')}</div>`);
+    sizeMediaPreview();
+  },
+  "media-state":({mediaState})=>setMediaDemoState(mediaState),
+  "media-toggle":()=>setMediaDemoState(mediaDemoState==="playing"?"paused":"playing"),
+  "media-previous":()=>moveMediaTrack(-1),
+  "media-next":()=>moveMediaTrack(1),
   "brightness-shortcuts":showBrightnessShortcuts,
   "brightness-refresh":()=>notice("시연용 화면 밝기를 확인했습니다."),
   "battery-refresh":()=>notice("시연용 배터리 잔량을 확인했습니다."),
@@ -1983,7 +2444,6 @@ const actions={
     const tile=[...canvas.querySelectorAll(".widget-tile")].find(entry=>entry.dataset.widgetId===widgetKey(widget));
     tile?.querySelector(".widget-grab").focus();
   },
-  "home-widget-layout":()=>{navigate("home");actions["widget-layout"]();},
   "widget-layout":()=>{const page=activeWidgetPage();if(page){widgetDraft={route:scene,widgets:clone(page.widgets)};render();}},
   "widget-apply":()=>{
     const widgets=widgetDraft?.widgets;
@@ -1992,6 +2452,25 @@ const actions={
     widgetDraft=null;editPageWidgets(target=>target.splice(0,target.length,...widgets));notice("위젯 배치를 적용했습니다.");
   },
   "widget-cancel":()=>{widgetDraft=null;render();notice("위젯 배치 변경을 취소했습니다.");},
+  "widget-tidy":()=>{
+    if(!widgetDraft)return;
+    const {widgets}=widgetDraft, band=widgetBand(), width=widgetLayoutWidth(widgets,widgetAreaWidth());
+    const layout=widgetLayout(widgets,band,width);
+    const packed=layout.size===widgets.length ? recommendWidgetLayout(widgets,layout,band,width) : null;
+    if(!packed)return notice("위젯을 정렬할 공간이 부족합니다.","error");
+    for(const widget of widgets)widget.slots={...widget.slots,[band]:storedWidgetSlot(packed.get(widgetKey(widget)))};
+    refreshWidgetGrid();
+    canvas.scrollTop=0;
+    notice("추천 배치를 미리 표시했습니다. 적용을 누르면 저장됩니다.");
+  },
+  "widget-auto-height":({id})=>{
+    const band=widgetBand(), widget=widgetDraft?.widgets.find(item=>widgetKey(item)===id);
+    if(!widget?.slots?.[band])return;
+    widget.slots[band]={...widget.slots[band],autoHeight:true};
+    refreshWidgetGrid();
+    [...canvas.querySelectorAll(".widget-tile")].find(tile=>tile.dataset.widgetId===id)
+      ?.querySelector(".widget-grab")?.focus({preventScroll:true});
+  },
   "widget-options":({id})=>editWidgetOptions(id),
   "page-widget-remove":({id})=>{
     const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
@@ -2003,10 +2482,43 @@ const actions={
   "note-edit":({id})=>{
     const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
     if(!widget)return;
-    modal("스티커 메모","",`<form>${field("메모",`<textarea name="note" maxlength="500" rows="5" autofocus>${esc(widget.text)}</textarea>`)}
-      <div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="action-button">저장</button></div></form>`,data=>{
-        editPageWidgets(()=>{widget.text=data.get("note");});dialog.close();
+    const formatButton=(command,label,content)=>`<button type="button" class="icon-button" data-note-format="${command}" aria-label="${label}" title="${label}">${content}</button>`;
+    modal("스티커 메모","",`<form><div class="note-toolbar" role="group" aria-label="메모 서식">
+      ${formatButton("bold","굵게","<strong>B</strong>")}
+      ${formatButton("strikeThrough","취소선","<s>ab</s>")}
+      ${formatButton("insertUnorderedList","글머리표",icon("list"))}
+      </div><div class="field"><span id="note-label">메모 내용</span>
+      <div id="note-editor" class="note-editor" role="textbox" aria-multiline="true" aria-labelledby="note-label"
+        contenteditable="true" autofocus>${noteMarkup(widget.text ?? "",widget.format)}</div></div>
+      <p class="notice" role="alert" id="note-error" hidden></p>
+      <div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="action-button">저장</button></div></form>`,()=>{
+        const {text,format}=readNote($("note-editor"));
+        if(text.length>500){
+          const error=$("note-error");
+          error.hidden=false;
+          error.textContent="메모는 500자까지 저장할 수 있습니다.";
+          return;
+        }
+        editPageWidgets(()=>{
+          widget.text=text;
+          if(format)widget.format=format;
+          else delete widget.format;
+        });
+        dialog.close();
       });
+    const editor=$("note-editor");
+    editor.addEventListener("paste",event=>{
+      event.preventDefault();
+      document.execCommand("insertText",false,event.clipboardData.getData("text/plain"));
+    });
+    editor.addEventListener("drop",event=>event.preventDefault());
+    for(const control of dialog.querySelectorAll("[data-note-format]")){
+      control.addEventListener("mousedown",event=>event.preventDefault());
+      control.addEventListener("click",()=>{
+        editor.focus();
+        document.execCommand(control.dataset.noteFormat);
+      });
+    }
   },
   "web-widget":({id})=>showWebWidget(id),
   "web-refresh":({id})=>{render();notice(`${galleryWidgets[id][1]} 미리보기를 새로고침했습니다.`);},
@@ -2098,6 +2610,8 @@ const actions={
     state=defaults();setSmartPreview(null);restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
     brightnessDisplays=clone(brightnessExamples);
+    mediaDemoState="empty";
+    mediaTrackIndex=0;mediaElapsed=84;
     selectedDay=demoDate;calendarCursor=demoDate;volume=42;mute=false;playing=false;
     persist();dialog.close();navigate("home");notice("시연 데이터를 초기화했습니다.");
   })
@@ -2244,7 +2758,7 @@ canvas.addEventListener("pointerdown",event=>{
   const gesture=widgetGestureAt(handle);
   const width=gesture.surface.clientWidth;
   widgetGesture={...gesture,pointer:event.pointerId,x:event.clientX,y:event.clientY,scroll:canvas.scrollTop,
-    colStep:(width+widgetGap)/gesture.cols,rowStep:widgetRowHeight()+widgetGap};
+    colStep:(width+widgetGap)/gesture.cols,rowStep:widgetRow+widgetRowGap(gesture.band)};
   gesture.surface.classList.add("is-dragging");
 });
 canvas.addEventListener("pointermove",event=>{
@@ -2391,6 +2905,9 @@ systemTheme.addEventListener("change",()=>{if(state.prefs.theme==="system")rende
 if(state.layout)presetMode="custom";
 rect=state.layout?fitBox(state.layout):preset("wide");
 navigate(location.hash.slice(1)||"home",false);
+document.fonts.ready.then(()=>{
+  if(!widgetGesture)refreshWidgetGrid();
+});
 setInterval(tickClocks,1000);
 setInterval(restoreWeather,60000);
 document.addEventListener("visibilitychange",restoreWeather);
