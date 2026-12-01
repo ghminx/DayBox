@@ -35,6 +35,7 @@ internal static class DayBoxIcons
     internal const string Eye = "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0";
     internal const string Power = "M12 3v9 M18 6a9 9 0 1 1-12 0";
     internal const string Clock = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2";
+    internal const string Star = "M12 3l2.8 6.1 6.7.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.7-.8z";
     internal const string Locate = "M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M12 3v3 M12 18v3 M3 12h3 M18 12h3";
     internal const string WeatherSun = "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5l1.5 1.5 M19 5l-1.5 1.5 M6.5 17.5L5 19";
     internal const string WeatherCloud = "M7 18h10a4 4 0 1 0-.6-8A5.5 5.5 0 0 0 6 11a3.6 3.6 0 0 0 1 7Z";
@@ -81,5 +82,28 @@ internal static class DayBoxIcons
         var badge = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(7), Child = glyph, VerticalAlignment = VerticalAlignment.Center };
         badge.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
         return badge;
+    }
+
+    internal static string WidgetAccent(HomeWidgetKind kind) => kind switch
+    {
+        HomeWidgetKind.Clock or HomeWidgetKind.NaverMap => "WidgetSkyBrush",
+        HomeWidgetKind.Weather or HomeWidgetKind.SmartThings => "SuccessBrush",
+        HomeWidgetKind.Note => "WidgetAmberBrush",
+        _ => "AccentBrush"
+    };
+
+    internal static DockPanel WidgetLabel(string text, string data, HomeWidgetKind kind)
+    {
+        var accent = WidgetAccent(kind);
+        var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        var badge = new Grid { Width = 23, Height = 23, Margin = new Thickness(0, 6, 6, 6) };
+        var tint = new Border { CornerRadius = new CornerRadius(6), Opacity = .15 };
+        tint.SetResourceReference(Border.BackgroundProperty, accent);
+        badge.Children.Add(tint);
+        badge.Children.Add(Draw(data, 14, accent));
+        row.Children.Add(badge);
+        row.Children.Add(new TextBlock { Text = text, FontSize = 14, FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        return row;
     }
 }

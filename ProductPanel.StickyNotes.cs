@@ -13,40 +13,48 @@ internal partial class ProductPanel
 
     private Border StickyNoteCard(Guid? tabId, HomeWidget note, string name)
     {
-        var content = new StackPanel();
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+        var content = new DockPanel();
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        DockPanel.SetDock(header, Dock.Top);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(buttons, Dock.Right);
         header.Children.Add(buttons);
-        var title = DayBoxIcons.Label(name, DayBoxIcons.Edit);
-        title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
-        title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
-        title.VerticalAlignment = VerticalAlignment.Center;
+        var title = DayBoxIcons.WidgetLabel(name, DayBoxIcons.Edit, HomeWidgetKind.Note);
         header.Children.Add(title);
         content.Children.Add(header);
         var preview = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(note.NoteText) ? "편집을 눌러 메모를 작성하세요." : note.NoteText,
-            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxHeight = note.Size switch { WidgetSize.Small => 40, WidgetSize.Large => 160, _ => 76 }
+            TextWrapping = TextWrapping.Wrap
         };
         preview.SetResourceReference(ForegroundProperty, "MutedBrush");
-        content.Children.Add(preview);
         var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
         notice.SetResourceReference(ForegroundProperty, "ErrorBrush");
+        DockPanel.SetDock(notice, Dock.Bottom);
         content.Children.Add(notice);
+        var body = new Border { BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(7, 0, 0, 0),
+            Child = new ScrollViewer { Content = preview, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+        body.SetResourceReference(Border.BorderBrushProperty, "WidgetAmberBrush");
+        content.Children.Add(body);
 
         var edit = CommandButton("편집", $"{name} 편집", () => EditStickyNote(tabId, note, name));
-        DayBoxIcons.SetButtonLabel(edit, "편집", DayBoxIcons.Edit);
-        AutomationProperties.SetName(edit, $"{name} 편집");
-        buttons.Children.Add(edit);
-        buttons.Children.Add(CommandButton("삭제", $"{name} 삭제", () =>
+        edit.Content = DayBoxIcons.Draw(DayBoxIcons.Edit, 13);
+        var remove = CommandButton("삭제", $"{name} 삭제", () =>
         {
             if (ConfirmStickyNoteRemoval(name) && CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, note.NoteId!.Value, null)))
                 RenderHome();
-        }));
+        });
+        remove.Content = DayBoxIcons.Draw(DayBoxIcons.Close, 13);
+        foreach (var button in new[] { edit, remove })
+        {
+            button.Padding = new Thickness(0);
+            button.Width = button.MinHeight = 25;
+            button.ToolTip = AutomationProperties.GetName(button);
+            buttons.Children.Add(button);
+        }
 
-        var card = new Border { Child = content, VerticalAlignment = VerticalAlignment.Top };
+        var card = new Border { Child = content, Padding = new Thickness(10) };
         card.SetResourceReference(StyleProperty, "PanelCard");
         return card;
     }

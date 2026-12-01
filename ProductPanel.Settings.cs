@@ -36,6 +36,7 @@ internal partial class ProductPanel
         RenderTabStrip();
         RenderCalendar();
         if (DeckPage.Visibility == Visibility.Visible) RenderDeck();
+        if (HomePage.Visibility == Visibility.Visible) RenderHome();
     }
 
     private enum SettingsSection { Home, Calendar, Deck, Data }
@@ -65,7 +66,9 @@ internal partial class ProductPanel
         DeckSpeakerLabel.Content = DayBoxIcons.Label("스피커 · 출력", DayBoxIcons.Speaker);
         DeckMicLabel.Content = DayBoxIcons.Label("마이크 · 입력", DayBoxIcons.Mic);
         DayBoxIcons.SetButtonLabel(DeckSettingsButton, "Deck 설정", DayBoxIcons.Edit);
-        WidgetClockTitle.Content = DayBoxIcons.Label("시계", DayBoxIcons.Clock);
+        WidgetAgendaTitle.Content = DayBoxIcons.WidgetLabel("오늘 일정", DayBoxIcons.Calendar, HomeWidgetKind.Agenda);
+        WidgetFavoritesTitle.Content = DayBoxIcons.WidgetLabel("즐겨찾기", DayBoxIcons.Star, HomeWidgetKind.Favorites);
+        WidgetClockTitle.Content = DayBoxIcons.WidgetLabel("시계", DayBoxIcons.Clock, HomeWidgetKind.Clock);
         var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Power };
         var menuIndex = 0;
         foreach (var item in PanelMenuButton.ContextMenu.Items)

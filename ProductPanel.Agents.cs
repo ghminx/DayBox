@@ -8,7 +8,10 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
+using ArcPath = System.Windows.Shapes.Path;
+using Shape = System.Windows.Shapes.Shape;
 
 namespace DayBox;
 
@@ -44,10 +47,7 @@ internal partial class ProductPanel
         };
         DockPanel.SetDock(agentRefreshButton, Dock.Right);
         header.Children.Add(agentRefreshButton);
-        var title = DayBoxIcons.Label("AI 에이전트", DayBoxIcons.Spark);
-        title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
-        title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
-        title.VerticalAlignment = VerticalAlignment.Center;
+        var title = DayBoxIcons.WidgetLabel(WidgetName(HomeWidgetKind.Agents), DayBoxIcons.Spark, HomeWidgetKind.Agents);
         header.Children.Add(title);
         content.Children.Add(header);
         agentPanel = new StackPanel();
@@ -174,9 +174,28 @@ internal partial class ProductPanel
             var preferredPeriod = claude ? 300 : 10080;
             var displayed = reading.Limits.Where(limit => limit.ResetAt is null || limit.ResetAt > now)
                 .OrderByDescending(limit => limit.Minutes == preferredPeriod).Take(agentSize == WidgetSize.Small ? 1 : 2).ToArray();
-            foreach (var limit in displayed)
+            var details = new StackPanel();
+            var provider = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            panel.Children.Add(provider);
+            for (var index = 0; index < displayed.Length; index++)
             {
+                var limit = displayed[index];
                 var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
+                if (index == 0)
+                {
+                    var size = agentSize == WidgetSize.Small ? 68 : 86;
+                    var gauge = UsageGauge(name, period, limit.Used, size, claude ? "SuccessBrush" : "AccentBrush");
+                    if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } measured)
+                        gauge.ToolTip = $"마지막 사용량 확인 {measured.ToLocalTime():M월 d일 HH:mm}";
+                    gauge.Margin = new Thickness(0, 0, 9, 0);
+                    DockPanel.SetDock(gauge, Dock.Left);
+                    provider.Children.Add(gauge);
+                    details.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis,
+                        ToolTip = limit.ResetAt is { } when ? $"한도 재설정 {when.ToLocalTime():M월 d일 HH:mm}" : null });
+                    if (limit.ResetAt is { } primaryReset && agentSize != WidgetSize.Small)
+                        details.Children.Add(Detail($"한도 재설정 · {primaryReset.ToLocalTime():M월 d일 HH:mm}"));
+                    continue;
+                }
                 var usage = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                 var percent = new TextBlock { Text = $"{limit.Used:0}%", Width = 34, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.Bold };
                 DockPanel.SetDock(percent, Dock.Right);
@@ -198,7 +217,7 @@ internal partial class ProductPanel
                 usage.Children.Add(meter);
                 if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } updated)
                     usage.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
-                panel.Children.Add(usage);
+                details.Children.Add(usage);
                 if (limit.ResetAt is not { } reset) continue;
                 var resetTime = reset.ToLocalTime().ToString("M월 d일 HH:mm", Korean);
                 label.ToolTip = $"한도 재설정 {resetTime}";
@@ -208,10 +227,11 @@ internal partial class ProductPanel
                 var chip = new Border { Child = resetDetail, CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 3, 6, 3),
                     Margin = new Thickness(0, 5, 0, 3), HorizontalAlignment = HorizontalAlignment.Left };
                 chip.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                panel.Children.Add(chip);
+                details.Children.Add(chip);
             }
+            provider.Children.Add(details);
             if (displayed.Length == 0 || reading.Notice is not null)
-                panel.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
+                details.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
             if (agentSize == WidgetSize.Small) return;
 
             var recent = reading.Sessions.FirstOrDefault();
@@ -251,8 +271,48 @@ internal partial class ProductPanel
                 button.Content = row;
                 button.ToolTip = $"{session.Title} · {time:M/d HH:mm}\n{session.Folder}";
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                panel.Children.Add(button);
+                details.Children.Add(button);
             }
+        }
+    }
+
+    private static Grid UsageGauge(string name, string period, double used, int size, string accent)
+    {
+        var gauge = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top };
+        AutomationProperties.SetName(gauge, $"{name} {period} 사용량 {used:0}%");
+        gauge.Children.Add(Arc(270, "OutlineBrush"));
+        if (used > 0) gauge.Children.Add(Arc(Math.Clamp(used, 0, 100) * 2.7, accent));
+        var labels = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(new TextBlock { Text = $"{used:0}%", FontSize = size == 68 ? 20 : 25, FontWeight = FontWeights.Bold,
+            TextAlignment = TextAlignment.Center });
+        var label = new TextBlock { Text = $"{period} 사용량", FontSize = 9, TextAlignment = TextAlignment.Center };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        labels.Children.Add(label);
+        gauge.Children.Add(labels);
+        return gauge;
+
+        ArcPath Arc(double sweep, string brush)
+        {
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                context.BeginFigure(PointAt(135), isFilled: false, isClosed: false);
+                var radius = size / 2d - 4;
+                context.ArcTo(PointAt(135 + sweep), new Size(radius, radius), 0, sweep > 180,
+                    SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
+            }
+            geometry.Freeze();
+            var arc = new ArcPath { Data = geometry, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
+            arc.SetResourceReference(Shape.StrokeProperty, brush);
+            return arc;
+        }
+
+        Point PointAt(double degrees)
+        {
+            var angle = degrees * Math.PI / 180;
+            var center = size / 2d;
+            return new Point(center + (center - 4) * Math.Cos(angle), center + (center - 4) * Math.Sin(angle));
         }
     }
 
@@ -264,7 +324,7 @@ internal partial class ProductPanel
             AgentExecutables.Open(executable, session, claude);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or ArgumentException)
-        { CalendarDialogs.Alert("AI 에이전트 열기", ex.Message); }
+        { CalendarDialogs.Alert("AI Usage · 세션 열기", ex.Message); }
     }
 
     private void EditAgentProviders(int position)
@@ -273,7 +333,7 @@ internal partial class ProductPanel
         var current = widgets[position];
         var providers = current.AgentProviders ?? AgentProvider.All;
         var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CalendarDialogs.CreateWindow("AI 에이전트 제공자", form, 340, null);
+        var (window, error) = CalendarDialogs.CreateWindow("AI Usage 제공자", form, 340, null);
         var codex = new CheckBox { Content = "Codex", IsChecked = providers.HasFlag(AgentProvider.Codex) };
         var claude = new CheckBox { Content = "Claude Code", IsChecked = providers.HasFlag(AgentProvider.Claude) };
         form.Children.Add(codex);

@@ -42,8 +42,17 @@ internal sealed partial class CalendarStore
 
     public HomeWidget[] ReadHomeWidgets()
     {
-        HomeWidget[] defaults = [new(HomeWidgetKind.Agenda), new(HomeWidgetKind.Favorites),
-            new(HomeWidgetKind.Agents), new(HomeWidgetKind.PcResources)];
+        HomeWidget[] defaults =
+        [
+            new(HomeWidgetKind.Clock, WideCell: new(0, 0, 2, 4), NarrowCell: new(0, 0, 3, 3)),
+            new(HomeWidgetKind.Agenda, WideCell: new(2, 0, 2, 4), NarrowCell: new(0, 3, 3, 4)),
+            new(HomeWidgetKind.Weather, WideCell: new(4, 0, 2, 4), NarrowCell: new(0, 7, 3, 4)),
+            new(HomeWidgetKind.Agents, WideCell: new(0, 4, 3, 5), NarrowCell: new(0, 11, 3, 5)),
+            new(HomeWidgetKind.PcResources, WideCell: new(3, 4, 3, 5), NarrowCell: new(0, 16, 3, 5)),
+            new(HomeWidgetKind.Favorites, WideCell: new(0, 9, 3, 4), NarrowCell: new(0, 21, 3, 5)),
+            new(HomeWidgetKind.Note, NoteId: new("3b5e7abc-bc6e-4f94-9947-1571fe593ee4"), NoteText: "",
+                WideCell: new(3, 9, 3, 4), NarrowCell: new(0, 26, 3, 4))
+        ];
         var widgets = ReadSetting("home-widgets", defaults);
         if (!ValidWidgets(widgets))
             throw new InvalidDataException("홈 위젯 구성을 읽을 수 없습니다.");

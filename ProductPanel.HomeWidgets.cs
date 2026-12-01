@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace DayBox;
 
@@ -80,6 +81,7 @@ internal partial class ProductPanel
         HomeCards.RowDefinitions.Clear();
         HomeCards.ColumnDefinitions.Clear();
         resourcePanel = null;
+        resourceDrives = null;
         agentPanel = null;
         weatherPanel = null;
         PruneWebWidgets();
@@ -106,7 +108,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, density),
                 HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
-                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : (FrameworkElement)GetWebWidget(widget.Kind, tab!.Id),
+                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             card.VerticalAlignment = VerticalAlignment.Stretch;
@@ -115,6 +117,13 @@ internal partial class ProductPanel
             KeyboardNavigation.SetTabNavigation(card, edit || settingsPreview ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
             card.ClipToBounds = true;
             card.Margin = new Thickness(4);
+            var accent = ((SolidColorBrush)App.ThemeBrush(DayBoxIcons.WidgetAccent(widget.Kind))).Color.ToString();
+            var surface = ((SolidColorBrush)App.ThemeBrush("CardBrush")).Color;
+            var tinted = DeckDialogs.TileTint(accent, "CardBrush", .08).Color;
+            var fill = new LinearGradientBrush(tinted, surface, new Point(0, 0), new Point(.85, 1));
+            fill.Freeze();
+            card.Background = fill;
+            card.BorderBrush = DeckDialogs.TileTint(accent, "OutlineBrush", .13);
             PositionWidget(card, cell);
             HomeCards.Children.Add(card);
             ApplyWidgetDensity(widget.Kind, density, render: false);
@@ -134,14 +143,10 @@ internal partial class ProductPanel
     private static Border WebWidgetPreview(HomeWidgetKind kind)
     {
         var content = new StackPanel();
-        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
-        var (glyph, description) = WidgetPresentation(kind, 16);
-        glyph.Margin = new Thickness(0, 0, 7, 0);
-        DockPanel.SetDock(glyph, Dock.Left);
-        heading.Children.Add(glyph);
-        heading.Children.Add(new TextBlock { Text = WidgetName(kind), FontSize = 16, FontWeight = FontWeights.Bold });
+        var site = WebWidgetSite.For(kind);
+        var heading = DayBoxIcons.WidgetLabel(site.Title, site.Symbol, kind);
         content.Children.Add(heading);
-        content.Children.Add(Detail(description));
+        content.Children.Add(Detail(site.Description));
         var open = new Button { HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
         DayBoxIcons.SetButtonLabel(open, "열기", DayBoxIcons.External);
         content.Children.Add(open);
@@ -276,7 +281,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Clock => "시계",
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.PcResources => "PC 자원",
-        HomeWidgetKind.Agents => "AI 에이전트",
+        HomeWidgetKind.Agents => "AI Usage",
         HomeWidgetKind.Weather => "날씨",
         _ => WebWidgetSite.For(kind).Title
     };
@@ -285,11 +290,11 @@ internal partial class ProductPanel
     {
         if (WebWidgetSite.Find(kind) is { } site) return (DayBoxIcons.Draw(site.Symbol, size), site.Description);
         if (kind == HomeWidgetKind.Weather) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "현재 위치의 기온과 시간별·주간 예보를 표시합니다.");
+        if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
         var (icon, description) = kind switch
         {
             HomeWidgetKind.Agenda => ("calendar", "오늘과 다음 일정을 확인합니다."),
             HomeWidgetKind.Favorites => ("star", "즐겨찾기에 등록한 Deck 버튼을 실행합니다."),
-            HomeWidgetKind.Clock => ("monitor", "현재 날짜와 시간을 초 단위로 표시합니다."),
             HomeWidgetKind.Note => ("notepad", "이 탭에 메모를 남깁니다."),
             HomeWidgetKind.PcResources => ("metrics", "CPU·RAM과 외장 GPU의 사용량을 표시합니다."),
             HomeWidgetKind.Agents => ("editor", "연결된 에이전트의 사용량과 최근 세션을 표시합니다."),

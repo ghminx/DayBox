@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -80,7 +79,6 @@ internal partial class ProductPanel : UserControl
         foreach (Button tool in PanelTools.Children)
             tool.Margin = compactTabs ? new Thickness(1, 2, 1, 2) : new Thickness(2);
         DockPanel.SetDock(CalendarNavigation, ActualWidth < 480 ? Dock.Bottom : Dock.Right);
-        HomeHeaderClock.SetValue(TextElement.FontSizeProperty, ActualWidth < 430 ? 13.0 : 16.0);
         UpdateDeckAndHomeLayout();
         var narrow = ActualWidth < 540;
         if (narrow == compact) return;

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -190,7 +191,7 @@ internal partial class ProductPanel
         refresh.ToolTip = command;
         DockPanel.SetDock(refresh, Dock.Right);
         title.Children.Add(refresh);
-        title.Children.Add(DayBoxIcons.Label("날씨", DayBoxIcons.WeatherSun, bold: true));
+        title.Children.Add(DayBoxIcons.WidgetLabel("날씨", DayBoxIcons.WeatherSun, HomeWidgetKind.Weather));
         panel.Children.Add(title);
 
         var now = DateTimeOffset.UtcNow;
@@ -198,10 +199,16 @@ internal partial class ProductPanel
         if (forecast is { } reading)
         {
             var main = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-            main.Children.Add(DayBoxIcons.Badge(WeatherIcon(reading.Current.Code)));
-            main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 27, Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold });
+            var icon = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(8),
+                VerticalAlignment = VerticalAlignment.Center, Child = DayBoxIcons.Draw(WeatherIcon(reading.Current.Code), 21, "SuccessBrush") };
+            icon.SetResourceReference(Border.BackgroundProperty, "SuccessFill");
+            main.Children.Add(icon);
+            main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 32, Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold });
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             labels.Children.Add(new TextBlock { Text = WeatherForecast.Condition(reading.Current.Code), FontWeight = FontWeights.Bold });
+            if (reading.Daily.FirstOrDefault(day => day.LocalTime.Date == reading.Today(now)) is { } today &&
+                (today.High is not null || today.Low is not null))
+                labels.Children.Add(WeatherDetail($"최고 {Temperature(today.High)} · 최저 {Temperature(today.Low)}"));
             labels.Children.Add(WeatherDetail(stale ? "마지막 조회 위치" : "현재 위치"));
             main.Children.Add(labels);
             panel.Children.Add(main);

@@ -19,6 +19,7 @@ try
     ProjectLauncherTests.ContinueAfterMissingTarget();
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
     WidgetLayoutsSurviveRestartAndRestore(folder);
+    DefaultClockRespectsSavedHomeLayout(folder);
     CrowdedLayoutSurvivesRestore(folder);
     DeckLayoutSavesAsOneTransaction(folder);
     BackupFormatTests.UpgradeV2AndReadItsBackup(folder);
@@ -212,12 +213,36 @@ static void WidgetLayoutsSurviveRestartAndRestore(string folder)
     }
     using var other = new CalendarStore(Path.Combine(folder, "widget-target.db"));
     other.SaveTheme(new(DayBoxTheme.Dark));
+    var localWidgets = other.ReadHomeWidgets();
     using (var input = other.OpenBackup(backupPath)) other.RestoreBackup(input, full: false);
-    Check(other.ReadTheme().Mode == DayBoxTheme.Dark && other.ReadHomeWidgets().All(widget => widget.WideCell is null),
+    Check(other.ReadTheme().Mode == DayBoxTheme.Dark && other.ReadHomeWidgets().SequenceEqual(localWidgets),
         "다른 PC에서 가져오기는 이 PC의 테마와 위젯 배치를 유지함");
     using (var input = other.OpenBackup(backupPath)) other.RestoreBackup(input, full: true);
     Check(other.ReadTheme().Mode == DayBoxTheme.Light && other.ReadHomeWidgets()[0] == agent,
         "전체 복원은 테마와 위젯 배치를 복원함");
+}
+
+static void DefaultClockRespectsSavedHomeLayout(string folder)
+{
+    var path = Path.Combine(folder, "clock-layout.db");
+    using (var store = new CalendarStore(path))
+    {
+        var widgets = store.ReadHomeWidgets();
+        HomeWidgetKind[] order = [HomeWidgetKind.Clock, HomeWidgetKind.Agenda, HomeWidgetKind.Weather,
+            HomeWidgetKind.Agents, HomeWidgetKind.PcResources, HomeWidgetKind.Favorites, HomeWidgetKind.Note];
+        var wide = WidgetGrid.Arrange(widgets, wide: true);
+        var narrow = WidgetGrid.Arrange(widgets, wide: false);
+        Check(widgets.Select(widget => widget.Kind).SequenceEqual(order) &&
+              wide.Take(3).SequenceEqual([new(0, 0, 2, 4), new(2, 0, 2, 4), new(4, 0, 2, 4)]) &&
+              narrow.All(cell => cell.X == 0 && cell.Width == 3) && WidgetGrid.CanApply(widgets),
+            "기본 홈의 시계·일정·날씨가 넓은 첫 줄과 좁은 한 열에 배치됨");
+
+        store.SaveHomeWidgets(widgets.Where(widget => widget.Kind != HomeWidgetKind.Clock).ToArray());
+    }
+
+    using var reopened = new CalendarStore(path);
+    Check(reopened.ReadHomeWidgets().All(widget => widget.Kind != HomeWidgetKind.Clock),
+        "홈에서 제거한 시계가 재실행 시 자동으로 추가되지 않음");
 }
 
 static void CrowdedLayoutSurvivesRestore(string folder)

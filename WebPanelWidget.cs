@@ -54,10 +54,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
         actions.Children.Add(open);
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
-        var title = DayBoxIcons.Label(site.Title, site.Symbol);
-        title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
-        title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
-        title.VerticalAlignment = VerticalAlignment.Center;
+        var title = DayBoxIcons.WidgetLabel(site.Title, site.Symbol, site.Kind);
         header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(notice, Dock.Bottom);

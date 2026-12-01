@@ -133,17 +133,8 @@
                 </DockPanel>
                 <DockPanel x:Name="HomePage" Grid.Row="1" Visibility="Collapsed" Margin="4">
                     <StackPanel x:Name="HomeHeader" DockPanel.Dock="Top">
-                            <DockPanel x:Name="HomeTitleRow" Margin="0,4,0,7">
-                            <StackPanel x:Name="HomeHeaderClock" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
-                                        TextElement.FontSize="16" TextElement.FontWeight="SemiBold">
-                                <TextBlock x:Name="HomeDate" Foreground="{DynamicResource MutedBrush}" Margin="0,0,12,0"
-                                           AutomationProperties.AutomationId="HomeDate" />
-                                <TextBlock x:Name="HomeClock" Typography.NumeralAlignment="Tabular"
-                                           AutomationProperties.AutomationId="HomeClock" />
-                            </StackPanel>
                             <TextBlock x:Name="HomeHeading" Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
+                                       TextTrimming="CharacterEllipsis" Margin="0,4,0,7" />
                         <WrapPanel x:Name="WidgetEditToolbar" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,0,0,7">
                             <Button x:Name="EditTabWidgetsButton" Content="위젯 편집" Visibility="Collapsed" Click="EditTabWidgets_Click" />
                             <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
@@ -156,44 +147,57 @@
                     <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
                         <Grid x:Name="HomeCards">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                            <Border x:Name="HomeAgendaCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
+                            <Border x:Name="HomeAgendaCard" Style="{DynamicResource PanelCard}" Padding="10"
                                     AutomationProperties.AutomationId="HomeWidgetAgenda">
                                 <StackPanel>
-                                    <TextBlock Text="오늘 일정" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
+                                    <ContentControl x:Name="WidgetAgendaTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,5" />
                                     <StackPanel x:Name="HomeAgenda" />
-                                    <Button x:Name="TodayAgendaButton" Content="오늘 일정 보기" Style="{DynamicResource PrimaryButton}"
-                                            HorizontalAlignment="Left" Margin="0,7,0,0" Click="HomeAgenda_Click" />
+                                    <Button x:Name="TodayAgendaButton" Content="일정 보기"
+                                            HorizontalAlignment="Left" Margin="0,5,0,0" Padding="7,2" MinHeight="23" Click="HomeAgenda_Click" />
                                     <StackPanel x:Name="HomeNextSection">
-                                        <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,10,0,10" />
-                                        <TextBlock Text="다음 일정" FontSize="15" FontWeight="Bold" Margin="0,0,0,5" />
+                                        <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,5,0,5" />
+                                        <TextBlock Text="다음 일정" FontSize="13" FontWeight="Bold" Margin="0,0,0,3" />
                                         <Border x:Name="HomeNextBadge" Padding="8,4" CornerRadius="6" HorizontalAlignment="Left">
                                             <TextBlock x:Name="HomeNext" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
                                         </Border>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="HomeFavoritesCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
+                            <Border x:Name="HomeFavoritesCard" Style="{DynamicResource PanelCard}" Padding="10"
                                     AutomationProperties.AutomationId="HomeWidgetFavorites">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,7">
-                                        <Button DockPanel.Dock="Right" Content="덱 열기" Click="Deck_Click" Margin="2,0,0,0" />
-                                        <TextBlock Text="즐겨찾기" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                                        <Button DockPanel.Dock="Right" Content="Deck" Click="Deck_Click" Margin="2,0,0,0" Padding="7,2" MinHeight="23" />
+                                        <ContentControl x:Name="WidgetFavoritesTitle" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock x:Name="NoFavorites" Text="Deck에서 즐겨찾기를 지정하세요." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
-                                    <UniformGrid x:Name="HomeFavorites" Columns="2" />
-                                </StackPanel>
+                                    <TextBlock x:Name="NoFavorites" DockPanel.Dock="Top" Text="Deck에서 즐겨찾기를 지정하세요." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <UniformGrid x:Name="HomeFavorites" Columns="1" VerticalAlignment="Top" />
+                                    </ScrollViewer>
+                                </DockPanel>
                             </Border>
-                            <Border x:Name="HomeClockCard" Style="{DynamicResource PanelCard}" VerticalAlignment="Top"
+                            <Border x:Name="HomeClockCard" Style="{DynamicResource PanelCard}" Padding="10"
                                     AutomationProperties.AutomationId="HomeWidgetClock">
-                                <StackPanel>
-                                    <ContentControl x:Name="WidgetClockTitle" FontSize="16" FontWeight="Bold" />
-                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
-                                        <TextBlock x:Name="WidgetClock" FontSize="28" FontWeight="SemiBold"
-                                                   Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime" />
+                                <Grid>
+                                    <Viewbox MaxWidth="105" MaxHeight="105" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                             StretchDirection="DownOnly" IsHitTestVisible="False" Opacity=".15">
+                                        <Grid Width="105" Height="105">
+                                            <Ellipse Stroke="{DynamicResource WidgetSkyBrush}" />
+                                            <Ellipse Stroke="{DynamicResource WidgetSkyBrush}" Margin="16" />
+                                            <Ellipse Stroke="{DynamicResource WidgetSkyBrush}" Margin="33" />
+                                        </Grid>
                                     </Viewbox>
-                                    <TextBlock x:Name="WidgetClockDate" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0"
-                                               Visibility="Collapsed" />
-                                </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <ContentControl x:Name="WidgetClockTitle" />
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="WidgetClock" FontSize="31" FontWeight="Bold"
+                                                       Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="WidgetClockTime"><Run x:Name="ClockHourMinute"/><Run x:Name="ClockSeconds" Foreground="{DynamicResource WidgetSkyBrush}"/></TextBlock>
+                                        </Viewbox>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                            <TextBlock x:Name="WidgetClockDate" Foreground="{DynamicResource MutedBrush}" />
+                                        </Viewbox>
+                                    </StackPanel>
+                                </Grid>
                             </Border>
                         </Grid>
                     </ScrollViewer>
@@ -202,7 +206,7 @@
                               Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
                               Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
                         <TextBlock Text="이 탭에 위젯을 담아보세요" FontSize="16" FontWeight="Bold" TextAlignment="Center" />
-                        <TextBlock Text="오늘 일정, AI 에이전트, 즐겨찾기 등을 선택할 수 있습니다." TextWrapping="Wrap"
+                        <TextBlock Text="오늘 일정, AI Usage, 즐겨찾기 등을 선택할 수 있습니다." TextWrapping="Wrap"
                                    TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="6,6,6,10" />
                         <Button Content="＋ 위젯 고르기" AutomationProperties.Name="위젯 고르기" HorizontalAlignment="Center" Click="AddHomeWidget_Click" />
                     </StackPanel>

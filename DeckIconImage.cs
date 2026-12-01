@@ -34,7 +34,6 @@ internal static class DeckIconImage
 
     public static string FromProgram(string path)
     {
-        if (!File.Exists(path)) return Automatic;
         try
         {
             var interfaceId = typeof(IShellItemImageFactory).GUID;

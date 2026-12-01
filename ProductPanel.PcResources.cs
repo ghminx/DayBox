@@ -16,6 +16,7 @@ internal partial class ProductPanel
     private static readonly (PcMetric Metric, string Label)[] ResourceChoices =
         [(PcMetric.Cpu, "CPU"), (PcMetric.Gpu, "GPU"), (PcMetric.Vram, "VRAM"), (PcMetric.Ram, "RAM"), (PcMetric.Disk, "드라이브")];
     private StackPanel? resourcePanel;
+    private WrapPanel? resourceDrives;
     private PcMetric shownMetrics;
     private WidgetSize resourceSize;
     private PcMetric sampledMetrics;
@@ -23,6 +24,7 @@ internal partial class ProductPanel
     private PcResourceSnapshot? lastSnapshot;
     private ResourceTemperatures temperatures = ResourceTemperatures.Empty;
     private DriveUsage[] drives = [];
+    private DriveUsage[] displayedDrives = [];
     private sealed record DriveUsage(string Name, long Used, long Total);
     private readonly List<(TextBlock Group, TextBlock Name, TextBlock Value, TextBlock Detail, ProgressBar Bar)> resourceRows = [];
 
@@ -31,14 +33,15 @@ internal partial class ProductPanel
         shownMetrics = metrics;
         resourceSize = size ?? WidgetSize.Medium;
         var content = new StackPanel();
-        var title = DayBoxIcons.Label("PC 자원", DayBoxIcons.Metrics);
-        title.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 16.0);
-        title.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
-        title.Margin = new Thickness(0, 0, 0, 5);
+        var title = DayBoxIcons.WidgetLabel("PC 자원", DayBoxIcons.Metrics, HomeWidgetKind.PcResources);
         content.Children.Add(title);
         resourcePanel = new StackPanel();
+        Grid.SetIsSharedSizeScope(resourcePanel, true);
+        resourceDrives = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        displayedDrives = [];
         resourceRows.Clear();
         content.Children.Add(resourcePanel);
+        content.Children.Add(resourceDrives);
         if (lastSnapshot is { } snapshot && sampledMetrics == metrics) RenderResources(snapshot);
         else resourcePanel.Children.Add(Detail("측정 중…"));
         var card = new Border { Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
@@ -57,6 +60,8 @@ internal partial class ProductPanel
         if (resourceSampling is not null && sampledMetrics == shownMetrics) return;
         StopResourceSampling();
         resourcePanel.Children.Clear();
+        resourceDrives?.Children.Clear();
+        displayedDrives = [];
         resourceRows.Clear();
         resourcePanel.Children.Add(Detail("측정 중…"));
         resourceSampling = new CancellationTokenSource();
@@ -155,11 +160,21 @@ internal partial class ProductPanel
             Add("GPU", null, "외장 그래픽 없음", "#46CDA4");
         if (shownMetrics.HasFlag(PcMetric.Ram))
             AddCapacity("RAM", snapshot.RamUsed, snapshot.RamTotal, "#E985B7");
-        for (var driveIndex = 0; driveIndex < drives.Length; driveIndex++)
+        if (resourceDrives is { } chips && !displayedDrives.SequenceEqual(drives))
         {
-            var drive = drives[driveIndex];
-            AddCapacity(drive.Name, drive.Used, (ulong)drive.Total, driveIndex % 2 == 0 ? "#8599CF" : "#A58BD6",
-                driveIndex == 0 ? "드라이브" : null);
+            chips.Children.Clear();
+            displayedDrives = drives;
+            foreach (var drive in drives)
+            {
+                var percent = 100d * drive.Used / drive.Total;
+                var caption = Capacity(drive.Used, (ulong)drive.Total);
+                var label = new TextBlock { Text = $"{drive.Name}   {percent:0}%", FontSize = 11, FontWeight = FontWeights.SemiBold };
+                var chip = new Border { Child = label, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
+                    Margin = new Thickness(0, 0, 5, 3), ToolTip = caption };
+                chip.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+                AutomationProperties.SetName(chip, $"{drive.Name} 사용량 {percent:0}% · {caption}");
+                chips.Children.Add(chip);
+            }
         }
         while (resourceRows.Count > index)
         {
@@ -169,12 +184,17 @@ internal partial class ProductPanel
 
         void AddCapacity(string label, double? used, ulong? total, string tone, string? group = null)
         {
+            var percent = total is > 0 ? used / total * 100 : null;
+            var detail = percent is { } ? Capacity(used, total) : "";
+            Add(label, percent, detail, tone, group);
+        }
+
+        static string Capacity(double? used, ulong? total)
+        {
             const double gib = 1024d * 1024 * 1024;
             var unit = total is >= (1UL << 40) ? "TiB" : "GiB";
             var divisor = unit == "TiB" ? gib * 1024 : gib;
-            var percent = total is > 0 ? used / total * 100 : null;
-            var detail = percent is { } ? $"{used / divisor:0.0} / {total / divisor:0.0} {unit}" : "";
-            Add(label, percent, detail, tone, group);
+            return $"{used / divisor:0.0} / {total / divisor:0.0} {unit}";
         }
 
         void Add(string label, double? percent, string detail, string tone, string? group = null, string? hint = null)
@@ -190,7 +210,7 @@ internal partial class ProductPanel
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
                 line.ColumnDefinitions.Add(new ColumnDefinition());
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(37) });
-                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "ResourceDetail" });
                 var name = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
                 line.Children.Add(name);
                 var bar = new ProgressBar { MinHeight = 6, Height = 6, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };

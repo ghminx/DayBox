@@ -7,6 +7,8 @@
     <SolidColorBrush x:Key="CalendarEventBrush" Color="#E0E3E7" />
     <SolidColorBrush x:Key="MutedBrush" Color="#CDC3E4" />
     <SolidColorBrush x:Key="AccentBrush" Color="#9D8AFF" />
+    <SolidColorBrush x:Key="WidgetSkyBrush" Color="#A5D9FA" />
+    <SolidColorBrush x:Key="WidgetAmberBrush" Color="#F5CC90" />
     <SolidColorBrush x:Key="FocusBrush" Color="#D3C4FF" />
     <SolidColorBrush x:Key="SuccessBrush" Color="#B8F2D4" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#FFC0CB" />
@@ -15,6 +17,10 @@
     <SolidColorBrush x:Key="RaisedBrush" Color="#282C30" />
     <SolidColorBrush x:Key="ScrollBrush" Color="#6E7681" />
     <SolidColorBrush x:Key="SuccessFill" Color="#224239" />
+
+    <Style TargetType="Window">
+        <Setter Property="Icon" Value="pack://application:,,,/DayBox;component/Assets/daybox.ico" />
+    </Style>
 
     <Style x:Key="ScrollPage" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False"/>

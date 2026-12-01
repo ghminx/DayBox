@@ -27,6 +27,7 @@ internal partial class ProductPanel
     {
         homeWidgets = store.ReadHomeWidgets();
         homeTimer.Tick += (_, _) => UpdateHomeTime();
+        HomeFavoritesCard.SizeChanged += (_, e) => HomeFavorites.Columns = e.NewSize.Width >= 320 ? 2 : 1;
         Loaded += (_, _) => UpdateResourceSampling();
         Unloaded += (_, _) => StopResourceSampling();
         Dispatcher.ShutdownStarted += (_, _) => StopResourceSampling();
@@ -62,7 +63,7 @@ internal partial class ProductPanel
 
     private void UpdateHomeTimer()
     {
-        homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible;
+        UpdateHomeTick();
         UpdateResourceSampling();
         UpdateAgentSampling();
         UpdateWeatherSampling();
@@ -70,10 +71,16 @@ internal partial class ProductPanel
         UpdateDeckAudio();
     }
 
+    private void UpdateHomeTick()
+    {
+        var clockVisible = HomeClockCard.Parent is not null;
+        homeTimer.Interval = TimeSpan.FromSeconds(clockVisible ? 1 : 15);
+        homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible &&
+            (clockVisible || HomeAgendaCard.Parent is not null);
+    }
+
     private void UpdateDeckAndHomeLayout()
     {
-        var contentWidth = Math.Max(0, ActualWidth - 32);
-        HomeFavorites.Columns = contentWidth < 355 ? 1 : 2;
         var columns = Math.Max(1, (int)((ActualWidth - 44) / 136));
         if (DeckTiles.ColumnDefinitions.Count != columns) ArrangeDeckTiles(columns);
     }
@@ -83,10 +90,10 @@ internal partial class ProductPanel
         var tab = ActiveUserTab;
         HomeHeading.Text = tab?.Name ?? "Home";
         HomeHeading.ToolTip = tab?.Name;
-        HomeHeaderClock.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
         LayoutHomeWidgets();
         UpdateHomeTime(refreshAgenda: true);
         if (HomeFavoritesCard.Parent is not null) RenderHomeFavorites();
+        UpdateHomeTick();
     }
 
     private void RenderHomeFavorites()
@@ -128,13 +135,14 @@ internal partial class ProductPanel
     private void UpdateHomeTime(bool refreshAgenda = false)
     {
         var now = DateTime.Now;
-        HomeClock.Text = now.ToString("HH:mm:ss", Korean);
         if (HomeClockCard.Parent is not null)
         {
-            WidgetClock.Text = HomeClock.Text;
-            WidgetClock.FontSize = clockSize switch { WidgetSize.Small => 21, WidgetSize.Large => 36, _ => 28 };
-            WidgetClockDate.Visibility = clockSize is WidgetSize.Medium or WidgetSize.Large ? Visibility.Visible : Visibility.Collapsed;
-            WidgetClockDate.Text = clockSize == WidgetSize.Large ? now.ToString("yyyy년 M월 d일 dddd", Korean) : now.ToString("M월 d일 dddd", Korean);
+            ClockHourMinute.Text = now.ToString("HH:mm", Korean);
+            ClockSeconds.Text = now.ToString(":ss", Korean);
+            WidgetClock.FontSize = clockSize == WidgetSize.Large ? 43 : 31;
+            ClockSeconds.FontSize = Math.Round(WidgetClock.FontSize * .54);
+            var dateFormat = clockSize switch { WidgetSize.Large => "yyyy년 M월 d일 dddd", WidgetSize.Medium => "M월 d일 dddd", _ => "M월 d일" };
+            WidgetClockDate.Text = now.ToString(dateFormat, Korean);
         }
         if (refreshAgenda || now < agendaRefreshedAt || now.Date != agendaRefreshedAt.Date ||
             now - agendaRefreshedAt >= TimeSpan.FromSeconds(15))
@@ -144,18 +152,32 @@ internal partial class ProductPanel
     private void RenderHomeAgenda(DateTime now)
     {
         agendaRefreshedAt = now;
-        HomeDate.Text = now.ToString("M월 d일 dddd", Korean);
         if (HomeAgendaCard.Parent is null) return;
         var today = now.Date;
         var items = store.ReadSchedules(today, today.AddDays(1));
+        var next = store.ReadNextSchedule(now);
         HomeAgenda.Children.Clear();
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
         var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 5, _ => 2 };
-        foreach (var item in items.Take(visibleCount)) HomeAgenda.Children.Add(Detail(Describe(item, today)));
-        TodayAgendaButton.Content = items.Count > visibleCount ? $"오늘 일정 보기 · 외 {items.Count - visibleCount}건" : "오늘 일정 보기";
+        foreach (var item in items.Take(visibleCount))
+        {
+            var row = new DockPanel();
+            var badge = new Border { Child = row, Margin = new Thickness(0, 0, 0, 2), Padding = new Thickness(6, 2, 6, 2),
+                CornerRadius = new CornerRadius(6), ToolTip = Describe(item, today) };
+            badge.SetResourceReference(Border.BackgroundProperty, item.Id == next?.Id ? "SelectionBrush" : "PanelBrush");
+            var time = new TextBlock
+            {
+                Text = item.AllDay ? "종일" : item.Start.Date == today ? item.Start.ToString("HH:mm", Korean) : "계속",
+                Width = 42
+            };
+            time.SetResourceReference(ForegroundProperty, item.Id == next?.Id ? "AccentBrush" : "MutedBrush");
+            row.Children.Add(time);
+            row.Children.Add(new TextBlock { Text = item.Text.Split('\n', 2)[0].TrimEnd(), TextTrimming = TextTrimming.CharacterEllipsis });
+            HomeAgenda.Children.Add(badge);
+        }
+        TodayAgendaButton.Content = items.Count > visibleCount ? $"일정 보기 · +{items.Count - visibleCount}" : "일정 보기";
         TodayAgendaButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeNextSection.Visibility = agendaSize == WidgetSize.Small ? Visibility.Collapsed : Visibility.Visible;
-        var next = store.ReadNextSchedule(now);
         HomeNextBadge.SetResourceReference(Border.BackgroundProperty, next is null ? "CardBrush" : "SuccessFill");
         HomeNext.SetResourceReference(ForegroundProperty, next is null ? "MutedBrush" : "SuccessBrush");
         HomeNext.Text = next is null ? "예정된 일정이 없습니다." :
@@ -315,9 +337,9 @@ internal partial class ProductPanel
 
     private static Button TileButton(DeckEntry entry, bool centered, out TextBlock status)
     {
-        var row = new StackPanel { Orientation = centered ? Orientation.Vertical : Orientation.Horizontal };
-        var icon = DeckDialogs.Icon(entry, centered ? 30 : 31, tile: centered);
-        icon.Margin = centered ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 8, 0);
+        Panel row = centered ? new StackPanel() : new DockPanel();
+        var icon = DeckDialogs.Icon(entry, centered ? 30 : 25, tile: centered);
+        icon.Margin = centered ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 6, 0);
         if (centered) icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(icon);
@@ -327,13 +349,15 @@ internal partial class ProductPanel
         label.Children.Add(heading);
         var missing = DeckRunner.HasPath(entry.Action) && !(entry.Action == DeckAction.Folder
             ? System.IO.Directory.Exists(entry.Target) : System.IO.File.Exists(entry.Target));
-        status = new TextBlock { Text = missing ? "대상 확인 필요" : DeckDescription(entry), FontSize = 11, TextWrapping = TextWrapping.Wrap,
+        status = new TextBlock { Text = missing ? "대상 확인 필요" : DeckDescription(entry), FontSize = 11,
+            TextWrapping = centered ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
             FontWeight = FontWeights.Normal, Margin = new Thickness(0, 3, 0, 0), TextAlignment = heading.TextAlignment };
         status.SetResourceReference(ForegroundProperty, missing ? "ErrorBrush" : "MutedBrush");
         label.Children.Add(status);
         row.Children.Add(label);
         var button = new Button { Content = row, ToolTip = entry.Target.Length == 0 ? entry.Name : entry.Target,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = centered ? 102 : 67, Margin = new Thickness(3), Padding = new Thickness(8) };
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = centered ? 102 : 42,
+            Margin = new Thickness(centered ? 3 : 2), Padding = new Thickness(centered ? 8 : 4) };
         if (centered)
         {
             button.Background = DeckDialogs.TileFill(entry.Color);

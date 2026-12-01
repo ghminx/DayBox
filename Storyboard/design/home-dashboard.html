@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DayBox · Home 디자인 시안</title>
+  <style>
+    @font-face {font-family:NanumSquare; src:url("../assets/fonts/NanumSquareR.ttf") format("truetype"); font-weight:400; font-display:swap}
+    @font-face {font-family:NanumSquare; src:url("../assets/fonts/NanumSquareB.ttf") format("truetype"); font-weight:600; font-display:swap}
+    @font-face {font-family:NanumSquare; src:url("../assets/fonts/NanumSquareEB.ttf") format("truetype"); font-weight:700; font-display:swap}
+    :root {
+      color-scheme:dark; --page:#0f1114; --panel:#16191d; --surface:#1e2228; --inset:#171b20;
+      --edge:#343942; --text:#f1f3f7; --muted:#aab4c3; --lav:#bca9fe; --mint:#94dfc4;
+      --sky:#a5d9fa; --amber:#f5cc90; --rose:#f1abc2; --shadow:#090a0e88;
+      font:14px NanumSquare,"Malgun Gothic","Segoe UI",sans-serif;
+    }
+    :root[data-theme="light"] {
+      color-scheme:light; --page:#e9edf0; --panel:#f3f5f7; --surface:#fff; --inset:#f5f7fa;
+      --edge:#d9dfe6; --text:#202632; --muted:#566273; --lav:#6547ae; --mint:#23775b;
+      --sky:#23688e; --amber:#88580e; --rose:#943454; --shadow:#273c5618;
+    }
+    * {box-sizing:border-box}
+    body {
+      margin:0; color:var(--text); background:
+        radial-gradient(ellipse at 22% 16%,color-mix(in srgb,var(--lav) 8%,transparent),transparent 29rem),
+        radial-gradient(ellipse at 80% 27%,color-mix(in srgb,var(--mint) 6%,transparent),transparent 32rem),var(--page);
+    }
+    button {font:inherit; color:inherit; cursor:pointer}
+    button:focus-visible,a:focus-visible {outline:2px solid var(--lav); outline-offset:3px}
+    a {color:inherit}
+    main {max-width:1296px; margin:auto; padding:35px 40px 52px}
+    h1,h2,h3,p {margin:0}
+    svg {width:18px; height:18px; flex:none; vertical-align:middle}
+    .titlebar,.window-head,.section-head {display:flex; align-items:center; justify-content:space-between; gap:12px}
+    .titlebar {padding-bottom:18px}
+    .titlebar h1 {font-size:14px; font-weight:700}
+    .titlebar p {font-size:12px; color:var(--muted); margin-top:5px}
+    .segments {display:flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--edge); border-radius:11px; background:var(--inset)}
+    .segments button,.tabs span {padding:7px 11px; border:0; border-radius:7px; background:none; white-space:nowrap}
+    .segments button[aria-pressed="true"],.tabs .active {background:color-mix(in srgb,var(--lav) 16%,var(--surface)); color:var(--lav); font-weight:700}
+    .window {border:1px solid var(--edge); border-radius:21px; overflow:hidden; background:var(--panel); box-shadow:0 18px 70px var(--shadow)}
+    .window-head {padding:13px 20px; border-bottom:1px solid var(--edge)}
+    .brand,.tabs,.window-tools {display:flex; gap:8px; align-items:center}
+    .brand {font-weight:700; letter-spacing:-.03em; font-size:17px}
+    .brand img {width:27px; height:27px}
+    .tabs {gap:3px; margin-right:auto; color:var(--muted); font-size:12px}
+    .window-tools {color:var(--muted); gap:12px}
+    .window-tools svg {width:16px; height:16px}
+    .window-body {padding:18px 20px 20px}
+    .home-title {display:flex; justify-content:space-between; align-items:center; margin-bottom:14px}
+    .home-title h2 {font-size:24px; letter-spacing:-.045em}
+    .home-title a {text-decoration:none; display:inline-flex; align-items:center; gap:6px; color:var(--lav); font-size:12px; padding:7px 10px; border:1px solid var(--edge); border-radius:8px}
+    .home-title a svg {width:14px; height:14px}
+    .board {display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:12px}
+    .board>article {grid-column:span 4}
+    .board>article:is(.ai,.favorites) {grid-column:span 7}
+    .board>article:is(.pc,.note) {grid-column:span 5}
+    .widget {
+      --accent:var(--lav); position:relative; display:flex; flex-direction:column; min-width:0; overflow:hidden;
+      padding:14px 15px; border:1px solid color-mix(in srgb,var(--edge) 85%,var(--accent));
+      border-radius:15px; background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 8%,var(--surface)),var(--surface) 66%);
+    }
+    .widget-head {display:flex; align-items:center; gap:8px; z-index:1; min-width:0; margin-bottom:12px}
+    .widget-head h3 {font-size:14px; font-weight:700}
+    .sig {display:grid; place-items:center; width:25px; height:25px; border-radius:7px; color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,transparent)}
+    .sig svg {width:15px; height:15px}
+    .widget .meta,.subtle,.soft {color:var(--muted)}
+    .widget .meta {margin-left:auto; white-space:nowrap; font-size:11px}
+    .clock {--accent:var(--sky)}
+    .agenda {--accent:var(--lav)}
+    .weather,.smart {--accent:var(--mint)}
+    .note {--accent:var(--amber)}
+    .map {--accent:var(--sky)}
+    .mono {font:700 1em "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.025em}
+    .clockface {position:relative; flex:1; display:grid; align-content:center; min-height:82px; isolation:isolate}
+    .clockface::after {
+      content:""; z-index:-1; position:absolute; right:-13px; top:-13px; width:142px; aspect-ratio:1; border-radius:50%;
+      background:repeating-radial-gradient(circle,transparent 0 16px,color-mix(in srgb,var(--sky) 11%,transparent) 17px 18px,transparent 19px 24px);
+      mask-image:linear-gradient(120deg,transparent 22%,#000 90%);
+    }
+    .clock time {font-size:clamp(29px,6vw,51px); line-height:1}
+    .clock time small {font-size:.51em; margin-left:3px; color:var(--accent)}
+    .clock p {margin-top:8px; color:var(--muted); font-size:13px}
+    .agenda-list,.session-list {display:grid; gap:5px; margin:0; padding:0; list-style:none}
+    .agenda-list li,.session-list li {display:flex; align-items:center; gap:10px; min-width:0; padding:7px 8px; border-radius:8px; background:var(--inset)}
+    .agenda-list time {color:var(--lav); min-width:38px; font-size:12px}
+    .agenda-list li:first-child {background:color-mix(in srgb,var(--lav) 12%,var(--surface))}
+    .agenda-list b,.session-list b,.shortcut b {overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px}
+    .agenda-list .subtle {margin-left:auto; font-size:11px; white-space:nowrap}
+    .conditions {display:flex; align-items:center; gap:12px; flex:1}
+    .conditions .sun {width:44px; height:44px; display:grid; place-items:center; border-radius:12px; background:color-mix(in srgb,var(--mint) 13%,transparent); color:var(--mint)}
+    .conditions .sun svg {width:27px; height:27px}
+    .conditions strong {font-size:42px; line-height:1}
+    .conditions div {display:grid; gap:4px}
+    .conditions div small {color:var(--muted); font-size:11px}
+    .forecast {display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding-top:7px}
+    .forecast span {display:grid; justify-items:center; gap:3px; border-top:1px solid var(--edge); padding-top:5px; font-size:11px; color:var(--muted)}
+    .forecast b {color:var(--text); white-space:nowrap}
+    .quota {display:grid; align-items:center; grid-template-columns:130px minmax(0,1fr); gap:13px; flex:1}
+    .gauge {
+      position:relative; isolation:isolate; justify-self:center; width:120px; aspect-ratio:1; border-radius:50%;
+      display:grid; align-content:center; justify-items:center;
+      background:conic-gradient(from 225deg,var(--lav) 0 44deg,var(--mint) 65deg,color-mix(in srgb,var(--edge) 76%,transparent) 65deg 270deg,transparent 270deg);
+    }
+    .gauge::after {content:""; position:absolute; inset:6px; z-index:-1; border-radius:50%; background:var(--surface)}
+    .gauge .mono {font-size:34px}
+    .gauge small {font-size:11px; color:var(--muted)}
+    .quota-body {min-width:0; display:grid; gap:8px}
+    .quota-body p {font-size:12px}
+    .session-list li {padding:6px 8px}
+    .session-list svg {width:13px; height:13px; color:var(--accent)}
+    .session-list .soft {margin-left:auto; white-space:nowrap; font-size:11px}
+    .session-list .now {color:var(--mint)}
+    .meters {display:grid; gap:7px}
+    .meter {display:grid; grid-template-columns:45px minmax(0,1fr) 33px 90px; align-items:center; gap:7px; font-size:12px}
+    .meter .track {height:6px; border-radius:10px; background:var(--edge); overflow:hidden}
+    .meter .track::after {content:""; display:block; width:var(--level); height:100%; border-radius:10px; background:var(--tone)}
+    .meter .mono,.meter .subtle {text-align:right; white-space:nowrap}
+    .meter .subtle {font-size:11px}
+    .drives {display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px}
+    .drives span {display:flex; justify-content:space-between; align-items:center; gap:4px; padding:6px 8px; background:var(--inset); border-radius:7px; font-size:11px; color:var(--muted)}
+    .drives b {color:var(--text)}
+    .shortcuts {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px}
+    .shortcut {display:flex; gap:7px; align-items:center; min-width:0; padding:7px; background:var(--inset); border:1px solid var(--edge); border-radius:9px}
+    .shortcut span:last-child {display:grid; gap:2px; min-width:0}
+    .shortcut small {font-size:10px; color:var(--muted)}
+    .note-lines {display:grid; gap:7px; padding-left:9px; border-left:2px solid var(--amber); font-size:12px; line-height:1.3}
+    .note-lines span {color:var(--muted)}
+    .gallery {margin-top:37px; scroll-margin:16px}
+    .section-head {margin-bottom:12px}
+    .section-head h2 {font-size:22px; letter-spacing:-.035em}
+    .section-head p {margin-top:5px; font-size:12px; color:var(--muted)}
+    .specimens {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+    .specimens .widget {min-height:158px}
+    .specimens .clock time {font-size:40px}
+    .specimens .meter {grid-template-columns:39px minmax(0,1fr) 30px 75px; gap:5px}
+    .specimens .shortcuts {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .specimens .size-medium {display:none}
+    .specimens[data-density="medium"] .size-medium {display:grid}
+    .specimens[data-density="small"] {grid-template-columns:repeat(4,minmax(0,1fr))}
+    .specimens[data-density="small"] .widget {min-height:134px}
+    .specimens[data-density="small"] :is(.size-large,.at-least-medium),
+    .specimens[data-density="medium"] .size-large {display:none}
+    .specimens[data-density="small"] .quota {grid-template-columns:85px minmax(0,1fr)}
+    .specimens[data-density="small"] .gauge {width:76px}
+    .specimens[data-density="small"] .gauge .mono {font-size:25px}
+    .specimens[data-density="small"] .meter {grid-template-columns:39px minmax(0,1fr) 30px}
+    .specimens[data-density="small"] .meter .subtle {display:none}
+    .map-canvas {position:relative; min-height:65px; overflow:hidden; border-radius:9px; border:1px solid var(--edge); background:var(--inset)}
+    .map-canvas svg {width:100%; height:69px; display:block}
+    .map-label {position:absolute; right:6px; bottom:6px; border-radius:6px; padding:4px 6px; background:var(--panel); font-size:10px; color:var(--sky)}
+    .route {display:flex; gap:6px; align-items:center; margin-top:7px; font-size:12px}
+    .route .soft {margin-left:auto; white-space:nowrap}
+    .devices {display:grid; gap:5px}
+    .device {display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; background:var(--inset); font-size:12px}
+    .device svg {color:var(--mint); width:14px; height:14px}
+    .switch {margin-left:auto; border:1px solid var(--edge); border-radius:12px; background:var(--surface); padding:3px 8px; min-width:40px; min-height:27px; color:var(--muted); font-size:11px}
+    .switch[aria-pressed="true"] {color:var(--mint); background:color-mix(in srgb,var(--mint) 15%,var(--inset))}
+    @media (max-width:940px) {
+      main {padding:22px}
+      .board>article {grid-column:span 6}
+      .board>article:is(.ai,.pc,.favorites,.note) {grid-column:span 6}
+      .specimens,.specimens[data-density="small"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @media (max-width:680px) {
+      main {padding:14px}
+      .window-head,.window-body {padding-inline:12px}
+      .board,.specimens,.specimens[data-density="small"] {grid-template-columns:1fr}
+      .board>article:nth-child(n) {grid-column:auto}
+      .window-tools {display:none}
+      .titlebar,.section-head {align-items:flex-start; flex-wrap:wrap}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="titlebar">
+      <div><h1>DayBox · Home 디자인 시안</h1><p>화면의 수치와 기기 상태는 예시입니다.</p></div>
+      <div class="segments" id="theme" role="group" aria-label="시안 테마">
+        <button type="button" data-theme-value="dark" aria-pressed="true">다크</button>
+        <button type="button" data-theme-value="light" aria-pressed="false">화이트</button>
+      </div>
+    </div>
+    <section class="window" aria-label="Home 배치 예시">
+      <header class="window-head">
+        <div class="brand"><img src="../assets/daybox-mark.svg" alt="">DayBox</div>
+        <div class="tabs"><span class="active">Home</span><span>Calendar</span><span>Deck</span></div>
+        <div class="window-tools" id="window-tools" aria-hidden="true"></div>
+      </header>
+      <div class="window-body">
+        <div class="home-title"><h2>Home</h2><a href="#gallery">위젯별 시안 ↓</a></div>
+        <div class="board" id="board"></div>
+      </div>
+    </section>
+    <section class="gallery" id="gallery">
+      <header class="section-head">
+        <div><h2>위젯별 시안</h2><p>카드 크기에 따라 보이는 정보량을 확인할 수 있습니다.</p></div>
+        <div class="segments" id="density" role="group" aria-label="카드 표시 단계">
+          <button type="button" data-size="small" aria-pressed="false">작게</button>
+          <button type="button" data-size="medium" aria-pressed="false">보통</button>
+          <button type="button" data-size="large" aria-pressed="true">크게</button>
+        </div>
+      </header>
+      <div class="specimens" id="specimens" data-density="large"></div>
+    </section>
+  </main>
+  <script>
+    const paths = {
+      clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2",
+      calendar:"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M3 10h18 M7 3v4 M17 3v4 M8 14h2 M14 14h2 M8 17h2",
+      cloud:"M8 17a4 4 0 1 1 .4-8A5.3 5.3 0 0 1 18.6 11 3 3 0 0 1 18 17Z M16 5V3 M21 6l1-1",
+      spark:"M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z",
+      meter:"M4 5v15h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5",
+      star:"M12 3l2.8 6.1 6.7.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.7-.8z",
+      note:"M4 4h16v11l-5 5H4Z M15 20v-5h5 M8 9h8 M8 13h4",
+      pin:"M20 9c0 5-8 12-8 12S4 14 4 9a8 8 0 1 1 16 0z M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+      house:"M3 11l9-7 9 7v9H3Z M10 20v-6h4v6",
+      folder:"M3 6h7l2 2h8v11H3Z", code:"m9 7-5 5 5 5 m6-10 5 5-5 5 M13 5l-2 14",
+      web:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18-5-5-5-13 0-18z",
+      plus:"M12 5v14 M5 12h14", settings:"M12 3l2 2 3 .2 1 3 2 2-.3 3-2 2-.2 3-3 1-2 2-3-.3-2-2-3-.2-1-3-2-2 .3-3 2-2 .2-3 3-1z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+      more:"M5 12h.1 M12 12h.1 M19 12h.1", bulb:"M9 18h6 M10 21h4 M8 14a6 6 0 1 1 8 0l-1 2H9Z",
+      plug:"M8 4v5 M16 4v5 M6 9h12v2a6 6 0 0 1-12 0z M12 17v4", device:"M5 7h14v10H5z M8 20h8"
+    };
+    const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+    const badge = name => `<span class="sig">${icon(name)}</span>`;
+    const widget = (name, label, glyph, content, meta = "") => `<article class="widget ${name}">
+      <header class="widget-head">${badge(glyph)}<h3>${label}</h3>${meta ? `<span class="meta">${meta}</span>` : ""}</header>
+      ${content}</article>`;
+    const list = (entries, className) => `<ul class="${className}">${entries.join("")}</ul>`;
+    const session = (text, state, extra = "") => `<li class="at-least-medium ${extra}">${icon("code")}<b>${text}</b><span class="soft ${state === "진행 중" ? "now" : ""}">${state}</span></li>`;
+    const forecast = (entries, extra) => `<div class="forecast ${extra}">${entries.map(([day, temp]) => `<span>${day}<b>${temp}°</b></span>`).join("")}</div>`;
+    const meter = (label, level, tone, info) => `<div class="meter" style="--level:${level}%;--tone:var(--${tone})"><b>${label}</b><span class="track" aria-hidden="true"></span><span class="mono">${level}%</span><small class="subtle">${info}</small></div>`;
+    const shortcut = (glyph, title, type, extra = "") => `<div class="shortcut ${extra}">${badge(glyph)}<span><b>${title}</b><small>${type}</small></span></div>`;
+    const device = (glyph, name, on, extra = "") => `<div class="device ${extra}">${icon(glyph)}<b>${name}</b><button type="button" class="switch" aria-pressed="${on}" aria-label="${name} 제어 시연">${on ? "켜짐" : "꺼짐"}</button></div>`;
+    const map = `<div class="map-canvas"><svg viewBox="0 0 320 80" preserveAspectRatio="none" aria-label="서울역에서 덕수궁까지의 예시 지도">
+        <path d="M0 58C33 54 52 72 95 61s41-18 89-11 72 3 136-16" stroke="var(--sky)" stroke-opacity=".19" stroke-width="15" fill="none"/>
+        <path d="M0 16L320 64M54 0L75 80M120 0L132 80M187 0L167 80M251 0L237 80M5 47L312 13" stroke="var(--edge)" stroke-width="4" fill="none"/>
+        <path d="M82 58L104 45 127 40 167 40 175 23 206 19" stroke="var(--sky)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="82" cy="58" r="4" fill="var(--sky)"/><circle cx="206" cy="19" r="5" fill="var(--mint)"/>
+      </svg><span class="map-label">경로 예시</span></div>`;
+    const cards = {
+      clock: () => widget("clock","시계","clock",
+        '<div class="clockface"><time class="mono" datetime="10:42:18">10:42<small>:18</small></time><p><span class="size-large">2026년 </span>12월 1일<span class="at-least-medium"> 화요일</span></p></div>'),
+      agenda: () => widget("agenda","오늘 일정","calendar",list([
+        '<li><time class="mono">14:00</time><b>기획 리뷰</b><span class="subtle">다음</span></li>',
+        '<li class="at-least-medium"><time class="mono">16:30</time><b>프로젝트 정리</b></li>',
+        '<li class="size-large"><time class="mono">18:00</time><b>주간 메모 작성</b></li>'
+      ],"agenda-list")),
+      weather: (home) => widget("weather","날씨","cloud",
+        `<div class="conditions"><span class="sun">${icon("cloud")}</span><strong class="mono">7°</strong><div><b>구름 조금</b><small>최고 10° · 최저 2°</small></div></div>
+        ${home ? "" : forecast([["11시",7],["12시",8],["13시",9],["14시",10],["15시",9],["16시",8]],"size-medium")}
+        ${home ? "" : forecast([["오늘",10],["수",9],["목",8],["금",10],["토",12],["일",11],["월",8]],"size-large")}`),
+      ai: () => widget("ai","AI Usage","spark",
+        `<div class="quota"><div class="gauge"><strong class="mono">24%</strong><small>주간 사용량</small></div>
+        <div class="quota-body"><b>Codex</b><p class="soft">재설정 · 12월 7일 08:32</p>
+        ${list([session("DayBox 위젯 검토","진행 중"),session("Deck 아이콘 정리","최근 완료","size-large")],"session-list")}</div></div>`),
+      pc: () => widget("pc","PC 자원","meter",
+        `<div class="meters">${meter("CPU",12,"sky","48 °C")}${meter("GPU",7,"mint","30 °C")}
+        ${meter("VRAM",15,"amber","3.5 / 24 GB")}${meter("RAM",43,"rose","26 / 62 GB")}</div>
+        <div class="drives at-least-medium"><span><b>C:</b>61% 사용</span><span><b>D:</b>73% 사용</span></div>`),
+      favorites: () => widget("favorites","즐겨찾기","star",
+        `<div class="shortcuts">${shortcut("folder","프로젝트 폴더","폴더")}${shortcut("code","VS Code","앱")}${shortcut("web","프로젝트 위키","웹 주소","at-least-medium")}</div>`),
+      note: () => widget("note","스티커 메모","note",
+        '<div class="note-lines"><b>리뷰 전 확인</b><span class="at-least-medium">위젯 크기별 문구와 여백 맞추기</span><span class="size-large">화이트 테마에서 강조색 대비 확인</span></div>'),
+      map: () => widget("map","네이버 지도","pin",
+        `${map}<div class="route at-least-medium"><b>서울역 → 덕수궁</b><span class="soft">자동차 · 12분 예시</span></div>`,"사용자 탭"),
+      smart: () => widget("smart","SmartThings","house",
+        `<div class="devices">${device("bulb","작업실 조명",true)}${device("plug","책상 플러그",false,"at-least-medium")}${device("device","거실 공기청정기",true,"size-large")}</div>`,"사용자 탭")
+    };
+    document.querySelector("#window-tools").innerHTML = ["plus","settings","more"].map(icon).join("");
+    document.querySelector("#board").innerHTML = ["clock","agenda","weather","ai","pc","favorites","note"].map(key => cards[key](true)).join("");
+    const specimens = document.querySelector("#specimens");
+    specimens.innerHTML = Object.values(cards).map(card => card(false)).join("");
+    document.querySelector("#theme").addEventListener("click", event => {
+      const selected = event.target.closest("[data-theme-value]");
+      if (!selected) return;
+      document.documentElement.dataset.theme = selected.dataset.themeValue;
+      markSelection(selected);
+    });
+    document.querySelector("#density").addEventListener("click", event => {
+      const selected = event.target.closest("[data-size]");
+      if (!selected) return;
+      specimens.dataset.density = selected.dataset.size;
+      markSelection(selected);
+    });
+    specimens.addEventListener("click", event => {
+      const control = event.target.closest(".switch");
+      if (!control) return;
+      const enabled = control.getAttribute("aria-pressed") !== "true";
+      control.setAttribute("aria-pressed", enabled);
+      control.textContent = enabled ? "켜짐" : "꺼짐";
+    });
+    function markSelection(selected) {
+      for (const button of selected.parentElement.children) button.setAttribute("aria-pressed", button === selected);
+    }
+  </script>
+</body>
+</html>

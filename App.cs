@@ -37,6 +37,8 @@ internal sealed class App : Application
         Set("TextBrush", "#25282C", "#F1F2F4");
         Set("MutedBrush", "#59616A", "#B2BAC4");
         Set("AccentBrush", "#694EAF", "#B7A3F1");
+        Set("WidgetSkyBrush", "#23688E", "#A5D9FA");
+        Set("WidgetAmberBrush", "#88580E", "#F5CC90");
         Set("OnAccentBrush", "#FFFFFF", "#211933");
         Set("SelectionBrush", "#EEE8F8", "#362D48");
         Set("FocusBrush", "#8C70D0", "#A890EE");
