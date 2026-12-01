@@ -24,6 +24,9 @@ const glyphs = {
   move:"<path d='M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3'/>",
   database:"<ellipse cx='12' cy='5' rx='8' ry='3'/><path d='M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0'/>",
   monitor:"<rect x='3' y='4' width='18' height='13' rx='2'/><path d='M9 21h6m-3-4v4'/>",
+  battery:"<rect x='2' y='6' width='18' height='12' rx='2'/><path d='M22 10v4M6 10v4m4-4v4m4-4v4'/>",
+  keyboard:"<rect x='2' y='6' width='20' height='12' rx='2'/><path d='M6 10h.01m4 0h.01m4 0h.01m4 0h.01M6 14h.01m4 0h8'/>",
+  mouse:"<rect x='6' y='2' width='12' height='20' rx='6'/><path d='M12 6v4'/>",
   columns:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M14 4v16'/>",
   reset:"<path d='M4 11a8 8 0 1 1 2 7M4 5v6h6'/>",
   folder:"<path d='M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
@@ -93,6 +96,7 @@ const scenarios = [
   ["home","home","홈","오늘 일정과 위젯","즐겨찾기를 실행하거나 AI 세션을 눌러 시연 결과를 확인하세요."],
   ["processes","metrics","프로세스 위젯","앱별 CPU와 메모리","앱 이름을 눌러 개별 프로세스를 펼치고, ⋯에서 앱 닫기와 작업 끝내기를 시연할 수 있습니다."],
   ["brightness","sun","화면 밝기","모니터별 밝기와 단축키","모니터별 슬라이더를 움직이거나 단축키를 지정해 보세요."],
+  ["batteries","battery","무선 기기 배터리","키보드·마우스·헤드셋 잔량","연결 방식과 배터리 잔량을 확인하세요."],
   ["calendar","calendar","달력","이어 보기와 일정 편집","날짜를 선택하거나 더블클릭해 일정을 작성하세요. ‘외 N건’에서 하루치 일정을 볼 수 있습니다."],
   ["deck","grid","Deck","버튼 실행과 편집","‘이전 자료’ 버튼으로 경로 오류를 확인하고 ‘Deck 편집’에서 버튼을 다시 지정하세요."],
   ["settings","tune","표시 설정","달력 외형과 홈 위젯","배경·글자·간격을 바꿔 미리 보고 적용하세요. 위젯 표시와 순서도 조정할 수 있습니다."],
@@ -117,12 +121,14 @@ const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","�
   ai:["spark","AI Usage"],system:["metrics","PC 자원"],note:["editor","스티커 메모"],
   processes:["metrics","프로세스"],
   brightness:["sun","화면 밝기"],
+  batteries:["battery","무선 기기 배터리"],
   "weather-summary":["sun","날씨"],
   map:["globe","네이버 지도"],smart:["home","SmartThings"]};
 const widgetDescriptions = {agenda:"오늘과 다음 일정",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
   brightness:"연결된 화면의 밝기와 밝기 단축키",
+  batteries:"연결된 무선 기기의 배터리 잔량",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
   map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
 const widgetOptions = {
@@ -145,8 +151,7 @@ const processApps = [
   {icon:"taskmgr", name:"작업 관리자", count:1, cpu:3.2, memory:106}
 ];
 const processMetrics = [["cpu","CPU"],["memory","메모리"]];
-const processPreviewWidgets = [{key:"processes"}];
-const brightnessPreviewWidgets = [{key:"brightness"}];
+const standaloneWidgets = new Set(["processes","brightness","batteries"]);
 const brightnessExamples = [
   {id:"dell", name:"DELL S2725QC", level:50},
   {id:"tfg", name:"TFG27U06P2", level:35},
@@ -524,6 +529,19 @@ function brightnessCard() {
       </div>`).join("") : '<p class="muted">밝기를 조절할 수 있는 화면이 없습니다.</p>'}
     </div></section>`;
 }
+function batteryCard() {
+  const devices = [["AULA F108Pro V2","keyboard",80],["무선 마우스","mouse",45],["SteelSeries Arctis Nova 5","headphones",15]];
+  return `<section class="card battery-card">
+    ${cardHeading("무선 기기 배터리","battery",iconButton("배터리 새로고침","battery-refresh","reset"))}
+    <div class="battery-rows" role="region" aria-label="기기 배터리 목록" tabindex="0">
+      ${devices.map(([name,glyph,level])=>`<div class="battery-device">
+        <div class="battery-device-head">${mark(glyph)}<b title="${name}">${name}</b><strong>${level}%</strong></div>
+        <progress aria-label="${name} 배터리" value="${level}" max="100" data-level="${level<=20?"low":level<60?"mid":"high"}"></progress>
+        <small>USB 동글</small>
+      </div>`).join("")}
+    </div>
+  </section>`;
+}
 function showBrightnessShortcuts() {
   const options = currentBrightnessShortcuts();
   const choices = [["all","모든 지원 화면"],...brightnessDisplays.filter(display=>display.level!==null).map(display=>[display.id,display.name])];
@@ -877,6 +895,7 @@ function widgetShape(widget,band) {
   if(large)return {w:cols,h:band==="wide"?7:6};
   if(widget.key==="processes")return {w:cols,h:8};
   if(widget.key==="brightness")return {w:cols,h:7};
+  if(widget.key==="batteries")return {w:3,h:7};
   if(widget.key==="clock")return {w:2,h:3};
   if(band==="narrow")return {w:cols,h:widget.key==="ai"?4:5};
   return {w:widget.span===2?cols:3,h:widget.key==="agenda"?7:5};
@@ -939,6 +958,7 @@ function renderWidgetGrid(widgets) {
 function widgetCard(widget) {
   if(widget.key==="processes")return processCard();
   if(widget.key==="brightness")return brightnessCard();
+  if(widget.key==="batteries")return batteryCard();
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
@@ -1077,11 +1097,10 @@ function render() {
   renderNav();
   renderHead();
   const page = scene === "layout" ? layoutView : scene;
-  const view = {home:renderHome,processes:()=>`<div class="panel-page">${renderWidgetGrid(processPreviewWidgets)}</div>`,
-    brightness:()=>`<div class="panel-page">${renderWidgetGrid(brightnessPreviewWidgets)}</div>`,
-    calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
+  const view = {home:renderHome,calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
   const custom = currentPage(page);
-  canvas.innerHTML = custom ? renderUserPage(custom) : (view[page] || renderHome)();
+  canvas.innerHTML = custom ? renderUserPage(custom) : standaloneWidgets.has(page)
+    ? `<div class="panel-page">${renderWidgetGrid([{key:page}])}</div>` : (view[page] || renderHome)();
   const isTab = !editing && (custom || ["home","calendar","deck"].includes(page));
   canvas.setAttribute("role",isTab ? "tabpanel" : "region");
   if (isTab) canvas.setAttribute("aria-labelledby",`tab-${page}`);
@@ -1134,7 +1153,7 @@ function updateGeometry() {
   if(surface && surface.dataset.band!==band){
     widgetGesture=null;
     const route=scene==="layout"?layoutView:scene;
-    const widgets=route==="processes" ? processPreviewWidgets : route==="brightness" ? brightnessPreviewWidgets :
+    const widgets=standaloneWidgets.has(route) ? [{key:route}] :
       widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
     surface.outerHTML=renderWidgetGrid(widgets);
   }
@@ -1187,7 +1206,7 @@ function navigate(target, updateHash = true) {
   }
   if (editing && target !== "layout") finishLayout(false,false);
   if (target === "layout") {
-    layoutView = ["home","calendar","deck","processes","brightness"].includes(last) || currentPage(last) ? last : layoutView;
+    layoutView = ["home","calendar","deck"].includes(last) || standaloneWidgets.has(last) || currentPage(last) ? last : layoutView;
     if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode};}
   }
   if (target !== last && target !== "layout" && last !== "layout") pageEdit = false;
@@ -1782,6 +1801,7 @@ const actions={
   "widget-gallery":()=>{const page=activeWidgetPage();if(page)showGallery(page);},
   "brightness-shortcuts":showBrightnessShortcuts,
   "brightness-refresh":()=>notice("시연용 화면 밝기를 확인했습니다."),
+  "battery-refresh":()=>notice("시연용 배터리 잔량을 확인했습니다."),
   "brightness-key-clear":({index})=>{
     const input=dialog.querySelector(`[data-brightness-key="${index}"]`);
     input.value=input.dataset.keyValue="";input.focus();

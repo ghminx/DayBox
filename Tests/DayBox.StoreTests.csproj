@@ -16,6 +16,7 @@
     <Compile Include="../WeatherForecast.cs" />
     <Compile Include="../WindowsProcessSampler.cs" />
     <Compile Include="../WindowsBrightness.cs" />
+    <Compile Include="../WindowsPeripheralBattery.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 </Project>

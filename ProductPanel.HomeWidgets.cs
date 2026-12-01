@@ -14,6 +14,7 @@ internal partial class ProductPanel
     private HomeWidget[] homeWidgets = [];
     private readonly Dictionary<HomeWidgetKind, WebPanelWidget> webWidgets = [];
     private ProcessWidget? processWidget;
+    private BatteryWidget? batteryWidget;
     private HomeWidget[]? widgetDraft;
     private const string WidgetSpaceError = "넓은 배치 또는 좁은 배치에 공간이 부족합니다. 카드 위치나 크기를 조절해 주세요.";
     private HomeWidget[] EditedWidgets => widgetDraft ?? ActiveUserTab?.Widgets ?? homeWidgets;
@@ -111,6 +112,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
                 HomeWidgetKind.Processes => processWidget ??= new ProcessWidget(),
                 HomeWidgetKind.Brightness => brightnessWidget ??= new BrightnessWidget(brightness, () => OpenBrightnessShortcuts()),
+                HomeWidgetKind.Batteries => batteryWidget ??= new BatteryWidget(),
                 _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
@@ -142,11 +144,16 @@ internal partial class ProductPanel
         UpdateWeatherSampling();
         UpdateProcessSampling();
         UpdateBrightnessWidget();
+        UpdateBatteryWidget();
         UpdateWebWidgets();
     }
 
     private void UpdateProcessSampling() => processWidget?.SetActive(IsLoaded && panelVisible &&
         HomePage.Visibility == Visibility.Visible && processWidget.Parent == HomeCards && widgetDraft is null &&
+        settingsSection is null && !editingLayout);
+
+    private void UpdateBatteryWidget() => batteryWidget?.SetActive(IsLoaded && panelVisible &&
+        HomePage.Visibility == Visibility.Visible && batteryWidget.Parent == HomeCards && widgetDraft is null &&
         settingsSection is null && !editingLayout);
 
     private static Border WebWidgetPreview(HomeWidgetKind kind)
@@ -294,6 +301,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Weather => "날씨",
         HomeWidgetKind.Processes => "프로세스",
         HomeWidgetKind.Brightness => "화면 밝기",
+        HomeWidgetKind.Batteries => "무선 기기 배터리",
         _ => WebWidgetSite.For(kind).Title
     };
 
@@ -302,6 +310,7 @@ internal partial class ProductPanel
         if (WebWidgetSite.Find(kind) is { } site) return (DayBoxIcons.Draw(site.Symbol, size), site.Description);
         if (kind == HomeWidgetKind.Weather) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "현재 위치의 기온과 시간별·주간 예보를 표시합니다.");
         if (kind == HomeWidgetKind.Brightness) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "연결된 화면의 밝기와 밝기 단축키를 설정합니다.");
+        if (kind == HomeWidgetKind.Batteries) return (DayBoxIcons.Draw(DayBoxIcons.Battery, size), "연결된 무선 기기의 배터리 잔량을 표시합니다.");
         if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
         var (icon, description) = kind switch
         {

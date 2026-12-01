@@ -57,7 +57,8 @@ internal static class WidgetGrid
                 _ => widget.Kind switch
                 {
                     HomeWidgetKind.Agenda when wide => 7, HomeWidgetKind.Agents when !wide => 4,
-                    HomeWidgetKind.Clock => 3, HomeWidgetKind.Processes => 8, HomeWidgetKind.Brightness => 7, _ => 5
+                    HomeWidgetKind.Clock => 3, HomeWidgetKind.Processes => 8,
+                    HomeWidgetKind.Brightness or HomeWidgetKind.Batteries => 7, _ => 5
                 }
             };
             if (!wide && widget.WideCell is { } reference)

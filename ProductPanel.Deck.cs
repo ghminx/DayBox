@@ -42,9 +42,13 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateBrightnessWidget();
         Unloaded += (_, _) => brightnessWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateBrightnessWidget();
+        Loaded += (_, _) => UpdateBatteryWidget();
+        Unloaded += (_, _) => batteryWidget?.SetActive(false);
+        LayoutEditor.IsVisibleChanged += (_, _) => UpdateBatteryWidget();
         Dispatcher.ShutdownStarted += (_, _) =>
         {
             processWidget?.SetActive(false);
+            batteryWidget?.SetActive(false);
             foreach (var widget in webWidgets.Values) widget.Dispose();
         };
         SizeChanged += (_, _) => UpdateWebWidgets();
@@ -76,6 +80,7 @@ internal partial class ProductPanel
         UpdateWeatherSampling();
         UpdateProcessSampling();
         UpdateBrightnessWidget();
+        UpdateBatteryWidget();
         UpdateWebWidgets();
         UpdateDeckAudio();
     }

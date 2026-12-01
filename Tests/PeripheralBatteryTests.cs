@@ -1,0 +1,66 @@
+using DayBox;
+
+internal static class PeripheralBatteryTests
+{
+    internal static void ValidateBatteryReportsAndLayout(string folder)
+    {
+        var keyboard = new byte[33];
+        keyboard[1] = 0x20;
+        keyboard[2] = 1;
+        keyboard[4] = 80;
+        Check(WindowsPeripheralBattery.ParseSonix(keyboard) == (80, false));
+        keyboard[4] = 0;
+        Check(WindowsPeripheralBattery.ParseSonix(keyboard) is null);
+        Check(WindowsPeripheralBattery.ParseSonix([0, 0x20, 1, 0, 80]) is null);
+        keyboard[1] = 0x55;
+        keyboard[2] = 0x10;
+        keyboard[25] = 2;
+        keyboard[26] = 43;
+        Check(WindowsPeripheralBattery.ParseSonixInfo(keyboard) == (43, false));
+
+        var mouse = new byte[17];
+        mouse[0] = 8;
+        mouse[1] = 4;
+        mouse[6] = 100;
+        mouse[7] = 1;
+        Check(WindowsPeripheralBattery.ParseCompX(mouse) == (100, true));
+        mouse[6] = 101;
+        Check(WindowsPeripheralBattery.ParseCompX(mouse) is null);
+
+        var headset = new byte[65];
+        headset[1] = 0xb0;
+        headset[2] = 3;
+        headset[4] = 67;
+        headset[5] = 3;
+        Check(WindowsPeripheralBattery.ParseNova5(headset) == (67, false));
+        headset[2] = 2;
+        Check(WindowsPeripheralBattery.ParseNova5(headset) is null);
+
+        var bluetooth = WindowsPeripheralBattery.SelectBluetoothReadings([
+            ("offline", false, 71, "Offline Keyboard"),
+            ("offline", null, 71, "Offline Keyboard"),
+            ("online", true, null, "Online Headset"),
+            ("online", false, 64, "Online Headset")
+        ]);
+        Check(bluetooth is [{ Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Usb: false }]);
+
+        var path = Path.Combine(folder, "peripheral-layout.db");
+        var widget = new HomeWidget(HomeWidgetKind.Batteries);
+        var tab = new UserTab(Guid.NewGuid(), "배터리", [widget]);
+        using (var store = new CalendarStore(path))
+        {
+            store.SaveHomeWidgets([widget]);
+            store.SaveUserTabsAndPanelState([tab], new(PanelTab.Home, CustomTabId: tab.Id));
+        }
+        using var reopened = new CalendarStore(path);
+        Check(reopened.ReadHomeWidgets() is [{ Kind: HomeWidgetKind.Batteries }]);
+        Check(reopened.ReadPanelConfiguration().Item2 is [{ Widgets: [{ Kind: HomeWidgetKind.Batteries }] }]);
+        Check(WidgetGrid.Arrange([widget], true) is [{ Width: 3, Height: 7 }]);
+        Console.WriteLine("PASS 배터리 보고서 검증, 오프라인 응답 제외, 위젯 배치 재실행 복원");
+    }
+
+    private static void Check(bool passed)
+    {
+        if (!passed) throw new InvalidOperationException("배터리 응답 또는 위젯 저장 규칙 위반");
+    }
+}

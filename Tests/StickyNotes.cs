@@ -29,6 +29,7 @@ try
     await WeatherForecastTests.ReadForecastAndRestoreLayout(folder);
     ProcessWidgetTests.RestoreWidget(folder);
     BrightnessTests.RestoreSettingsAndConvertBrightness(folder);
+    PeripheralBatteryTests.ValidateBatteryReportsAndLayout(folder);
     if (OperatingSystem.IsWindows())
     {
         ProcessWidgetTests.GroupByVerifiedApp();

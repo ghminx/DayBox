@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+test('스토리보드 배터리 카드는 기기별 읽기 전용 잔량과 연결 방식을 표시한다', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../Storyboard/storyboard.js'), 'utf8');
+  const boundary = source.indexOf('document.addEventListener("click"');
+  assert.ok(boundary > 0);
+  const context = vm.createContext({
+    document: {getElementById: () => ({open:false, clientWidth:900})},
+    dayboxWeather: {create: () => ({})},
+    matchMedia: () => ({matches:false})
+  });
+  vm.runInContext(source.slice(0,boundary) + `
+    globalThis.demo = {render: () => widgetCard({key:"batteries"}),
+      standalone: standaloneWidgets.has("batteries")};
+  })();`, context);
+  const markup = context.demo.render();
+  assert.equal(context.demo.standalone, true);
+  assert.equal([...markup.matchAll(/<progress/g)].length, 3);
+  assert.match(markup, /AULA F108Pro V2 배터리" value="80" max="100" data-level="high"/);
+  assert.match(markup, /무선 마우스 배터리" value="45" max="100" data-level="mid"/);
+  assert.match(markup, /SteelSeries Arctis Nova 5 배터리" value="15" max="100" data-level="low"/);
+  assert.match(markup, /USB 동글/);
+  assert.doesNotMatch(markup, /<input/);
+});

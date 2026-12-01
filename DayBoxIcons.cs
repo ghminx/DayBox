@@ -20,6 +20,9 @@ internal static class DayBoxIcons
     internal const string Edit = "M4 16l-1 5 5-1L21 7l-4-4z M14 6l4 4";
     internal const string Database = "M3 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0 M3 6v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0";
     internal const string Monitor = "M3 4h18v13H3z M12 17v4 M8 21h8";
+    internal const string Battery = "M2 6h18v12H2z M22 10v4 M6 10v4 M10 10v4 M14 10v4";
+    internal const string Keyboard = "M2 6h20v12H2z M6 10h1 M10 10h1 M14 10h1 M18 10h1 M6 14h1 M10 14h8";
+    internal const string Mouse = "M12 2a6 6 0 0 1 6 6v8a6 6 0 0 1-12 0V8a6 6 0 0 1 6-6z M12 6v4";
     internal const string Spark = "M12 2l2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z";
     internal const string Refresh = "M20 4v6h-6 M20 10a8 8 0 1 0 0 5";
     internal const string External = "M13 4h7v7 M20 4l-9 9 M20 14v6H4V4h6";
@@ -87,7 +90,7 @@ internal static class DayBoxIcons
     internal static string WidgetAccent(HomeWidgetKind kind) => kind switch
     {
         HomeWidgetKind.Clock or HomeWidgetKind.NaverMap => "WidgetSkyBrush",
-        HomeWidgetKind.Weather or HomeWidgetKind.SmartThings => "SuccessBrush",
+        HomeWidgetKind.Weather or HomeWidgetKind.SmartThings or HomeWidgetKind.Batteries => "SuccessBrush",
         HomeWidgetKind.Note or HomeWidgetKind.Brightness => "WidgetAmberBrush",
         _ => "AccentBrush"
     };
