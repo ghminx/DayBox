@@ -171,12 +171,41 @@ const tileColors = {"#bfa9ff":"라벤더","#9edcf5":"하늘","#b8f2d4":"민트",
 const systemPresets = {
   "메모장":["notepad.exe","notepad"],"계산기":["calc.exe","calculator"],"작업 관리자":["Taskmgr.exe","metrics"],"Windows Terminal":["wt.exe","terminal"]
 };
+const deckBasicTools=Object.entries(systemPresets).map(([name,[target,glyph]])=>[name,target,glyph]);
+const deckTargetExamples = {
+  app:[
+    ["Visual Studio Code","C:\\Demo\\Apps\\Microsoft VS Code\\Code.exe","editor"],
+    ["Google Chrome","C:\\Demo\\Apps\\Google Chrome\\chrome.exe","globe"],
+    ...deckBasicTools
+  ],
+  file:[
+    ["회의 안건.txt","C:\\Demo\\회의안건.txt","file"],
+    ["프로젝트 일정.xlsx","C:\\Demo\\Documents\\프로젝트 일정.xlsx","file"],
+    ["사용 안내.pdf","C:\\Demo\\Documents\\사용 안내.pdf","file"]
+  ],
+  folder:[
+    ["프로젝트 폴더","C:\\Demo\\DayBox","folder"],
+    ["문서","C:\\Demo\\Documents","folder"],
+    ["다운로드","C:\\Demo\\Downloads","folder"]
+  ]
+};
+const deckTargetCopy = {
+  app:["앱 선택"],
+  file:["파일 선택","문서나 사진 같은 파일을 연결된 앱에서 엽니다."],
+  folder:["폴더 선택","선택한 폴더를 파일 탐색기에서 엽니다."]
+};
 const audioDevices = {
   "audio-output":[["speakers","내장 스피커","volume"],["headphones","USB 헤드셋","headphones"],["monitor","모니터 오디오","monitor"]],
   "audio-input":[["microphone","내장 마이크","mic"],["headset","헤드셋 마이크","headphones"],["usb-mic","USB 마이크","mic"]]
 };
 const imageData = value => typeof value === "string" && value.length <= 330000 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value);
-const tileIcon = item => imageData(item.image) ? `<img src="${esc(item.image)}" alt="" draggable="false">` : icon(item.icon);
+const demoProgramIcons=new Map([["chrome.exe","chrome"],["msedge.exe","edge"],["taskmgr.exe","taskmgr"],["explorer.exe","explorer"]]);
+const programIcon = (target="") => demoProgramIcons.get(target.trim().split(/[\\/]/).at(-1).toLowerCase());
+function tileIcon(item) {
+  if(imageData(item.image))return `<img src="${esc(item.image)}" alt="" draggable="false">`;
+  const sample=item.kind==="app" && item.autoIcon && programIcon(item.target);
+  return sample ? `<img src="assets/process-apps/${sample}.png" alt="" draggable="false">` : icon(item.icon);
+}
 
 function homeWidgets(legacyKeys) {
   if(legacyKeys)return legacyKeys.map(key=>({key,span:1}));
@@ -204,9 +233,6 @@ const demoDeck = [
   ["a2","VS Code","app","editor","#9edcf5","Code.exe",true],
   ["a3","프로젝트 위키","url","globe","#b8f2d4","https://example.com",true],
   ["a4","회의 안건","file","file","#ffd9ae","C:\\Demo\\회의안건.txt",false],
-  ["a5","볼륨 +10","volume","volume","#c5b6ff","",false],
-  ["a6","음소거","mute","mute","#eac6ff","",false],
-  ["a7","재생·일시정지","media","play","#b8f2d4","",false],
   ["a8","이전 자료","folder","folder","#ffbdcb","C:\\Missing\\Archive",false,true]
 ];
 
@@ -283,6 +309,7 @@ let presetMode = "wide";
 let dragging = null;
 let deckDragId = null;
 let modalSubmit = null;
+let deckTargetDrafts = new Map();
 let toastTimer;
 let priorFocus;
 let volume = 42;
@@ -682,7 +709,8 @@ function renderLaunchTile(item, mode = "launch") {
   const text = status?.detail ?? (item.missing ? "대상 확인 필요" : item.kind === "volume" ? `${volume}%` :
     item.kind === "mute" ? (mute ? "켜짐" : "꺼짐") : deckKinds[item.kind][0]);
   const tone = status?.kind === "ok" ? "success" : status?.kind === "error" || item.missing ? "fail" : "";
-  return `<button type="button" class="deck-tile" style="--chip:${color(item.color)}" data-action="${mode}" data-id="${esc(item.id)}" aria-label="${esc(item.name)}"${mode==="deck-item"?' draggable="true" aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
+  return `<button type="button" class="deck-tile" style="--chip:${color(item.color)}" data-action="${mode}" data-id="${esc(item.id)}"
+    aria-label="${esc(item.name)}" title="${esc(item.name)}"${mode==="deck-item"?' draggable="true" aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
     <i class="deck-icon">${tileIcon(item.kind === "media" && playing ? {...item,icon:"pause"} : item)}</i>
     <span class="deck-label"><b>${esc(item.name)}</b><small class="${tone}">${esc(text)}</small></span></button>`;
 }
@@ -759,7 +787,7 @@ function openChoice(trigger) {
   const height=popup.getBoundingClientRect().height;
   positionPopup(popup,anchor.left,below<height && above>below ? anchor.top-height-4 : anchor.bottom+4);
   trigger.setAttribute("aria-expanded","true");
-  popup.querySelector('[aria-selected="true"]').focus();
+  popup.querySelector('[aria-selected="true"]').focus({preventScroll:true});
 }
 function setChoice(field,value) {
   const selected=[...field.querySelectorAll(".choice-option")].find(option=>option.dataset.value===value);
@@ -1298,39 +1326,55 @@ function editEvent(date,event) {
 }
 function editDeckItem(item) {
   const kind=item?.kind || "app";
+  const automatic=kind==="app" && (item?.autoIcon ?? !item);
+  deckTargetDrafts=new Map(item ? [[kind,{target:item.target}]] : []);
+  const actions=Object.entries(deckKinds).filter(([key,[,,hasTarget]])=>hasTarget || key==="project" || key===kind)
+    .map(([key,[label,glyph,hasTarget]])=>[key,hasTarget || key==="project" ? label : `${label} (기존)`,glyph]);
   modal(item ? "버튼 편집" : "버튼 추가","",`<form id="deck-form">
-    ${field("버튼 이름",`<input name="name" maxlength="35" required autofocus value="${esc(item?.name)}" placeholder="예: 프로젝트 폴더">`)}
-    <div class="form-grid">
-    ${choiceField("deck-kind","동작",Object.entries(deckKinds).map(([key,[label,glyph]])=>[key,label,glyph]),kind,"kind")}
-    ${choiceField("tool-preset","Windows 기본 도구",[
-      ["","직접 지정","edit"],...Object.entries(systemPresets).map(([label,[,glyph]])=>[label,label,glyph])
-    ],"")}
-    </div>
-    <div id="deck-target" ${deckKinds[kind][2] ? "" : "hidden"}>${field("대상 경로 또는 주소",`<input name="target" maxlength="250" value="${esc(item?.target)}" ${deckKinds[kind][2] ? "required" : ""} placeholder="예: C:\\Demo\\DayBox 또는 https://example.com">`)}</div>
+    ${choiceField("deck-kind","동작",actions,kind,"kind")}
+    <div id="deck-target">${deckTargetFields(kind,item?.target ?? "")}</div>
+    <p id="deck-target-error" class="notice" role="alert" hidden></p>
+    ${field("버튼 이름",`<input name="name" maxlength="35" value="${esc(item?.name)}" placeholder="대상을 고르면 이름이 채워집니다">`)}
     <section id="project-targets" ${kind==="project"?"":"hidden"}><h3>순서대로 열 대상</h3><div id="target-rows">${(item?.targets||[{kind:"app",target:""},{kind:"folder",target:""}]).map(projectRow).join("")}</div>${button("대상 추가","target-add","plus")}</section>
     <div id="volume-setting" ${kind==="volume"?"":"hidden"}>${field("볼륨 변화량 (%)",`<input name="delta" type="number" min="-100" max="100" value="${Number(item?.delta)||10}">`)}</div>
     <div class="tile-designer">
+      <section class="deck-appearance-section deck-icon-fields" aria-labelledby="deck-icon-heading">
+        <h3 id="deck-icon-heading">아이콘</h3><input name="icon" type="hidden" value="${esc(item?.icon||deckKinds[kind][1])}"><input name="image" type="hidden" value="${imageData(item?.image)?esc(item.image):""}"><input name="autoIcon" type="hidden" value="${automatic}">
+        <div class="program-icon-options" id="deck-program-icon">
+          ${button("프로그램 아이콘 자동","program-icon-auto","code","quiet-button",'aria-pressed="false"')}
+          <p id="program-icon-status" class="dialog-note" role="status"></p>
+        </div>
+        <div class="icon-picker">${Object.entries(iconOptions).filter(([key])=>key!=="checklist").map(([key,label])=>iconButton(label,"choose-icon",key,`data-choice="${key}" aria-pressed="false"`)).join("")}</div>
+        <div class="image-tools"><label class="upload-label">이미지 선택<input id="deck-image" type="file" accept="image/*,.ico,.tif,.tiff"></label>${button("이미지 지우기","clear-icon-image","x")}</div>
+      </section>
       <div class="visual-pickers">
-        <fieldset><legend>아이콘</legend><input name="icon" type="hidden" value="${esc(item?.icon||deckKinds[kind][1])}"><input name="image" type="hidden" value="${imageData(item?.image)?esc(item.image):""}">
-        <div class="icon-picker">${Object.entries(iconOptions).map(([key,label])=>iconButton(label,"choose-icon",key,`data-choice="${key}" aria-pressed="false"`)).join("")}</div>
-        <div class="image-tools"><label class="upload-label">이미지 선택<input id="deck-image" type="file" accept="image/*,.ico,.tif,.tiff"></label>${button("이미지 지우기","clear-icon-image","x")}</div></fieldset>
-        <fieldset><legend>타일 색상</legend><div class="swatch-picker">${Object.entries(tileColors).map(([hex,label])=>`<button type="button" class="swatch" style="--swatch:${hex}" data-action="choose-color" data-choice="${hex}" aria-label="${label}" title="${label}" aria-pressed="false"></button>`).join("")}
-        ${colorField("사용자 지정 색상","color",color(item?.color))}</div></fieldset>
-      </div><section class="tile-preview"><h3>버튼 미리보기</h3><div id="tile-preview" inert></div></section>
+        <section class="tile-preview"><h3>버튼 미리보기</h3><div id="tile-preview" inert></div></section>
+        <section class="deck-appearance-section deck-color-fields" aria-labelledby="deck-color-heading"><h3 id="deck-color-heading">타일 색상</h3>
+          <div class="swatch-picker">${Object.entries(tileColors).map(([hex,label])=>`<button type="button" class="swatch" style="--swatch:${hex}" data-action="choose-color" data-choice="${hex}" aria-label="${label}" title="${label}" aria-pressed="false"></button>`).join("")}</div>
+          ${colorField("사용자 지정 색상","color",color(item?.color ?? Object.keys(tileColors)[0]))}</section>
+      </div>
     </div>
     ${check("홈 즐겨찾기","favorite",item?.favorite)}
     <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} 저장</button></div>
-  </form>`,data=>{
+  </form><dialog id="deck-target-picker" class="app-dialog deck-target-picker" aria-labelledby="deck-picker-title"></dialog>`,data=>{
     const name=data.get("name").trim();
     const kind=data.get("kind");
     const target=deckKinds[kind][2] ? data.get("target").trim() : "";
-    if (!name || (deckKinds[kind][2] && !target)) {notice("이름과 대상을 확인하세요.","error");return;}
-    if (kind==="url" && !/^https?:\/\/[^/\s]+/i.test(target)) {notice("http:// 또는 https:// 주소를 입력하세요.","error");return;}
+    if(deckKinds[kind][2] && !target){
+      deckEditorError(kind==="url" ? "열 웹 주소를 입력하세요." : `‘${deckTargetCopy[kind][0]}’에서 대상을 고르세요.`);
+      return;
+    }
+    if(kind==="app" && !/\.(exe|lnk)$/i.test(target) && target!==item?.target){
+      deckEditorError("실행 파일(.exe)이나 Windows 바로가기(.lnk)를 지정하세요.");return;
+    }
+    if(!name){deckEditorError("버튼 이름을 입력하세요.");$("deck-form").elements.name.focus();return;}
+    if(kind==="url" && !/^https?:\/\/[^/\s]+/i.test(target)){deckEditorError("http:// 또는 https:// 주소를 입력하세요.");return;}
     const targets=data.getAll("project-target").map((value,index)=>({target:value.trim(),kind:data.getAll("project-kind")[index]}));
     if(kind==="project" && (targets.length<2 || targets.some(entry=>!entry.target||(entry.kind==="url"&&!/^https?:\/\/[^/\s]+/i.test(entry.target))))){notice("프로젝트 대상 두 개 이상과 웹 주소 형식을 확인하세요.","error");return;}
     const delta=Number(data.get("delta"));
     if(kind==="volume" && (!Number.isInteger(delta)||delta===0||Math.abs(delta)>100)){notice("볼륨 변화량은 0이 아닌 -100~100 사이의 정수를 입력하세요.","error");return;}
     const next={id:item?.id||id(),name,kind,target,icon:data.get("icon"),image:data.get("image"),color:data.get("color"),favorite:data.has("favorite"),missing:/\\missing\\/i.test(target)};
+    if(kind==="app" && data.get("autoIcon")==="true")next.autoIcon=true;
     if(kind==="project") next.targets=targets;
     if(kind==="volume") next.delta=delta;
     const items=deckDraft?.items || state.deck;
@@ -1342,6 +1386,82 @@ function editDeckItem(item) {
   });
   updateTilePreview();
 }
+function deckTargetFields(kind,target) {
+  if(kind==="url")return field("웹 주소",`<input id="deck-target-value" name="target" maxlength="250" inputmode="url"
+    value="${esc(target)}" placeholder="https://example.com">`);
+  if(!Object.hasOwn(deckTargetCopy,kind))return "";
+  const [label,help]=deckTargetCopy[kind];
+  const picker=kind==="app" ? "" : `<input id="deck-native-target" type="file" ${kind==="folder"?"webkitdirectory":""} hidden>`;
+  return `<div class="deck-target-controls${kind==="app"?" deck-target-app":""}">
+    <div class="deck-target-summary">${button(label,"open-deck-target",deckKinds[kind][1],"quiet-button")}
+      <div class="deck-target-caption"><p id="deck-selected-target"></p><p id="deck-selected-path" class="dialog-note"></p></div></div>
+    ${help?`<p class="dialog-note deck-target-help">${help}</p>`:""}
+    <input id="deck-target-value" name="target" type="hidden" value="${esc(target)}">${picker}</div>`;
+}
+function deckEditorError(message) {
+  const error=$("deck-target-error");
+  error.textContent=message;
+  error.hidden=!message;
+}
+function updateDeckTargetDisplay() {
+  const label=$("deck-selected-target");
+  if(!label)return;
+  const target=$("deck-target-value").value.trim(), kind=$("deck-form").elements.kind.value;
+  const example=deckTargetExamples[kind].find(([,path])=>path===target);
+  label.textContent=example?.[0] || target.split(/[/\\]/).filter(Boolean).at(-1) || "선택한 대상 없음";
+  const path=$("deck-selected-path");
+  path.textContent=path.title=target;
+  path.hidden=!target;
+}
+function openDeckTargetPicker() {
+  const kind=$("deck-form").elements.kind.value, picker=$("deck-target-picker");
+  if(kind!=="app"){$("deck-native-target").click();return;}
+  const [label]=deckTargetCopy.app;
+  const options=deckTargetExamples.app.map(([name,path,glyph],index)=>{
+    const sample=programIcon(path);
+    const image=sample ? `<img class="deck-app-icon" src="assets/process-apps/${sample}.png" alt="">` : "";
+    return button(`${image}<span>${esc(name)}<small>${esc(path)}</small></span>`,"select-deck-target",sample ? null : glyph,
+      "gallery-option",`data-target-index="${index}"`);
+  });
+  const group=(title,entries)=>`<section class="deck-target-group"><h3>${title}</h3>${entries.join("")}</section>`;
+  const list=group("Windows 기본 도구",options.slice(-deckBasicTools.length))+
+    group("설치된 앱",options.slice(0,-deckBasicTools.length));
+  picker.innerHTML=`<div class="dialog-content">
+    <header class="dialog-head"><div><h2 id="deck-picker-title">${label}</h2>
+      <p>Windows 기본 도구와 설치된 앱 · 예시 목록</p></div>
+      ${iconButton("닫기","close-deck-target","x")}</header>
+    ${field("검색",'<input id="deck-target-search" type="search" placeholder="이름으로 검색" autofocus>')}
+    <div class="deck-target-list">${list}</div>
+    <p id="deck-target-empty" class="muted" hidden>일치하는 항목이 없습니다.</p>
+    <div class="deck-app-file-controls">
+      ${button("실행 파일 선택","browse-deck-app","folder")}<input id="deck-native-app" type="file" accept=".exe,.lnk" hidden>
+      <p class="notice" id="deck-app-error" role="alert" hidden></p>
+    </div>
+  </div>`;
+  picker.showModal();
+}
+function selectDeckTarget(index) {
+  const [name,target,glyph]=deckTargetExamples.app[index];
+  useDeckTarget(name,target,glyph);
+}
+function useDeckTarget(name,target,glyph) {
+  const form=$("deck-form");
+  const kind=form.elements.kind.value;
+  const nameInput=form.elements.name;
+  if(!nameInput.value.trim() || nameInput.value===nameInput.dataset.suggested){
+    nameInput.value=name;
+    nameInput.dataset.suggested=name;
+  }
+  form.elements.target.value=target;
+  const iconInput=form.elements.icon;
+  if(glyph && kind!=="app" && (iconInput.value===deckKinds[kind][1] || iconInput.value===iconInput.dataset.suggested)){
+    iconInput.value=glyph;
+    iconInput.dataset.suggested=glyph;
+  }
+  updateTilePreview();
+  deckEditorError("");
+  if($("deck-target-picker").open)$("deck-target-picker").close();
+}
 function projectRow(entry={kind:"app",target:""}) {
   const choices=["app","file","folder","url"].map(key=>[key,...deckKinds[key].slice(0,2)]);
   return `<div class="project-row">${choiceField(`project-kind-${id()}`,"종류",choices,entry.kind,"project-kind")}
@@ -1351,17 +1471,31 @@ function projectRow(entry={kind:"app",target:""}) {
 function updateTilePreview() {
   const form=$("deck-form");
   if(!form)return;
-  const {name,kind,icon,color,image}=form.elements;
+  updateDeckTargetDisplay();
+  const {name,kind,icon,color,image,autoIcon}=form.elements;
+  const app=kind.value==="app", automatic=app && autoIcon.value==="true" && !image.value;
+  const target=form.elements.target?.value ?? "";
+  const programOptions=$("deck-program-icon");
+  programOptions.hidden=!app;
+  programOptions.querySelector("button").setAttribute("aria-pressed",String(automatic));
+  $("program-icon-status").textContent=automatic ? (programIcon(target) ? "선택한 프로그램의 아이콘 · 시연" :
+    target.trim() ? "아이콘을 읽을 수 없어 DayBox 기본 아이콘을 표시합니다 · 시연" : "프로그램을 고르면 아이콘을 미리 볼 수 있습니다.") : "";
   if(isColor(color.value))color.closest(".hex-control").querySelector(".hex-swatch").style.backgroundColor=color.value;
-  $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,icon:icon.value,color:color.value,image:image.value},"tile-preview");
-  form.querySelectorAll("[data-action=choose-icon]").forEach(option=>option.setAttribute("aria-pressed",String(!image.value&&option.dataset.choice===icon.value)));
+  $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,target,icon:icon.value,color:color.value,image:image.value,autoIcon:automatic},"tile-preview");
+  form.querySelectorAll("[data-action=choose-icon]").forEach(option=>option.setAttribute("aria-pressed",String(!automatic&&!image.value&&option.dataset.choice===icon.value)));
   form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice===color.value)));
 }
-function updateDeckKind(value, icon = deckKinds[value][1]) {
-  const form=$("deck-form"), kind=deckKinds[value];
-  $("deck-target").hidden=!kind[2];
-  form.elements.target.required=kind[2];
-  form.elements.icon.value=icon;
+function updateDeckKind(value) {
+  const form=$("deck-form");
+  const {target="",name=""}=deckTargetDrafts.get(value) ?? {};
+  const nameInput=form.elements.name;
+  if(nameInput.value===nameInput.dataset.suggested){nameInput.value=name;nameInput.dataset.suggested=name;}
+  $("deck-target").innerHTML=deckTargetFields(value,target);
+  deckEditorError("");
+  const example=deckTargetExamples[value]?.find(([,path])=>path===target);
+  form.elements.icon.value=value==="app" ? deckKinds.app[1] : example?.[2] ?? deckKinds[value][1];
+  form.elements.autoIcon.value=String(value==="app");
+  form.elements.icon.dataset.suggested=form.elements.icon.value;
   $("project-targets").hidden=value!=="project";
   $("volume-setting").hidden=value!=="volume";
   updateTilePreview();
@@ -1371,14 +1505,11 @@ function applyChoice(field,value) {
   const input=setChoice(field,value);
   if(!input || previous===value)return;
   if(input.id==="deck-kind"){
-    setChoice($("tool-preset").closest(".choice-field"),"");
+    if($("deck-target-value")){
+      const name=$("deck-form").elements.name;
+      deckTargetDrafts.set(previous,{target:$("deck-target-value").value,name:name.dataset.suggested});
+    }
     updateDeckKind(value);
-  }else if(input.id==="tool-preset" && value){
-    const form=$("deck-form");
-    form.elements.name.value=value;
-    form.elements.target.value=systemPresets[value][0];
-    setChoice($("deck-kind").closest(".choice-field"),"app");
-    updateDeckKind("app", systemPresets[value][1]);
   }else if(Object.hasOwn(audioDevices,input.id)){
     state.prefs[input.id]=value;
     persist();
@@ -1478,7 +1609,8 @@ function offerRestore(data,name) {
     && (item.endDate===undefined || validDate(item.endDate)&&item.endDate>=item.date)
     && (item.endTime===undefined || item.endTime==="" || /^([01]\d|2[0-3]):[0-5]\d$/.test(item.endTime)))
     ||!valid(data.deck,item=>strings(item,["id","kind","icon","name","target"])&&Object.hasOwn(deckKinds,item.kind)&&Object.hasOwn(iconOptions,item.icon)&&isColor(item.color)
-      && (!item.image||imageData(item.image)) && (item.delta===undefined||(Number.isInteger(item.delta)&&Math.abs(item.delta)<=100&&item.delta!==0))
+      && (!item.image||imageData(item.image)) && (item.autoIcon===undefined || item.kind==="app" && typeof item.autoIcon==="boolean")
+      && (item.delta===undefined||(Number.isInteger(item.delta)&&Math.abs(item.delta)<=100&&item.delta!==0))
       && (item.kind!=="project" || (Array.isArray(item.targets)&&item.targets.length>=2&&item.targets.length<=50
         && item.targets.every(entry=>entry&&["app","file","folder","url"].includes(entry.kind)&&typeof entry.target==="string"&&entry.target.trim().length>0))))
     ||!validPrefs(data.prefs)||!validPages(data.pages)||!Number.isFinite(Date.parse(data.savedAt))||(data.layout && !["x","y","w","h"].every(key=>Number.isFinite(data.layout[key]))))
@@ -1914,7 +2046,12 @@ const actions={
     if(next)focusDeckTile(next.id);
     else canvas.querySelector('[data-action="deck-new"]').focus();
   },
-  "choose-icon":({choice})=>{const form=$("deck-form");form.elements.icon.value=choice;form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
+  "open-deck-target":openDeckTargetPicker,
+  "close-deck-target":()=>$("deck-target-picker").close(),
+  "select-deck-target":({targetIndex})=>selectDeckTarget(Number(targetIndex)),
+  "browse-deck-app":()=>$("deck-native-app").click(),
+  "choose-icon":({choice})=>{const form=$("deck-form");form.elements.icon.value=choice;form.elements.autoIcon.value="false";delete form.elements.icon.dataset.suggested;form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
+  "program-icon-auto":()=>{const form=$("deck-form");form.elements.autoIcon.value="true";form.elements.icon.value=deckKinds.app[1];form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
   "choose-color":({choice})=>{$("deck-form").elements.color.value=choice;updateTilePreview();},
   "clear-icon-image":()=>{$("deck-form").elements.image.value="";$("deck-image").value="";updateTilePreview();},
   "target-add":()=>{const rows=$("target-rows");if(rows.children.length<50)rows.insertAdjacentHTML("beforeend",projectRow());},
@@ -2013,6 +2150,18 @@ document.addEventListener("input",event=>{
   }
   if(scene==="settings"&&canvas.contains(event.target))updatePrefs(event.target);
   if(event.target.closest("#deck-form")&&["name","color"].includes(event.target.name))updateTilePreview();
+  if(event.target.id==="deck-target-value"){
+    updateTilePreview();
+    deckEditorError("");
+  }
+  if(event.target.id==="deck-target-search"){
+    const term=event.target.value.trim().toLowerCase();
+    const list=$("deck-target-picker").querySelector(".deck-target-list");
+    const choices=list.querySelectorAll("button");
+    for(const choice of choices)choice.hidden=!choice.textContent.toLowerCase().includes(term);
+    for(const group of list.querySelectorAll(".deck-target-group"))group.hidden=!group.querySelector("button:not([hidden])");
+    $("deck-target-empty").hidden=Boolean(list.querySelector("button:not([hidden])"));
+  }
   if(event.target.id==="gallery-search"){
     const term=event.target.value.trim().toLowerCase();
     const choices=[...$("gallery-options").children];
@@ -2021,6 +2170,18 @@ document.addEventListener("input",event=>{
   }
 });
 document.addEventListener("change",async event=>{
+  if(["deck-native-app","deck-native-target"].includes(event.target.id)){
+    const file=event.target.files?.[0];
+    if(!file)return;
+    const kind=$("deck-form").elements.kind.value;
+    const name=kind==="folder" ? file.webkitRelativePath.split("/")[0] : file.name;
+    if(!name)return;
+    if(kind==="app"&&!/\.(exe|lnk)$/i.test(name)){
+      const error=$("deck-app-error");error.textContent="실행 파일(.exe) 또는 바로가기(.lnk)를 선택하세요.";
+      error.hidden=false;
+    }else useDeckTarget(kind==="app"?name.replace(/\.(exe|lnk)$/i,""):name,`C:\\Demo\\${name}`);
+    event.target.value="";
+  }
   if(event.target.id==="deck-image"){
     const input=event.target, file=input.files?.[0], form=$("deck-form");
     if(!file)return;
@@ -2033,7 +2194,7 @@ document.addEventListener("change",async event=>{
       const scale=128/Math.max(image.width,image.height), width=image.width*scale,height=image.height*scale;
       field.getContext("2d").drawImage(image,(128-width)/2,(128-height)/2,width,height);
       if(!form.isConnected||input.files?.[0]!==file)return;
-      form.elements.image.value=field.toDataURL("image/png");updateTilePreview();
+      form.elements.image.value=field.toDataURL("image/png");form.elements.autoIcon.value="false";updateTilePreview();
     }catch{if(input.isConnected)notice("이 시연에서 읽을 수 있는 12MB 이하의 이미지를 선택하세요.","error");}
   }
 });

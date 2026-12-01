@@ -16,6 +16,7 @@ internal static class DayBoxIcons
     internal const string Check = "M5 12l4 4L19 6";
     internal const string Tune = "M3 7h18 M3 17h18 M8 4v6 M16 14v6";
     internal const string Grid = "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z";
+    internal const string Gear = "M9.5 3.5h5l.6 2.4 1.1.6 2.4-.7 2.5 4.3-1.8 1.7v1.2l1.8 1.7-2.5 4.3-2.4-.7-1.1.6-.6 2.4h-5l-.6-2.4-1.1-.6-2.4.7-2.5-4.3 1.8-1.7v-1.2L2.9 10.1l2.5-4.3 2.4.7 1.1-.6z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0";
     internal const string Calendar = "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M3 10h18 M7 3v4 M17 3v4 M8 14h2 M14 14h2 M8 17h2";
     internal const string Edit = "M4 16l-1 5 5-1L21 7l-4-4z M14 6l4 4";
     internal const string Database = "M3 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0 M3 6v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0";

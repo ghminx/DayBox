@@ -65,7 +65,7 @@ internal partial class ProductPanel
         DeckAudioHeading.Content = DayBoxIcons.Label("기본 오디오 장치", DayBoxIcons.Headphones, bold: true);
         DeckSpeakerLabel.Content = DayBoxIcons.Label("스피커 · 출력", DayBoxIcons.Speaker);
         DeckMicLabel.Content = DayBoxIcons.Label("마이크 · 입력", DayBoxIcons.Mic);
-        DayBoxIcons.SetButtonLabel(DeckSettingsButton, "Deck 설정", DayBoxIcons.Edit);
+        DayBoxIcons.SetButtonLabel(DeckSettingsButton, "Deck 설정", DayBoxIcons.Gear);
         WidgetAgendaTitle.Content = DayBoxIcons.WidgetLabel("오늘 일정", DayBoxIcons.Calendar, HomeWidgetKind.Agenda);
         WidgetFavoritesTitle.Content = DayBoxIcons.WidgetLabel("즐겨찾기", DayBoxIcons.Star, HomeWidgetKind.Favorites);
         WidgetClockTitle.Content = DayBoxIcons.WidgetLabel("시계", DayBoxIcons.Clock, HomeWidgetKind.Clock);

@@ -361,7 +361,7 @@ internal partial class ProductPanel
         var heading = new TextBlock { Text = entry.Name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = centered ? TextAlignment.Center : TextAlignment.Left };
         label.Children.Add(heading);
-        var missing = DeckRunner.HasPath(entry.Action) && !(entry.Action == DeckAction.Folder
+        var missing = DeckRunner.HasPath(entry.Action) && !(entry.Action == DeckAction.App && DeckTarget.TryInstalledApp(entry.Target, out _)) && !(entry.Action == DeckAction.Folder
             ? System.IO.Directory.Exists(entry.Target) : System.IO.File.Exists(entry.Target));
         status = new TextBlock { Text = missing ? "대상 확인 필요" : DeckDescription(entry), FontSize = 11,
             TextWrapping = centered ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,

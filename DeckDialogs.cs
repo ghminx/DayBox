@@ -6,9 +6,12 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace DayBox;
 
@@ -129,11 +132,12 @@ internal static class DeckDialogs
     {
         var form = new StackPanel { Margin = new Thickness(20) };
         var scroll = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var (window, error) = CalendarDialogs.CreateWindow(entry is null ? "실행 버튼 추가" : "실행 버튼 편집", scroll, 630, null);
+        var (window, error) = CalendarDialogs.CreateWindow(entry is null ? "버튼 추가" : "버튼 편집", scroll, 620, null);
         window.MaxHeight = SystemParameters.WorkArea.Height;
         var name = CalendarDialogs.Input(entry?.Name ?? "");
         name.MaxLength = 64;
-        var action = Select(Actions, nameof(ActionChoice.Label), nameof(ActionChoice.Value), entry?.Action ?? DeckAction.App);
+        var actionChoices = Actions.Where(choice => DeckTarget.CanOpen(choice.Value) || choice.Value == DeckAction.Project || choice.Value == entry?.Action).ToArray();
+        var action = Select(actionChoices, nameof(ActionChoice.Label), nameof(ActionChoice.Value), entry?.Action ?? DeckAction.App);
         var defaultIcon = Actions.First(choice => choice.Value == (entry?.Action ?? DeckAction.App)).Icon;
         var selectedIcon = entry?.Icon ?? DeckIconImage.Automatic;
         var followsActionDefault = entry is null || entry.Icon == defaultIcon || DeckIconImage.IsAutomatic(entry.Icon);
@@ -141,113 +145,127 @@ internal static class DeckDialogs
         var readingIcon = false;
         Button? saveButton = null;
         var selectedColor = entry?.Color ?? Colors[0].Value;
+        var customColor = new DayBoxColorField(selectedColor, "AccentBrush") { Width = 36 };
+        var hex = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold, Margin = new Thickness(8, 0, 0, 0) };
         var iconButtons = new Dictionary<string, Button>();
         var colorButtons = new Dictionary<string, Button>();
         var automaticButton = new Button
         {
-            Content = "프로그램 아이콘 자동", HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(10, 5, 10, 5)
         };
-        AutomationProperties.SetName(automaticButton, "프로그램 아이콘 자동");
+        DayBoxIcons.SetButtonLabel(automaticButton, "프로그램 아이콘 자동", DayBoxIcons.Code);
         var iconStatus = new TextBlock { Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
         iconStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var preview = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        var previewBox = new Border { Child = preview, MinHeight = 118, VerticalAlignment = VerticalAlignment.Center };
-        var favorite = new CheckBox { Content = "홈 즐겨찾기에 표시", Margin = new Thickness(0, 10, 0, 5), IsChecked = entry?.Favorite ?? false };
-        Add("버튼 이름", name);
-        var directTool = new WindowsTool("직접 지정", "", "app");
-        var available = WindowsTools.Where(tool => File.Exists(tool.Executable)).Prepend(directTool);
-        if (FindWindowsTerminal() is { } terminal)
-            available = available.Append(new WindowsTool("Windows Terminal", terminal, "terminal"));
-        var tools = available.ToArray();
-        var preset = Select(tools, nameof(WindowsTool.Label), nameof(WindowsTool.Executable),
-            tools.FirstOrDefault(tool => entry?.Action == DeckAction.App && string.Equals(entry.Target, tool.Executable, StringComparison.OrdinalIgnoreCase))?.Executable ?? "");
-        var selectors = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        selectors.ColumnDefinitions.Add(new ColumnDefinition());
-        selectors.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-        selectors.ColumnDefinitions.Add(new ColumnDefinition());
-        var actionField = new StackPanel();
-        var presetField = new StackPanel();
-        CalendarDialogs.AddField(actionField, "동작", action);
-        CalendarDialogs.AddField(presetField, "Windows 기본 도구", preset);
-        Grid.SetColumn(presetField, 2);
-        selectors.Children.Add(actionField);
-        selectors.Children.Add(presetField);
-        form.Children.Add(selectors);
+        var previewBox = new Border { Child = preview, MinHeight = 103 };
+        var favorite = new CheckBox { Content = "홈 즐겨찾기", Margin = new Thickness(0, 10, 0, 5), IsChecked = entry?.Favorite ?? false };
+        Add("동작", action);
 
         var currentAction = (DeckAction)action.SelectedValue;
         var target = CalendarDialogs.Input(entry?.Target ?? "");
         AutomationProperties.SetName(target, "대상");
-        var (targetInput, browse) = TargetInput(window, target, () => currentAction);
+        string? suggestedName = null;
+        string? selectedAppName = entry?.Action == DeckAction.App && DeckTarget.TryInstalledApp(entry.Target, out _) ? entry.Name : null;
+        var selectedName = new TextBlock { FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var selectedPath = new TextBlock { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+        var browse = CalendarDialogs.DialogButton("앱 선택", () =>
+        {
+            if (currentAction == DeckAction.App)
+            {
+                if (PickInstalledApp(window, target.Text) is not { } picked) return;
+                selectedAppName = picked.Label;
+                SuggestName(picked.Label);
+                target.Text = picked.Executable;
+                RefreshTargetDisplay();
+            }
+            else if (PickLaunchTarget(window, currentAction, target.Text) is { } path) target.Text = path;
+        });
+        browse.Margin = new Thickness(0, 0, 10, 0);
+        browse.VerticalAlignment = VerticalAlignment.Center;
+        selectedPath.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var selectionText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        selectionText.Children.Add(selectedName);
+        selectionText.Children.Add(selectedPath);
+        var summary = new DockPanel();
+        DockPanel.SetDock(browse, Dock.Left);
+        summary.Children.Add(browse);
+        summary.Children.Add(selectionText);
+        var targetHelp = new TextBlock { Margin = new Thickness(0, 6, 0, 0), FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        targetHelp.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var selection = new StackPanel();
+        selection.Children.Add(summary);
+        selection.Children.Add(targetHelp);
+        var targetCard = SectionCard(selection, raised: true);
         var targetLabel = new TextBlock { Margin = new Thickness(0, 2, 0, 3) };
         var targetRow = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        targetRow.Children.Add(targetCard);
         targetRow.Children.Add(targetLabel);
-        targetRow.Children.Add(targetInput);
+        targetRow.Children.Add(target);
         form.Children.Add(targetRow);
+        Add("버튼 이름", name);
         var targets = (entry?.LaunchTargets ?? []).ToList();
         var projectRow = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
         var addTarget = ProjectTargets(window, projectRow, targets);
         form.Children.Add(projectRow);
-        var drafts = new Dictionary<DeckAction, string>();
+        var drafts = new Dictionary<DeckAction, (string Target, string? Name, string? AppName)>();
         RefreshTarget();
         action.SelectionChanged += (_, _) =>
         {
-            drafts[currentAction] = target.Text;
+            drafts[currentAction] = (target.Text, suggestedName, selectedAppName);
             var next = (DeckAction)action.SelectedValue;
             if (followsActionDefault)
                 selectedIcon = next == DeckAction.App ? DeckIconImage.Automatic : Actions.First(choice => choice.Value == next).Icon;
             currentAction = next;
-            var destination = drafts.TryGetValue(currentAction, out var draft) ? draft : currentAction == DeckAction.Volume ? "10" : "";
+            var (destination, suggestion, appName) = drafts.TryGetValue(currentAction, out var draft) ? draft :
+                (currentAction == DeckAction.Volume ? "10" : "", null, null);
+            if (string.IsNullOrWhiteSpace(name.Text) || name.Text == suggestedName) name.Text = suggestion ?? "";
+            suggestedName = suggestion;
+            selectedAppName = appName;
             error.Text = "";
-            if (currentAction != DeckAction.App) preset.SelectedItem = directTool;
             RefreshTarget();
             if (target.Text != destination) target.Text = destination;
             else ReadProgramIcon();
         };
-        var applyingPreset = false;
-        preset.SelectionChanged += (_, _) =>
-        {
-            if (preset.SelectedItem is not WindowsTool { Executable.Length: > 0 } tool) return;
-            applyingPreset = true;
-            action.SelectedValue = DeckAction.App;
-            name.Text = tool.Label;
-            target.Text = tool.Executable;
-            applyingPreset = false;
-            error.Text = "";
-        };
         target.TextChanged += (_, _) =>
         {
-            if (!applyingPreset && preset.SelectedItem is WindowsTool { Executable.Length: > 0 } tool &&
-                !string.Equals(tool.Executable, target.Text, StringComparison.OrdinalIgnoreCase))
-                preset.SelectedItem = directTool;
+            error.Text = "";
+            if (currentAction is DeckAction.File or DeckAction.Folder && Path.IsPathFullyQualified(target.Text))
+                SuggestName(Path.GetFileName(Path.TrimEndingDirectorySeparator(target.Text)));
+            RefreshTargetDisplay();
             if (DeckIconImage.IsAutomatic(selectedIcon)) ReadProgramIcon();
         };
 
         var appearance = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-        appearance.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-        appearance.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         appearance.ColumnDefinitions.Add(new ColumnDefinition());
-        var iconField = new StackPanel();
-        var iconGrid = new WrapPanel();
+        appearance.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+        appearance.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(154) });
+        appearance.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        appearance.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var iconField = new DockPanel();
+        var iconGrid = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) };
+        AutomationProperties.SetName(iconGrid, "기본 아이콘 목록");
         automaticButton.Click += (_, _) =>
         {
             followsActionDefault = true;
             selectedIcon = DeckIconImage.Automatic;
             ReadProgramIcon();
         };
+        DockPanel.SetDock(automaticButton, Dock.Top);
+        DockPanel.SetDock(iconStatus, Dock.Top);
         iconField.Children.Add(automaticButton);
         iconField.Children.Add(iconStatus);
-        CalendarDialogs.AddField(iconField, "DayBox 기본 아이콘", iconGrid);
-        foreach (var option in Icons)
+        foreach (var option in Icons.Where(option => option.Value != "checklist"))
         {
             var button = AppearanceButton(option.Label, Glyph(option, 18), () => ChooseIcon(option.Value));
+            button.MinWidth = button.Width = button.Height = 32;
+            button.Margin = new Thickness(0, 0, 5, 9);
             iconButtons.Add(option.Value, button);
             iconGrid.Children.Add(button);
         }
         var chooseImage = CalendarDialogs.DialogButton("이미지 선택", () =>
         {
-            var file = DayBoxFilePicker.Pick("버튼 아이콘 이미지 선택", DayBoxFilePicker.Mode.OpenFile, window,
-                extensions: [".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif", ".tif", ".tiff"]);
+            var file = PickFile(window, "버튼 아이콘 이미지 선택", "이미지 파일|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.tif;*.tiff");
             if (file is null) return;
             try { ChooseIcon(DeckIconImage.Import(file)); }
             catch (Exception ex) when (DeckIconImage.IsImageError(ex))
@@ -257,30 +275,53 @@ internal static class DeckDialogs
             }
             error.Text = "";
         });
-        var imageControls = new StackPanel { Orientation = Orientation.Horizontal };
+        var imageControls = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         imageControls.Children.Add(chooseImage);
-        imageControls.Children.Add(CalendarDialogs.DialogButton("이미지 지우기", () =>
-            ChooseIcon(Actions.First(choice => choice.Value == currentAction).Icon)));
+        var clearImage = CalendarDialogs.DialogButton("이미지 지우기", () =>
+            ChooseIcon(Actions.First(choice => choice.Value == currentAction).Icon));
+        DayBoxIcons.SetButtonLabel(clearImage, "이미지 지우기", DayBoxIcons.Close);
+        imageControls.Children.Add(clearImage);
+        DockPanel.SetDock(imageControls, Dock.Bottom);
         iconField.Children.Add(imageControls);
-        var colorGrid = new WrapPanel { Margin = new Thickness(0, 0, 0, 5) };
-        CalendarDialogs.AddField(iconField, "타일 색상", colorGrid);
+        iconField.Children.Add(iconGrid);
+        var colorGrid = new UniformGrid { Columns = 4, Width = 120, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5) };
+        AutomationProperties.SetName(colorGrid, "타일 색상 표");
         foreach (var option in Colors)
         {
             var swatch = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(5), Background = ProductPanel.BrushFrom(option.Value) };
             var button = AppearanceButton(option.Label, swatch, () => { selectedColor = option.Value; RefreshAppearance(); });
+            button.MinWidth = button.MinHeight = button.Width = button.Height = 25;
             colorButtons.Add(option.Value, button);
             colorGrid.Children.Add(button);
         }
-        var customColor = new DayBoxColorField(selectedColor, "AccentBrush") { Width = 36, Height = 36 };
-        AutomationProperties.SetName(customColor, "사용자 지정 색");
+        AutomationProperties.SetName(customColor, "사용자 지정 색상");
+        var customColorRow = new StackPanel { Orientation = Orientation.Horizontal };
+        customColorRow.Children.Add(customColor);
+        customColorRow.Children.Add(hex);
         customColor.ColorChanged += (_, _) => { selectedColor = customColor.Value!; RefreshAppearance(); };
-        colorGrid.Children.Add(customColor);
+        var colorField = new StackPanel();
+        colorField.Children.Add(colorGrid);
+        CalendarDialogs.AddField(colorField, "사용자 지정 색상", customColorRow);
         previewBox.SetResourceReference(FrameworkElement.StyleProperty, "PanelCard");
         var previewColumn = new StackPanel();
-        CalendarDialogs.AddField(previewColumn, "버튼 미리보기", previewBox);
+        var previewCard = Section("버튼 미리보기", previewBox, raised: true);
+        previewCard.Margin = new Thickness(0, 0, 0, 9);
+        previewColumn.Children.Add(previewCard);
+        previewColumn.Children.Add(Section("타일 색상", colorField));
         Grid.SetColumn(previewColumn, 2);
-        appearance.Children.Add(iconField);
+        var icons = Section("아이콘", iconField);
+        appearance.Children.Add(icons);
         appearance.Children.Add(previewColumn);
+        appearance.SizeChanged += (_, args) =>
+        {
+            if (!args.WidthChanged) return;
+            var stacked = args.NewSize.Width < 555;
+            appearance.ColumnDefinitions[1].Width = new GridLength(stacked ? 0 : 12);
+            appearance.ColumnDefinitions[2].Width = new GridLength(stacked ? 0 : 154);
+            Grid.SetColumn(previewColumn, stacked ? 0 : 2);
+            Grid.SetRow(previewColumn, stacked ? 1 : 0);
+            previewColumn.Margin = new Thickness(0, stacked ? 9 : 0, 0, 0);
+        };
         form.Children.Add(appearance);
         form.Children.Add(favorite);
         form.Children.Add(error);
@@ -293,7 +334,7 @@ internal static class DeckDialogs
             var title = name.Text.Trim();
             var destination = targetRow.Visibility == Visibility.Visible ? target.Text.Trim() : "";
             var invalid = title.Length == 0 ? "버튼 이름을 입력하세요." : DeckRunner.ValidateTarget(currentAction, destination);
-            if (invalid is not null) { error.Text = invalid; Keyboard.Focus(title.Length == 0 ? name : target); return; }
+            if (invalid is not null) { error.Text = invalid; Keyboard.Focus(title.Length == 0 ? name : DeckRunner.HasPath(currentAction) ? browse : target); return; }
             if (currentAction == DeckAction.Project && targets.Count < 2)
             {
                 error.Text = "프로젝트 런처에 대상을 두 개 이상 추가하세요.";
@@ -357,11 +398,13 @@ internal static class DeckDialogs
             if (saveButton is not null) saveButton.IsEnabled = !readingIcon;
             foreach (var (key, button) in iconButtons) Highlight(button, key == selectedIcon);
             foreach (var (key, button) in colorButtons) Highlight(button, string.Equals(key, selectedColor, StringComparison.OrdinalIgnoreCase));
+            if (customColor.Value != selectedColor) customColor.Value = selectedColor;
+            hex.Text = selectedColor;
             preview.Children.Clear();
             previewBox.Background = TileFill(selectedColor);
             previewBox.BorderBrush = TileTint(selectedColor, "OutlineBrush", .30);
             var sample = new DeckEntry(0, name.Text.Trim(), currentAction, "", selectedIcon, selectedColor, false);
-            preview.Children.Add(Icon(sample, 37, tile: true));
+            preview.Children.Add(Icon(sample, 31, tile: true));
             preview.Children.Add(new TextBlock { Text = sample.Name.Length == 0 ? "버튼 이름" : sample.Name, FontWeight = FontWeights.Bold,
                 Margin = new Thickness(0, 7, 0, 3), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
             preview.Children.Add(new TextBlock { Text = ActionName(currentAction), TextAlignment = TextAlignment.Center });
@@ -397,15 +440,46 @@ internal static class DeckDialogs
         {
             targetLabel.Text = currentAction switch
             {
-                DeckAction.App => "실행 파일 또는 바로가기 (.exe, .lnk)",
-                DeckAction.Url => "웹 주소 (HTTP 또는 HTTPS)",
+                DeckAction.Url => "웹 주소",
                 DeckAction.Volume => "볼륨 변화량 (예: 10 또는 -10)",
                 _ => "대상 경로"
             };
-            browse.Visibility = DeckRunner.HasPath(currentAction) ? Visibility.Visible : Visibility.Collapsed;
+            var (label, glyph, help) = currentAction switch
+            {
+                DeckAction.App => ("앱 선택", DayBoxIcons.Code, ""),
+                DeckAction.Folder => ("폴더 선택", Icons[0].Geometry, "선택한 폴더를 파일 탐색기에서 엽니다."),
+                _ => ("파일 선택", Icons[1].Geometry, "문서나 사진 같은 파일을 연결된 앱에서 엽니다.")
+            };
+            DayBoxIcons.SetButtonLabel(browse, label, glyph);
+            targetHelp.Text = help;
+            targetHelp.Visibility = help.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            summary.HorizontalAlignment = currentAction == DeckAction.App ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            var path = DeckRunner.HasPath(currentAction);
+            targetCard.Visibility = path ? Visibility.Visible : Visibility.Collapsed;
+            target.Visibility = targetLabel.Visibility = path ? Visibility.Collapsed : Visibility.Visible;
+            RefreshTargetDisplay();
             targetRow.Visibility = currentAction is DeckAction.Mute or DeckAction.Media or DeckAction.Project
                 ? Visibility.Collapsed : Visibility.Visible;
             projectRow.Visibility = currentAction == DeckAction.Project ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void SuggestName(string suggestion)
+        {
+            if (suggestion.Length > 0 && (string.IsNullOrWhiteSpace(name.Text) || name.Text == suggestedName))
+                name.Text = suggestedName = suggestion;
+        }
+
+        void RefreshTargetDisplay()
+        {
+            var path = target.Text.Trim();
+            var packaged = DeckTarget.TryInstalledApp(path, out _);
+            var leaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            selectedName.Text = path.Length == 0 ? "선택한 대상 없음" :
+                currentAction == DeckAction.App && selectedAppName is { Length: > 0 } appName ? appName :
+                leaf.Length == 0 ? path : leaf;
+            selectedPath.Text = packaged ? "Windows 앱" : path;
+            selectedPath.ToolTip = selectedPath.Text;
+            selectedPath.Visibility = path.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
     }
@@ -539,20 +613,30 @@ internal static class DeckDialogs
         }
     }
 
+    private static Border Section(string title, FrameworkElement content, bool raised = false)
+    {
+        var heading = new TextBlock { Text = title, FontWeight = FontWeights.Bold, FontSize = 12, Margin = new Thickness(0, 0, 0, 7) };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var body = new DockPanel();
+        DockPanel.SetDock(heading, Dock.Top);
+        body.Children.Add(heading);
+        body.Children.Add(content);
+        return SectionCard(body, raised);
+    }
+
+    private static Border SectionCard(FrameworkElement content, bool raised)
+    {
+        var card = new Border { Child = content, Padding = new Thickness(9), CornerRadius = new CornerRadius(10) };
+        card.SetResourceReference(FrameworkElement.StyleProperty, "PanelCard");
+        card.SetResourceReference(Border.BackgroundProperty, raised ? "RaisedBrush" : "PanelBrush");
+        return card;
+    }
+
     private static (DockPanel Input, Button Browse) TargetInput(Window window, TextBox target, Func<DeckAction> currentAction)
     {
         var browse = CalendarDialogs.DialogButton("찾아보기", () =>
         {
-            var action = currentAction();
-            if (action == DeckAction.Folder)
-            {
-                if (DayBoxFilePicker.Pick("폴더 선택", DayBoxFilePicker.Mode.OpenFolder, window, target.Text) is { } folder) target.Text = folder;
-            }
-            else
-            {
-                var extensions = action == DeckAction.App ? new[] { ".exe", ".lnk" } : Array.Empty<string>();
-                if (DayBoxFilePicker.Pick("파일 선택", DayBoxFilePicker.Mode.OpenFile, window, target.Text, extensions: extensions) is { } file) target.Text = file;
-            }
+            if (PickLaunchTarget(window, currentAction(), target.Text) is { } path) target.Text = path;
         });
         browse.Margin = new Thickness(6, 0, 0, 0);
         var input = new DockPanel();
@@ -562,9 +646,234 @@ internal static class DeckDialogs
         return (input, browse);
     }
 
+    private static string? PickLaunchTarget(Window owner, DeckAction action, string initial)
+    {
+        if (action == DeckAction.Folder)
+        {
+            var dialog = new OpenFolderDialog { Title = "폴더 선택", InitialDirectory = Directory.Exists(initial) ? initial : "" };
+            return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
+        }
+        return action == DeckAction.App
+            ? PickFile(owner, "실행 파일 또는 바로가기 선택", "실행 파일 및 바로가기 (*.exe;*.lnk)|*.exe;*.lnk", initial, keepShortcut: true)
+            : PickFile(owner, "파일 선택", "모든 파일 (*.*)|*.*", initial);
+    }
+
+    private static string? PickFile(Window owner, string title, string filter, string? initial = null, bool keepShortcut = false)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, DereferenceLinks = !keepShortcut, CheckFileExists = true };
+        if (File.Exists(initial))
+        {
+            dialog.InitialDirectory = Path.GetDirectoryName(initial)!;
+            dialog.FileName = Path.GetFileName(initial);
+        }
+        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+    }
+
+    private static WindowsTool? PickInstalledApp(Window owner, string currentTarget)
+    {
+        var form = new StackPanel { Margin = new Thickness(20) };
+        var subtitle = new TextBlock { Text = "Windows 기본 도구와 설치된 앱" };
+        var (window, error) = CalendarDialogs.CreateWindow("앱 선택", form, 490, owner, subtitle);
+        var search = CalendarDialogs.Input("");
+        AutomationProperties.SetName(search, "검색");
+        var searchHint = new TextBlock { Text = "이름으로 검색", VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(11, 0, 0, 0), IsHitTestVisible = false };
+        searchHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var searchField = new Grid();
+        searchField.Children.Add(search);
+        searchField.Children.Add(searchHint);
+        CalendarDialogs.AddField(form, "검색", searchField);
+        var list = new StackPanel { Margin = new Thickness(0, 0, 5, 0) };
+        var iconScroll = new ScrollViewer { Content = list, MaxHeight = Math.Clamp(SystemParameters.WorkArea.Height - 325, 130, 320),
+            Margin = new Thickness(0, 8, 0, 8), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        form.Children.Add(iconScroll);
+        var iconRows = new List<(Button Row, string Path, Border Slot)>();
+        var fetchingIcons = false;
+        iconScroll.ScrollChanged += (_, _) => QueueIcons();
+        var basic = AddGroup("Windows 기본 도구");
+        var installed = AddGroup("설치된 앱");
+        var status = new TextBlock { Text = "시작 메뉴와 패키지 앱을 확인하는 중입니다.", TextWrapping = TextWrapping.Wrap };
+        status.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        list.Children.Add(status);
+        WindowsTool? selected = null;
+        var tools = WindowsTools.Where(tool => File.Exists(tool.Executable)).ToList();
+        if (FindWindowsTerminal() is { } terminal) tools.Add(new("Windows Terminal", terminal, "terminal"));
+        var basicRows = CreateRows(basic, tools);
+        (WindowsTool Tool, Button Button)[] installedRows = [];
+        var loaded = false;
+        search.TextChanged += (_, _) => Filter();
+        var browse = CalendarDialogs.DialogButton("실행 파일 선택", () =>
+        {
+            error.Visibility = Visibility.Collapsed;
+            if (PickLaunchTarget(window, DeckAction.App, currentTarget) is not { } file) return;
+            if (DeckTarget.Validate(DeckAction.App, file) is { } invalid)
+            {
+                error.Text = invalid;
+                error.Visibility = Visibility.Visible;
+                return;
+            }
+            Choose(new WindowsTool(Path.GetFileNameWithoutExtension(file), file, "app"));
+        });
+        DayBoxIcons.SetButtonLabel(browse, "실행 파일 선택", Icons[0].Geometry);
+        browse.MinWidth = 154;
+        browse.MinHeight = 40;
+        browse.HorizontalAlignment = HorizontalAlignment.Center;
+        browse.Margin = new Thickness(0);
+        var footer = new Border { Child = browse, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 20, 0, 0) };
+        footer.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+        form.Children.Add(footer);
+        error.Margin = new Thickness(0, 6, 0, 0);
+        error.Visibility = Visibility.Collapsed;
+        form.Children.Add(error);
+        window.Loaded += async (_, _) =>
+        {
+            var apps = await Task.Run(ReadInstalledApps);
+            if (!window.IsLoaded) return;
+            var defaultNames = tools.Select(tool => tool.Label).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+            installedRows = CreateRows(installed, apps.Where(app => !defaultNames.Contains(app.Label)));
+            loaded = true;
+            Filter();
+        };
+        Filter();
+        FocusManager.SetFocusedElement(window, search);
+        return window.ShowDialog() == true ? selected : null;
+
+        StackPanel AddGroup(string title)
+        {
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var heading = new TextBlock { Text = title, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 5) };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            group.Children.Add(heading);
+            list.Children.Add(group);
+            return group;
+        }
+
+        (WindowsTool, Button)[] CreateRows(StackPanel group, IEnumerable<WindowsTool> apps) => apps.Select(tool =>
+        {
+            var button = CalendarDialogs.DialogButton(tool.Label, () => Choose(tool));
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Margin = new Thickness(0, 0, 0, 5);
+            button.Padding = new Thickness(9, 6, 9, 6);
+            var row = new DockPanel();
+            var icon = DayBoxIcons.Draw(tool.IconGeometry, 17);
+            var iconSlot = new Border { Child = icon, Width = 19, Height = 19, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0) };
+            DockPanel.SetDock(iconSlot, Dock.Left);
+            row.Children.Add(iconSlot);
+            var copy = new StackPanel();
+            copy.Children.Add(new TextBlock { Text = tool.Label, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+            var source = new TextBlock { Text = DeckTarget.TryInstalledApp(tool.Executable, out _) ? "Windows 앱" : tool.Executable,
+                FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+            source.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            copy.Children.Add(source);
+            row.Children.Add(copy);
+            button.Content = row;
+            AutomationProperties.SetName(button, tool.Label);
+            button.ToolTip = source.Text;
+            button.SetResourceReference(Control.BackgroundProperty, tool.Executable == currentTarget ? "SelectionBrush" : "RaisedBrush");
+            group.Children.Add(button);
+            iconRows.Add((button, tool.Executable, iconSlot));
+            return (tool, button);
+        }).ToArray();
+
+        void Filter()
+        {
+            var text = search.Text.Trim();
+            searchHint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            basic.Visibility = FilterGroup(basicRows, text);
+            installed.Visibility = FilterGroup(installedRows, text);
+            status.Visibility = !loaded || basic.Visibility == Visibility.Collapsed && installed.Visibility == Visibility.Collapsed
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (loaded) status.Text = "일치하는 항목이 없습니다.";
+            QueueIcons();
+        }
+
+        static Visibility FilterGroup((WindowsTool Tool, Button Button)[] rows, string query)
+        {
+            var any = false;
+            foreach (var (tool, button) in rows)
+            {
+                var visible = tool.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                any |= visible;
+            }
+            return any ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void QueueIcons()
+        {
+            if (fetchingIcons || !window.IsVisible) return;
+            fetchingIcons = true;
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
+            {
+                var rows = iconRows.Where(item => IsOnScreen(item.Row)).ToArray();
+                foreach (var item in rows)
+                {
+                    if (!window.IsVisible) break;
+                    iconRows.Remove(item);
+                    var image = await Task.Run(() => DeckIconImage.ReadAppListIcon(item.Path));
+                    if (image is not null && window.IsVisible)
+                        item.Slot.Child = new Image { Source = image, Stretch = Stretch.Uniform };
+                }
+                fetchingIcons = false;
+                if (window.IsVisible && iconRows.Any(item => IsOnScreen(item.Row))) QueueIcons();
+            }));
+        }
+
+        bool IsOnScreen(Button row)
+        {
+            if (!row.IsVisible || row.ActualHeight <= 0 || iconScroll.ViewportHeight <= 0) return false;
+            var y = row.TranslatePoint(new Point(), iconScroll).Y;
+            return y + row.ActualHeight > 0 && y < iconScroll.ViewportHeight;
+        }
+
+        void Choose(WindowsTool tool)
+        {
+            selected = tool;
+            window.DialogResult = true;
+        }
+    }
+
+    private static async Task<WindowsTool[]> ReadInstalledApps()
+    {
+        var apps = new List<WindowsTool>();
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+        {
+            var path = Environment.GetFolderPath(folder);
+            if (!Directory.Exists(path)) continue;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*.lnk", options))
+                    apps.Add(new(Path.GetFileNameWithoutExtension(file), file, "app"));
+            }
+            catch (IOException) { }
+        }
+        try
+        {
+            foreach (var package in new Windows.Management.Deployment.PackageManager().FindPackagesForUser(""))
+            {
+                if (package.IsFramework || package.IsResourcePackage) continue;
+                try
+                {
+                    foreach (var app in await package.GetAppListEntriesAsync())
+                    {
+                        var target = DeckTarget.InstalledAppPrefix + app.AppUserModelId;
+                        if (DeckTarget.TryInstalledApp(target, out _))
+                            apps.Add(new(app.DisplayInfo.DisplayName, target, "app"));
+                    }
+                }
+                catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+        return apps.DistinctBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
     private static ComboBox Select<T>(T[] items, string display, string value, object selected)
     {
-        var itemStyle = new Style(typeof(ComboBoxItem), (Style)Application.Current.FindResource(typeof(ComboBoxItem)));
+        var itemStyle = new Style(typeof(ComboBoxItem), (Style)Application.Current.FindResource("DeckChoiceItem"));
         itemStyle.Setters.Add(new Setter(AutomationProperties.NameProperty, new Binding(display)));
         var picker = new ComboBox { ItemsSource = items, SelectedValuePath = value,
             SelectedValue = selected, ItemContainerStyle = itemStyle };

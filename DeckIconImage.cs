@@ -32,31 +32,42 @@ internal static class DeckIconImage
         return Encode(source);
     }
 
-    public static string FromProgram(string path) => File.Exists(path) ? FromShellItem(path) : Automatic;
+    public static string FromProgram(string path) => DeckTarget.TryInstalledApp(path, out var appId) ? FromInstalledApp(appId) :
+        File.Exists(path) ? FromShellItem(path) : Automatic;
 
     internal static string FromInstalledApp(string appId) => FromShellItem(@"shell:AppsFolder\" + appId);
 
     private static string FromShellItem(string path)
     {
+        try { return Automatic + Encode(ReadShellIcon(path, IconPixels)); }
+        catch (Exception ex) when (IsImageError(ex)) { return Automatic; }
+    }
+
+    internal static BitmapSource? ReadAppListIcon(string path)
+    {
+        if (!DeckTarget.TryInstalledApp(path, out _) && !File.Exists(path)) return null;
+        try { return ReadShellIcon(path, 32); }
+        catch (Exception ex) when (IsImageError(ex)) { return null; }
+    }
+
+    private static BitmapSource ReadShellIcon(string path, int size)
+    {
+        var interfaceId = typeof(IShellItemImageFactory).GUID;
+        SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var item);
         try
         {
-            var interfaceId = typeof(IShellItemImageFactory).GUID;
-            SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var item);
+            const int iconOnly = 0x4;
+            item.GetImage(new PixelSize(size, size), iconOnly, out var handle);
             try
             {
-                const int iconOnly = 0x4;
-                item.GetImage(new PixelSize(IconPixels, IconPixels), iconOnly, out var handle);
-                try
-                {
-                    var bitmap = Imaging.CreateBitmapSourceFromHBitmap(handle, IntPtr.Zero, Int32Rect.Empty,
-                        BitmapSizeOptions.FromEmptyOptions());
-                    return Automatic + Encode(bitmap);
-                }
-                finally { DeleteObject(handle); }
+                var bitmap = Imaging.CreateBitmapSourceFromHBitmap(handle, IntPtr.Zero, Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+                bitmap.Freeze();
+                return bitmap;
             }
-            finally { Marshal.ReleaseComObject(item); }
+            finally { DeleteObject(handle); }
         }
-        catch (Exception ex) when (IsImageError(ex)) { return Automatic; }
+        finally { Marshal.ReleaseComObject(item); }
     }
 
     private static string Encode(BitmapSource source)

@@ -391,6 +391,39 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="DeckChoiceItem" TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+        <Setter Property="Padding" Value="7,5" />
+        <Setter Property="MinHeight" Value="35" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Frame" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="8"
+                            BorderThickness="1" BorderBrush="Transparent">
+                        <DockPanel>
+                            <Path x:Name="SelectedCheck" DockPanel.Dock="Right" Data="M2,6 L5,9 L11,3"
+                                  Width="11" Height="11" Margin="8,0,0,0" Stretch="Uniform"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
+                                  Visibility="Hidden" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource RaisedBrush}" />
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SelectionBrush}" />
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+                            <Setter TargetName="SelectedCheck" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="AddDeckTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="MinHeight" Value="62"/>
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>

@@ -41,16 +41,22 @@ internal static class DeckRunner
         };
     }
 
-    private static string Open(DeckAction action, string target)
+    internal static string Open(DeckAction action, string target)
     {
+        var installed = action == DeckAction.App && DeckTarget.TryInstalledApp(target, out _);
         if (action == DeckAction.Folder && !Directory.Exists(target))
             throw new InvalidOperationException("폴더를 찾을 수 없습니다. 경로를 다시 지정하세요.");
-        if (action is DeckAction.App or DeckAction.File && !File.Exists(target))
+        if (!installed && (action is DeckAction.App or DeckAction.File) && !File.Exists(target))
             throw new InvalidOperationException("파일을 찾을 수 없습니다. 경로를 다시 지정하세요.");
 
         if (action == DeckAction.Url && DeckTarget.TryWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
         var start = new ProcessStartInfo(target) { UseShellExecute = true };
-        if (action == DeckAction.App) start.WorkingDirectory = Path.GetDirectoryName(target)!;
+        if (action == DeckAction.App && !installed) start.WorkingDirectory = Path.GetDirectoryName(target)!;
+        if (installed)
+        {
+            start.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            start.ArgumentList.Add(target);
+        }
         try { using var process = Process.Start(start); }
         catch (Win32Exception ex) { throw new InvalidOperationException($"Windows에서 대상을 열 수 없습니다. {ex.Message}", ex); }
         return "열기 요청을 보냈습니다.";
@@ -66,17 +72,22 @@ internal static class DeckRunner
             var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             var session = manager.GetCurrentSession();
             if (session is null) throw new InvalidOperationException("제어할 미디어 세션이 없습니다.");
-            var playback = session.GetPlaybackInfo();
-            var controls = playback?.Controls;
-            var changed = controls?.IsPlayPauseToggleEnabled == true
-                ? await session.TryTogglePlayPauseAsync()
-                : playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
-                    ? controls?.IsPauseEnabled == true && await session.TryPauseAsync()
-                    : controls?.IsPlayEnabled == true && await session.TryPlayAsync();
+            var changed = await ToggleMediaSession(session);
             if (!changed) throw new InvalidOperationException("현재 플레이어에서 재생·일시정지를 사용할 수 없습니다.");
             return "플레이어에 재생·일시정지를 요청했습니다.";
         }
         catch (COMException ex) { throw new InvalidOperationException("Windows 미디어 세션에 연결할 수 없습니다.", ex); }
+    }
+
+    internal static async Task<bool> ToggleMediaSession(GlobalSystemMediaTransportControlsSession session)
+    {
+        var playback = session.GetPlaybackInfo();
+        var controls = playback?.Controls;
+        return controls?.IsPlayPauseToggleEnabled == true
+            ? await session.TryTogglePlayPauseAsync()
+            : playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                ? controls?.IsPauseEnabled == true && await session.TryPauseAsync()
+                : controls?.IsPlayEnabled == true && await session.TryPlayAsync();
     }
 
     private static string ChangeVolume(DeckAction action, string target)
