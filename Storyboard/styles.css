@@ -615,6 +615,61 @@ button.restore-option:hover{border-color:var(--focus)}
   color:var(--widget-accent); background:color-mix(in srgb,var(--widget-accent) 13%,transparent);
 }
 .widget-live-content .card-title i svg {width:14px;height:14px}
+.widget-live-content>.process-card{display:flex;flex-direction:column;overflow:hidden;padding:clamp(9px,2cqw,17px)}
+.process-card .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.process-sample,.process-summary{color:var(--panel-muted);font-size:11px}
+.process-summary{margin-bottom:8px}
+.process-summary b{color:var(--text);font-variant-numeric:tabular-nums}
+.process-sort{min-height:25px;padding:4px 7px;border:0;border-radius:5px;white-space:nowrap;background:transparent;color:var(--panel-muted);font-size:11px}
+.process-sort:hover{background:var(--subtle)}
+.process-sort span{display:none}
+th[aria-sort=descending] .process-sort{background:var(--accent-bg);color:var(--accent-ink)}
+th[aria-sort=descending] .process-sort span{display:inline}
+.process-list{min-height:0;overflow:auto;border:1px solid var(--outline);border-radius:9px;scrollbar-gutter:stable}
+.process-list:focus-visible{outline-offset:-2px}
+.process-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;background:var(--card)}
+.process-table thead{position:sticky;top:0;z-index:1;background:var(--raised)}
+.process-table thead th{padding:7px 10px;color:var(--panel-muted);font-size:11px;white-space:nowrap;text-align:right}
+.process-table thead th:first-child{text-align:left}
+.process-table th[data-process-column]{padding:3px 2px}
+.process-table th[data-process-column=cpu]{width:78px}
+.process-table th[data-process-column=memory]{width:94px}
+.process-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--raised) 62%,var(--card))}
+.process-table tbody :is(th,td){height:40px;border-top:1px solid var(--outline);padding:4px 10px}
+.process-app{display:flex;align-items:center;gap:8px;min-width:0;width:100%;padding:0;border:0;background:transparent;color:var(--text);text-align:left;font-size:13px;font-weight:700}
+.process-app>svg{width:11px;height:11px;color:var(--panel-muted)}
+.process-app[aria-expanded=true]>svg{transform:rotate(90deg)}
+.process-app:hover>span{color:var(--accent-ink)}
+.process-app img{object-fit:contain;flex:none}
+.process-app>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.process-app small{flex:none;color:var(--panel-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.process-metric{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;
+  background:color-mix(in srgb,var(--heat-color,var(--lav)) var(--heat,0%),transparent)}
+.process-metric.memory{--heat-color:var(--mint)}
+.process-table thead th.process-action{width:36px}
+.process-table tbody td.process-action{padding-inline:1px 4px}
+.process-action .icon-button{width:29px;min-width:0;height:26px;min-height:0;padding:3px}
+.process-instance th{padding-inline-start:28px!important;text-align:left;white-space:nowrap}
+.process-instance :is(th,td){color:var(--panel-muted);font-size:11px}
+.process-message{margin-top:6px;color:var(--panel-muted);font-size:11px}
+.process-context{width:150px}
+.process-menu-item{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;color:var(--text);background:none;text-align:left;font-size:12px}
+.process-menu-item:hover:not(:disabled){background:var(--raised)}
+.process-menu-danger{color:var(--rose)}
+@container widget (max-width:320px){
+  .process-table th[data-process-column=cpu]{width:54px}
+  .process-table th[data-process-column=memory]{width:67px}
+  .process-table thead th,.process-table tbody :is(th,td){padding-inline:6px}
+  .process-app{gap:5px;font-size:12px}
+  .process-app img{width:22px;height:22px}
+}
+@container widget (max-width:245px){
+  .process-table thead th,.process-table tbody :is(th,td){padding-inline:4px}
+  .process-app{gap:3px}
+  .process-app>svg{display:none}
+  .process-app img{width:18px;height:18px}
+  .process-metric{font-size:10px}
+}
 .widget-clock .clock small {font-size:.54em;color:var(--sky);margin-inline-start:2px}
 .widget-clock .clock {position:relative;z-index:1}
 .widget-live-content>.widget-clock::after {

@@ -27,6 +27,12 @@ try
     WebWidgetBackupKeepsProfilesLocal(folder);
     WebWidgetNavigationKeepsSiteBoundaries();
     await WeatherForecastTests.ReadForecastAndRestoreLayout(folder);
+    ProcessWidgetTests.RestoreWidget(folder);
+    if (OperatingSystem.IsWindows())
+    {
+        ProcessWidgetTests.GroupByVerifiedApp();
+        ProcessWidgetTests.ControlOnlyTheSelectedProcess();
+    }
 }
 finally
 {

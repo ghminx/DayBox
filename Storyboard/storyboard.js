@@ -9,6 +9,7 @@ const head = $("panel-head");
 const canvas = $("panel-canvas");
 const dialog = $("dialog");
 const deckContext = $("deck-context");
+const processContext = $("process-context");
 const storageKey = "daybox.storyboard.1";
 const smartPreviewKey = "daybox.storyboard.smart-preview";
 const weatherConsentKey = "daybox.storyboard.weather-location";
@@ -90,6 +91,7 @@ const days = ["일요일","월요일","화요일","수요일","목요일","금�
 
 const scenarios = [
   ["home","home","홈","오늘 일정과 위젯","즐겨찾기를 실행하거나 AI 세션을 눌러 시연 결과를 확인하세요."],
+  ["processes","metrics","프로세스 위젯","앱별 CPU와 메모리","앱 이름을 눌러 개별 프로세스를 펼치고, ⋯에서 앱 닫기와 작업 끝내기를 시연할 수 있습니다."],
   ["calendar","calendar","달력","이어 보기와 일정 편집","날짜를 선택하거나 더블클릭해 일정을 작성하세요. ‘외 N건’에서 하루치 일정을 볼 수 있습니다."],
   ["deck","grid","Deck","버튼 실행과 편집","‘이전 자료’ 버튼으로 경로 오류를 확인하고 ‘Deck 편집’에서 버튼을 다시 지정하세요."],
   ["settings","tune","표시 설정","달력 외형과 홈 위젯","배경·글자·간격을 바꿔 미리 보고 적용하세요. 위젯 표시와 순서도 조정할 수 있습니다."],
@@ -112,10 +114,12 @@ const iconOptions = {folder:"폴더",file:"문서",code:"앱",globe:"웹",volume
   calculator:"계산기",notepad:"메모장",calendar:"달력",checklist:"체크리스트",camera:"카메라·캡처",mail:"메일",mic:"마이크",monitor:"모니터"};
 const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","즐겨찾기"],clock:["clock","시계"],
   ai:["spark","AI Usage"],system:["metrics","PC 자원"],note:["editor","스티커 메모"],
+  processes:["metrics","프로세스"],
   "weather-summary":["sun","날씨"],
   map:["globe","네이버 지도"],smart:["home","SmartThings"]};
 const widgetDescriptions = {agenda:"오늘과 다음 일정",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM",note:"탭에 붙여 두는 짧은 메모",
+  processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
   map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
 const widgetOptions = {
@@ -130,6 +134,19 @@ const weatherSource = dayboxWeather.create({
   onChange: () => updateWeatherCard(canvas.querySelector(".weather-card"))
 });
 const webWidgets = new Set(["map","smart"]);
+const processApps = [
+  {icon:"chrome", name:"Google Chrome", count:14, cpu:2.4, memory:3380},
+  {icon:"edge", name:"Microsoft Edge", count:8, cpu:1.1, memory:1536},
+  {icon:"powershell", name:"PowerShell", count:2, cpu:7.8, memory:284},
+  {icon:"explorer", name:"파일 탐색기", count:3, cpu:0.8, memory:412},
+  {icon:"taskmgr", name:"작업 관리자", count:1, cpu:3.2, memory:106}
+];
+const processMetrics = [["cpu","CPU"],["memory","메모리"]];
+const processPreviewWidgets = [{key:"processes"}];
+let processSort = "cpu";
+const expandedProcesses = new Set();
+const endedProcesses = new Set();
+let processMessage = "";
 const widgetColumns = {wide:6,narrow:3};
 const widgetEdges = {n:"위",s:"아래",w:"왼쪽",e:"오른쪽",nw:"왼쪽 위",ne:"오른쪽 위",sw:"왼쪽 아래",se:"오른쪽 아래"};
 const widgetGap = 8, maxWidgetRows = 640;
@@ -434,6 +451,74 @@ function resourceMeter(label, value, tone, detail) {
     <progress aria-label="${label} 사용량" max="100" value="${value}"></progress><strong>${value}%</strong>
     <small>${detail}</small></div>`;
 }
+function runningProcessApps() {
+  return processApps.map((app,index)=>{
+    const processes = Array.from({length:app.count},(_,instance)=>({
+      pid:4200+index*200+instance*4, cpu:app.cpu/app.count,
+      memory:app.memory/app.count, hasWindow:instance===0
+    })).filter(entry=>!endedProcesses.has(entry.pid));
+    const fraction = processes.length / app.count;
+    return {...app, processes, cpu:app.cpu*fraction, memory:app.memory*fraction, protected:app.icon==="explorer"};
+  }).filter(app=>app.processes.length);
+}
+function processRows(apps) {
+  const peak = Object.fromEntries(processMetrics.map(([key])=>[key,Math.max(1,...apps.map(app=>app[key]))]));
+  const ordered = [...apps].sort((a,b)=>b[processSort]-a[processSort] || a.name.localeCompare(b.name));
+  const memoryLabel = value=>value>=1024 ? `${(value/1024).toFixed(1)} GB` : `${Math.round(value)} MB`;
+  return ordered.map(app=>{
+    const expanded = expandedProcesses.has(app.icon);
+    const metric = (key,value,label)=>`<td class="process-metric ${key}"${key===processSort && value>0 ? ` style="--heat:${5+18*value/peak[key]}%"` : ""}><b>${label}</b></td>`;
+    const menu = (pid="")=>`<td class="process-action">${iconButton(app.protected ? "시스템 또는 보호된 프로세스" : `${esc(app.name)}${pid ? ` PID ${pid}` : ""} 작업`,"process-menu","more",
+      `data-app="${app.icon}" data-pid="${pid}" aria-haspopup="true" ${app.protected ? 'disabled' : ""}`)}</td>`;
+    return `<tr class="process-group"><th scope="row"><button type="button" class="process-app" data-action="process-expand" data-app="${app.icon}" aria-expanded="${expanded}">
+      ${icon("right")}<img src="assets/process-apps/${app.icon}.png" alt="" width="28" height="28" draggable="false"><span title="${esc(app.name)}">${esc(app.name)}</span>${app.processes.length>1 ? `<small aria-label="프로세스 ${app.processes.length}개">×${app.processes.length}</small>` : ""}</button></th>
+      ${metric("cpu",app.cpu,`${app.cpu.toFixed(1)}%`)}${metric("memory",app.memory,memoryLabel(app.memory))}${menu()}</tr>
+      ${expanded ? app.processes.map(entry=>`<tr class="process-instance"><th scope="row">PID ${entry.pid}</th><td class="process-metric">${entry.cpu.toFixed(1)}%</td><td class="process-metric">${memoryLabel(entry.memory)}</td>${menu(entry.pid)}</tr>`).join("") : ""}`;
+  }).join("") || '<tr><td colspan="4">표시할 프로세스가 없습니다.</td></tr>';
+}
+function processCard() {
+  const apps = runningProcessApps();
+  const columns = processMetrics.map(([key,label])=>`<th scope="col" data-process-column="${key}"${processSort===key ? ' aria-sort="descending"' : ""}>${
+    button(`${label}<span aria-hidden="true"> ↓</span>`,"process-sort",null,"process-sort",`data-metric="${key}" aria-label="${label} 사용량 순으로 정렬"`)
+  }</th>`).join("");
+  return `<section class="card process-card">
+    ${cardHeading("프로세스","metrics",'<span class="process-sample">예시 데이터</span>')}
+    <div class="process-summary"><b>${apps.length}</b>개 앱 · <b>${apps.reduce((total,app)=>total+app.processes.length,0)}</b>개 프로세스</div>
+    <div class="process-list" role="region" aria-label="앱별 사용량" tabindex="0"><table class="process-table" aria-label="앱별 CPU와 메모리 사용량">
+      <thead><tr><th scope="col">앱</th>${columns}<th class="process-action" scope="col" aria-label="작업"></th></tr></thead>
+      <tbody>${processRows(apps)}</tbody>
+    </table></div>
+    <div class="process-message" role="status" ${processMessage ? "" : "hidden"}>${esc(processMessage)}</div>
+  </section>`;
+}
+
+function closeProcessMenu() {
+  if (processContext.matches(":popover-open")) processContext.hidePopover();
+}
+function processSelection({app:key,pid}) {
+  const app = runningProcessApps().find(item=>item.icon===key);
+  return app && {name:pid ? `${app.name} · PID ${pid}` : app.name,
+    protected:app.protected, entries:pid ? app.processes.filter(entry=>entry.pid===Number(pid)) : app.processes};
+}
+function showProcessMenu(selection, trigger) {
+  closeProcessMenu();
+  const {app,pid} = trigger.dataset;
+  const attrs = `data-app="${app}" data-pid="${pid}"`;
+  processContext.innerHTML = button("앱 닫기","process-close",null,"process-menu-item",`${attrs} ${selection.entries.some(entry=>entry.hasWindow) ? "" : 'disabled title="닫을 기본 창이 없습니다."'}`) +
+    button("작업 끝내기","process-end",null,"process-menu-item process-menu-danger",attrs);
+  const rect = trigger.getBoundingClientRect();
+  processContext.style.left = `${Math.max(8,rect.right-158)}px`;
+  processContext.style.top = `${Math.min(rect.bottom+5,innerHeight-102)}px`;
+  processContext.showPopover();
+  processContext.querySelector("button:not(:disabled)")?.focus();
+}
+function changeProcessDemo(selection, force) {
+  if (!selection || selection.protected) return;
+  const targets = selection.entries.filter(entry=>force || entry.hasWindow);
+  for (const target of targets) endedProcesses.add(target.pid);
+  processMessage = `${selection.name} · ${force ? "종료" : "닫기"} ${targets.length}개 (시연)`;
+  render();
+}
 function renderHome() {
   return `<div class="panel-page">
     <div class="home-head"><h2>Home</h2></div>
@@ -723,6 +808,7 @@ function widgetShape(widget,band) {
   if(webWidgets.has(widget.key))return {w:cols,h:5};
   if(small)return {...widgetMin(widget)};
   if(large)return {w:cols,h:band==="wide"?7:6};
+  if(widget.key==="processes")return {w:cols,h:8};
   if(widget.key==="clock")return {w:2,h:3};
   if(band==="narrow")return {w:cols,h:widget.key==="ai"?4:5};
   return {w:widget.span===2?cols:3,h:widget.key==="agenda"?7:5};
@@ -783,6 +869,7 @@ function renderWidgetGrid(widgets) {
     }).join("")}</div>`;
 }
 function widgetCard(widget) {
+  if(widget.key==="processes")return processCard();
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
@@ -909,6 +996,7 @@ function render() {
   widgetGesture=null;
   deckDragId=null;
   closeDeckMenu();
+  closeProcessMenu();
   closeChoices();
   document.documentElement.dataset.theme = resolvedTheme(state.prefs);
   const palette = getComputedStyle(document.documentElement);
@@ -920,7 +1008,8 @@ function render() {
   renderNav();
   renderHead();
   const page = scene === "layout" ? layoutView : scene;
-  const view = {home:renderHome,calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
+  const view = {home:renderHome,processes:()=>`<div class="panel-page">${renderWidgetGrid(processPreviewWidgets)}</div>`,
+    calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
   const custom = currentPage(page);
   canvas.innerHTML = custom ? renderUserPage(custom) : (view[page] || renderHome)();
   const isTab = !editing && (custom || ["home","calendar","deck"].includes(page));
@@ -975,7 +1064,8 @@ function updateGeometry() {
   if(surface && surface.dataset.band!==band){
     widgetGesture=null;
     const route=scene==="layout"?layoutView:scene;
-    const widgets=widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
+    const widgets=route==="processes" ? processPreviewWidgets :
+      widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
     surface.outerHTML=renderWidgetGrid(widgets);
   }
   const hint=canvas.querySelector(".widget-edit-hint");
@@ -1027,7 +1117,7 @@ function navigate(target, updateHash = true) {
   }
   if (editing && target !== "layout") finishLayout(false,false);
   if (target === "layout") {
-    layoutView = ["home","calendar","deck"].includes(last) || currentPage(last) ? last : layoutView;
+    layoutView = ["home","calendar","deck","processes"].includes(last) || currentPage(last) ? last : layoutView;
     if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode};}
   }
   if (target !== last && target !== "layout" && last !== "layout") pageEdit = false;
@@ -1619,6 +1709,39 @@ const actions={
     });
   },
   "widget-gallery":()=>{const page=activeWidgetPage();if(page)showGallery(page);},
+  "process-sort":({metric},control)=>{
+    processSort=metric;
+    const card=control.closest(".process-card");
+    for(const column of card.querySelectorAll("[data-process-column]")) {
+      if(column.dataset.processColumn===metric)column.setAttribute("aria-sort","descending");
+      else column.removeAttribute("aria-sort");
+    }
+    card.querySelector("tbody").innerHTML=processRows(runningProcessApps());
+  },
+  "process-expand":({app},control)=>{
+    if(!expandedProcesses.delete(app)) expandedProcesses.add(app);
+    const body=control.closest("tbody");
+    body.innerHTML=processRows(runningProcessApps());
+    [...body.querySelectorAll("[data-action=process-expand]")].find(row=>row.dataset.app===app)?.focus({preventScroll:true});
+  },
+  "process-menu":(target,control)=>{
+    const selection=processSelection(target);
+    if(selection?.entries.length && !selection.protected)showProcessMenu(selection,control);
+  },
+  "process-close":target=>{
+    closeProcessMenu();
+    changeProcessDemo(processSelection(target),false);
+  },
+  "process-end":target=>{
+    closeProcessMenu();
+    const selection=processSelection(target);
+    if(!selection?.entries.length || selection.protected)return;
+    modal("작업 끝내기",esc(selection.name),`<form><p>프로세스 ${selection.entries.length}개를 끝낼까요? 저장하지 않은 작업이 사라질 수 있습니다.</p>
+      <div class="dialog-actions">${button("취소","close-dialog",null,"quiet-button","autofocus")}<button type="submit" class="danger-button">작업 끝내기</button></div></form>`,()=>{
+        dialog.close();
+        changeProcessDemo(selection,true);
+      });
+  },
   "widget-add":({id:key})=>{
     const page=activeWidgetPage();
     if(!page || (key!=="note" && page.widgets.some(widget=>widget.key===key)))return;
@@ -1739,6 +1862,7 @@ const actions={
   "close-dialog":()=>dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
     state=defaults();setSmartPreview(null);restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
+    expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
     selectedDay=demoDate;calendarCursor=demoDate;volume=42;mute=false;playing=false;
     persist();dialog.close();navigate("home");notice("시연 데이터를 초기화했습니다.");
   })
@@ -1991,9 +2115,9 @@ canvas.addEventListener("contextmenu",event=>{
   event.preventDefault();
   showDeckMenu(tile,event.clientX,event.clientY);
 });
-canvas.addEventListener("scroll",()=>{closeChoices();closeDeckMenu();},{passive:true});
+canvas.addEventListener("scroll",()=>{closeChoices();closeDeckMenu();closeProcessMenu();},{passive:true});
 dialog.addEventListener("scroll",()=>closeChoices(),{passive:true});
-window.addEventListener("resize",()=>{closeChoices();closeDeckMenu();});
+window.addEventListener("resize",()=>{closeChoices();closeDeckMenu();closeProcessMenu();});
 document.querySelectorAll("i[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 panel.querySelector(".resize-handles").innerHTML=["n","s","w","e","nw","ne","sw","se"].map(edge=>`<span class="resize-handle ${edge}" data-drag="${edge}"></span>`).join("");
 new ResizeObserver(()=>{if(rect){rect=presetMode==="custom"?fitBox(rect):preset(presetMode);updateGeometry();}}).observe(stage);

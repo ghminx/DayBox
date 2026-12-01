@@ -47,7 +47,7 @@ internal static class WidgetGrid
             if (slots[index] is not null) continue;
             var widget = widgets[index];
             var columns = Columns(wide);
-            var width = WebWidgetSite.Supports(widget.Kind) || widget.FullWidth ? columns :
+            var width = WebWidgetSite.Supports(widget.Kind) || widget.Kind is HomeWidgetKind.Processes || widget.FullWidth ? columns :
                 widget.Size == WidgetSize.Small ? MinimumWidth(widget.Kind) :
                 widget.Kind == HomeWidgetKind.Clock ? 2 : 3;
             var height = WebWidgetSite.Supports(widget.Kind) ? 5 : widget.Size switch
@@ -57,7 +57,7 @@ internal static class WidgetGrid
                 _ => widget.Kind switch
                 {
                     HomeWidgetKind.Agenda when wide => 7, HomeWidgetKind.Agents when !wide => 4,
-                    HomeWidgetKind.Clock => 3, _ => 5
+                    HomeWidgetKind.Clock => 3, HomeWidgetKind.Processes => 8, _ => 5
                 }
             };
             if (!wide && widget.WideCell is { } reference)

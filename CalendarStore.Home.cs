@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]

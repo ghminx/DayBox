@@ -32,7 +32,11 @@ internal static class DeckIconImage
         return Encode(source);
     }
 
-    public static string FromProgram(string path)
+    public static string FromProgram(string path) => File.Exists(path) ? FromShellItem(path) : Automatic;
+
+    internal static string FromInstalledApp(string appId) => FromShellItem(@"shell:AppsFolder\" + appId);
+
+    private static string FromShellItem(string path)
     {
         try
         {

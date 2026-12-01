@@ -36,8 +36,12 @@ internal partial class ProductPanel
         Dispatcher.ShutdownStarted += (_, _) => StopAgentSampling();
         Loaded += (_, _) => UpdateWebWidgets();
         Unloaded += (_, _) => UpdateWebWidgets(false);
+        Loaded += (_, _) => UpdateProcessSampling();
+        Unloaded += (_, _) => processWidget?.SetActive(false);
+        LayoutEditor.IsVisibleChanged += (_, _) => UpdateProcessSampling();
         Dispatcher.ShutdownStarted += (_, _) =>
         {
+            processWidget?.SetActive(false);
             foreach (var widget in webWidgets.Values) widget.Dispose();
         };
         SizeChanged += (_, _) => UpdateWebWidgets();
@@ -67,6 +71,7 @@ internal partial class ProductPanel
         UpdateResourceSampling();
         UpdateAgentSampling();
         UpdateWeatherSampling();
+        UpdateProcessSampling();
         UpdateWebWidgets();
         UpdateDeckAudio();
     }

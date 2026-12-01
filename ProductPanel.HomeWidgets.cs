@@ -13,6 +13,7 @@ internal partial class ProductPanel
 {
     private HomeWidget[] homeWidgets = [];
     private readonly Dictionary<HomeWidgetKind, WebPanelWidget> webWidgets = [];
+    private ProcessWidget? processWidget;
     private HomeWidget[]? widgetDraft;
     private const string WidgetSpaceError = "넓은 배치 또는 좁은 배치에 공간이 부족합니다. 카드 위치나 크기를 조절해 주세요.";
     private HomeWidget[] EditedWidgets => widgetDraft ?? ActiveUserTab?.Widgets ?? homeWidgets;
@@ -108,6 +109,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All, density),
                 HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
+                HomeWidgetKind.Processes => processWidget ??= new ProcessWidget(),
                 _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab!.Id),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
@@ -137,8 +139,13 @@ internal partial class ProductPanel
         UpdateResourceSampling();
         UpdateAgentSampling();
         UpdateWeatherSampling();
+        UpdateProcessSampling();
         UpdateWebWidgets();
     }
+
+    private void UpdateProcessSampling() => processWidget?.SetActive(IsLoaded && panelVisible &&
+        HomePage.Visibility == Visibility.Visible && processWidget.Parent == HomeCards && widgetDraft is null &&
+        settingsSection is null && !editingLayout);
 
     private static Border WebWidgetPreview(HomeWidgetKind kind)
     {
@@ -283,6 +290,7 @@ internal partial class ProductPanel
         HomeWidgetKind.PcResources => "PC 자원",
         HomeWidgetKind.Agents => "AI Usage",
         HomeWidgetKind.Weather => "날씨",
+        HomeWidgetKind.Processes => "프로세스",
         _ => WebWidgetSite.For(kind).Title
     };
 
@@ -297,6 +305,7 @@ internal partial class ProductPanel
             HomeWidgetKind.Favorites => ("star", "즐겨찾기에 등록한 Deck 버튼을 실행합니다."),
             HomeWidgetKind.Note => ("notepad", "이 탭에 메모를 남깁니다."),
             HomeWidgetKind.PcResources => ("metrics", "CPU·RAM과 외장 GPU의 사용량을 표시합니다."),
+            HomeWidgetKind.Processes => ("metrics", "실행 중인 앱의 CPU·메모리와 프로세스 수를 표시합니다."),
             HomeWidgetKind.Agents => ("editor", "연결된 에이전트의 사용량과 최근 세션을 표시합니다."),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
