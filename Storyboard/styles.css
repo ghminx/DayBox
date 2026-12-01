@@ -676,6 +676,7 @@ button.restore-option:hover{border-color:var(--focus)}
 .battery-device progress[data-level=mid]{--meter:var(--warm)}
 .battery-device progress[data-level=low]{--meter:var(--rose)}
 .battery-device small{color:var(--panel-muted);font-size:10px}
+.battery-charging{color:var(--mint)}
 .widget-tile[data-card=note] {--widget-accent:var(--warm)}
 .widget-live-content>.card {
   border-color:color-mix(in srgb,var(--outline) 87%,var(--widget-accent));

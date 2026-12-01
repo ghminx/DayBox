@@ -14,7 +14,27 @@ namespace DayBox;
 
 internal enum PeripheralKind { Other, Keyboard, Mouse, Headphones }
 
-internal sealed record PeripheralBattery(string Name, PeripheralKind Kind, int Percent, bool Usb, bool Charging = false);
+internal sealed record PeripheralBattery(string Name, PeripheralKind Kind, int Percent, bool Usb, bool Charging = false, bool Stale = false);
+internal sealed record PeripheralBatteryProbe(string Key, PeripheralBattery? Reading);
+
+internal sealed class PeripheralBatteryList
+{
+    private Dictionary<string, (PeripheralBattery Reading, int Misses)> previous = new(StringComparer.OrdinalIgnoreCase);
+
+    internal PeripheralBattery[] Update(IEnumerable<PeripheralBatteryProbe> probes)
+    {
+        var next = new Dictionary<string, (PeripheralBattery Reading, int Misses)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var probe in probes)
+        {
+            if (probe.Reading is { } reading) next[probe.Key] = (reading, 0);
+            else if (previous.TryGetValue(probe.Key, out var last) && last.Misses < 2)
+                next[probe.Key] = (last.Reading with { Stale = true, Charging = false }, last.Misses + 1);
+        }
+        previous = next;
+        return next.Values.Select(item => item.Reading).OrderBy(device => device.Kind)
+            .ThenBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+}
 
 internal static class WindowsPeripheralBattery
 {
@@ -25,19 +45,26 @@ internal static class WindowsPeripheralBattery
     private static readonly Regex Address = new(@"^(?:BTH(?:ENUM|LE)\\DEV_|BTHENUM\\[^\\]+\\[^\\]*&)([0-9A-F]{12})(?:_C[0-9A-F]{8}(?=$)|(?=\\|$))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static async Task<PeripheralBattery[]> ReadAsync(CancellationToken token)
+    internal static async Task<PeripheralBatteryProbe[]> ReadAsync(CancellationToken token)
     {
         var devices = ReadBluetooth();
         var paths = HidPaths();
+        const string keyboard = "vid_0c45&pid_fefe", mouse = "vid_373b&pid_1085", headset = "vid_1038&pid_2232&mi_03";
         var usb = await Task.WhenAll(
-            ReadUsbAsync(paths, "vid_0c45&pid_fefe", 0xff60, 0x61, 33, token),
-            ReadUsbAsync(paths, "vid_373b&pid_1085", 0xff02, 2, 17, token),
-            ReadNova5Async(paths, token)).ConfigureAwait(false);
-        return devices.Concat(usb.OfType<PeripheralBattery>())
-            .OrderBy(device => device.Kind).ThenBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            ProbeUsb(keyboard, found => ReadUsbAsync(found, keyboard, 0xff60, 0x61, 33, token)),
+            ProbeUsb(mouse, found => ReadUsbAsync(found, mouse, 0xff02, 2, 17, token)),
+            ProbeUsb(headset, found => ReadNova5Async(found, token))).ConfigureAwait(false);
+        return [.. devices, .. usb.OfType<PeripheralBatteryProbe>()];
+
+        async Task<PeripheralBatteryProbe?> ProbeUsb(string id, Func<string[], Task<PeripheralBattery?>> read)
+        {
+            if (paths is null) return new(id, null);
+            if (!paths.Any(path => path.Contains(id, StringComparison.OrdinalIgnoreCase))) return null;
+            return new(id, await read(paths).ConfigureAwait(false));
+        }
     }
 
-    private static List<PeripheralBattery> ReadBluetooth()
+    private static List<PeripheralBatteryProbe> ReadBluetooth()
     {
         const uint present = 0x100;
         if (CM_Get_Device_ID_List_Size(out var size, IntPtr.Zero, present) != 0) return [];
@@ -60,12 +87,15 @@ internal static class WindowsPeripheralBattery
                 connection is null ? null : connection != 0, percent, name));
         }
 
-        return SelectBluetoothReadings(nodes);
+        return ProbeBluetooth(nodes);
     }
 
     internal static List<PeripheralBattery> SelectBluetoothReadings(IEnumerable<(string Key, bool? Connected, int? Level, string Name)> nodes)
+        => ProbeBluetooth(nodes).Select(probe => probe.Reading).OfType<PeripheralBattery>().ToList();
+
+    private static List<PeripheralBatteryProbe> ProbeBluetooth(IEnumerable<(string Key, bool? Connected, int? Level, string Name)> nodes)
     {
-        var result = new List<PeripheralBattery>();
+        var result = new List<PeripheralBatteryProbe>();
         foreach (var group in nodes.GroupBy(node => node.Key, StringComparer.OrdinalIgnoreCase))
         {
             bool active = group.Any(node => node.Connected == true);
@@ -75,7 +105,8 @@ internal static class WindowsPeripheralBattery
                 .ThenByDescending(node => node.Connected == true)
                 .ThenByDescending(node => node.Name.Length > 0).FirstOrDefault();
             if (reading.Level is int percent)
-                result.Add(new(reading.Name.Length != 0 ? reading.Name : "Bluetooth 기기", KindOf(reading.Name), percent, false));
+                result.Add(new(group.Key, new(reading.Name.Length != 0 ? reading.Name : "Bluetooth 기기", KindOf(reading.Name), percent, false)));
+            else if (active) result.Add(new(group.Key, null));
         }
         return result;
     }
@@ -214,12 +245,16 @@ internal static class WindowsPeripheralBattery
         finally { HidD_FreePreparsedData(data); }
     }
 
-    private static string[] HidPaths()
+    private static string[]? HidPaths()
     {
         var guid = HidClass;
-        if (CM_Get_Device_Interface_List_Size(out var size, ref guid, IntPtr.Zero, 0) != 0) return [];
-        var buffer = new char[size];
-        return CM_Get_Device_Interface_List(ref guid, IntPtr.Zero, buffer, size, 0) == 0 ? Split(buffer) : [];
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (CM_Get_Device_Interface_List_Size(out var size, ref guid, IntPtr.Zero, 0) != 0) return null;
+            var buffer = new char[size];
+            if (CM_Get_Device_Interface_List(ref guid, IntPtr.Zero, buffer, size, 0) == 0) return Split(buffer);
+        }
+        return null;
     }
 
     private static string[] Split(char[] buffer) => new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries);

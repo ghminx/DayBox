@@ -14,6 +14,7 @@ internal sealed class BatteryWidget : Border
     private readonly StackPanel rows = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly Button refresh;
+    private readonly PeripheralBatteryList readings = new();
     private CancellationTokenSource? currentRead;
     private PeripheralBattery[]? shown;
     private bool active;
@@ -66,9 +67,10 @@ internal sealed class BatteryWidget : Border
         refresh.IsEnabled = false;
         try
         {
-            var devices = await Task.Run(() => WindowsPeripheralBattery.ReadAsync(read.Token), read.Token);
-            if (read.IsCancellationRequested || !active ||
-                (shown is not null && shown.SequenceEqual(devices))) return;
+            var probes = await Task.Run(() => WindowsPeripheralBattery.ReadAsync(read.Token), read.Token);
+            if (read.IsCancellationRequested || !active) return;
+            var devices = readings.Update(probes);
+            if (shown is not null && shown.SequenceEqual(devices)) return;
             shown = devices;
             rows.Children.Clear();
             if (devices.Length == 0) ShowMessage("배터리를 읽을 수 있는 기기가 없습니다.");
@@ -123,8 +125,12 @@ internal sealed class BatteryWidget : Border
         AutomationProperties.SetName(progress, $"{device.Name} 배터리");
         content.Children.Add(progress);
         var connection = device.Usb ? "USB 동글" : "블루투스";
-        var detail = new TextBlock { Text = device.Charging ? $"{connection} · 충전 중" : connection, FontSize = 10 };
-        detail.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var detail = new TextBlock
+        {
+            Text = device.Stale ? $"{connection} · 마지막 확인" : device.Charging ? $"{connection} · 충전 중" : connection,
+            FontSize = 10
+        };
+        detail.SetResourceReference(TextBlock.ForegroundProperty, device.Charging ? "SuccessBrush" : "MutedBrush");
         content.Children.Add(detail);
         return row;
     }

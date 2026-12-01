@@ -44,6 +44,17 @@ internal static class PeripheralBatteryTests
         ]);
         Check(bluetooth is [{ Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Usb: false }]);
 
+        var cache = new PeripheralBatteryList();
+        var charging = new PeripheralBattery("무선 마우스", PeripheralKind.Mouse, 85, true, Charging: true);
+        Check(cache.Update([new("mouse", charging)]) is [{ Charging: true, Stale: false }]);
+        Check(cache.Update([new("mouse", null)]) is [{ Percent: 85, Charging: false, Stale: true }]);
+        Check(cache.Update([new("mouse", charging with { Percent = 86 })]) is [{ Percent: 86, Charging: true, Stale: false }]);
+        Check(cache.Update([new("mouse", null)]).Length == 1);
+        Check(cache.Update([new("mouse", null)]).Length == 1);
+        Check(cache.Update([new("mouse", null)]).Length == 0);
+        Check(cache.Update([new("mouse", charging)]).Length == 1);
+        Check(cache.Update([]).Length == 0);
+
         var path = Path.Combine(folder, "peripheral-layout.db");
         var widget = new HomeWidget(HomeWidgetKind.Batteries);
         var tab = new UserTab(Guid.NewGuid(), "배터리", [widget]);
