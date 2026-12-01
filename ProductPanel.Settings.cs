@@ -166,6 +166,14 @@ internal partial class ProductPanel
             content.Children.Add(button);
         }
 
+        var shortcut = CalendarDialogs.DialogButton("", () => OpenBrightnessShortcuts(window));
+        shortcut.Content = SettingsRow("밝기 단축키", "대상 화면과 올리기·내리기 키 설정", DayBoxIcons.WeatherSun,
+            DayBoxIcons.Draw(DayBoxIcons.Right, 12, "MutedBrush"));
+        shortcut.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        shortcut.Padding = new Thickness(9, 8, 11, 8);
+        shortcut.Margin = new Thickness(0, 0, 0, 7);
+        AutomationProperties.SetName(shortcut, "밝기 단축키");
+        content.Children.Add(shortcut);
         var startup = new ToggleButton { IsChecked = IsLoginStartupEnabled, IsEnabled = CanChangeLoginStartup };
         startup.SetResourceReference(StyleProperty, "SettingsSwitch");
         startup.Click += (_, _) => { LoginStartupRequested?.Invoke(); startup.IsChecked = IsLoginStartupEnabled; };

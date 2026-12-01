@@ -605,6 +605,23 @@ button.restore-option:hover{border-color:var(--focus)}
 .widget-tile {--widget-accent:var(--lav)}
 .widget-tile:is([data-card=clock],[data-card=map]) {--widget-accent:var(--sky)}
 .widget-tile:is([data-card=weather-summary],[data-card=smart]) {--widget-accent:var(--mint)}
+.widget-tile[data-card=brightness]{--widget-accent:var(--warm)}
+.widget-live-content>.brightness-card{display:flex;flex-direction:column;overflow:hidden}
+.brightness-card .card-head{flex:none}
+.brightness-rows{display:flex;flex-direction:column;gap:7px;min-height:0;overflow:auto;overscroll-behavior-y:contain}
+.brightness-rows>*{flex:none}
+.brightness-display{padding:8px 10px;border:1px solid var(--outline);border-radius:9px;background:var(--raised)}
+.brightness-display-head{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px}
+.brightness-display-head i{color:var(--accent-ink)}
+.brightness-display-head b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brightness-display output{margin-inline-start:auto;flex:none;color:var(--panel-muted);font-variant-numeric:tabular-nums}
+.brightness-display input{width:100%;margin:8px 0 0;accent-color:var(--lav);cursor:pointer}
+.brightness-card .card-head button{min-height:26px;padding:4px 7px;font-size:11px}
+.brightness-actions{display:flex;gap:4px;flex:none}
+.brightness-actions .icon-button{width:26px;min-width:0;height:26px;padding:4px}
+.brightness-key-row{display:flex;align-items:end;gap:8px;margin-top:8px}
+.brightness-key-row .field{flex:1;margin:0}
+.brightness-key-row input{cursor:text}
 .widget-tile[data-card=note] {--widget-accent:var(--warm)}
 .widget-live-content>.card {
   border-color:color-mix(in srgb,var(--outline) 87%,var(--widget-accent));

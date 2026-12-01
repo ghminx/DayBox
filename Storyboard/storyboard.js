@@ -92,6 +92,7 @@ const days = ["일요일","월요일","화요일","수요일","목요일","금�
 const scenarios = [
   ["home","home","홈","오늘 일정과 위젯","즐겨찾기를 실행하거나 AI 세션을 눌러 시연 결과를 확인하세요."],
   ["processes","metrics","프로세스 위젯","앱별 CPU와 메모리","앱 이름을 눌러 개별 프로세스를 펼치고, ⋯에서 앱 닫기와 작업 끝내기를 시연할 수 있습니다."],
+  ["brightness","sun","화면 밝기","모니터별 밝기와 단축키","모니터별 슬라이더를 움직이거나 단축키를 지정해 보세요."],
   ["calendar","calendar","달력","이어 보기와 일정 편집","날짜를 선택하거나 더블클릭해 일정을 작성하세요. ‘외 N건’에서 하루치 일정을 볼 수 있습니다."],
   ["deck","grid","Deck","버튼 실행과 편집","‘이전 자료’ 버튼으로 경로 오류를 확인하고 ‘Deck 편집’에서 버튼을 다시 지정하세요."],
   ["settings","tune","표시 설정","달력 외형과 홈 위젯","배경·글자·간격을 바꿔 미리 보고 적용하세요. 위젯 표시와 순서도 조정할 수 있습니다."],
@@ -115,11 +116,13 @@ const iconOptions = {folder:"폴더",file:"문서",code:"앱",globe:"웹",volume
 const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","즐겨찾기"],clock:["clock","시계"],
   ai:["spark","AI Usage"],system:["metrics","PC 자원"],note:["editor","스티커 메모"],
   processes:["metrics","프로세스"],
+  brightness:["sun","화면 밝기"],
   "weather-summary":["sun","날씨"],
   map:["globe","네이버 지도"],smart:["home","SmartThings"]};
 const widgetDescriptions = {agenda:"오늘과 다음 일정",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
+  brightness:"연결된 화면의 밝기와 밝기 단축키",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
   map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
 const widgetOptions = {
@@ -143,6 +146,15 @@ const processApps = [
 ];
 const processMetrics = [["cpu","CPU"],["memory","메모리"]];
 const processPreviewWidgets = [{key:"processes"}];
+const brightnessPreviewWidgets = [{key:"brightness"}];
+const brightnessExamples = [
+  {id:"dell", name:"DELL S2725QC", level:50},
+  {id:"tfg", name:"TFG27U06P2", level:35},
+  {id:"unsupported", name:"디스플레이 3", level:null}
+];
+let brightnessDisplays = clone(brightnessExamples);
+const brightnessKeyName = key=>({ArrowUp:"↑",ArrowDown:"↓",ArrowLeft:"←",ArrowRight:"→",PageUp:"Page Up",PageDown:"Page Down"}[key] || key);
+const brightnessKeyPattern = /^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F(?:[1-9]|1[01])|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End)$/;
 let processSort = "cpu";
 const expandedProcesses = new Set();
 const endedProcesses = new Set();
@@ -495,6 +507,61 @@ function processCard() {
 function closeProcessMenu() {
   if (processContext.matches(":popover-open")) processContext.hidePopover();
 }
+function currentBrightnessShortcuts() {
+  const saved = state.prefs.brightnessShortcuts;
+  return saved && Array.isArray(saved.keys) && saved.keys.length===2 && saved.keys.every(key=>key==="" ||
+    typeof key==="string" && brightnessKeyPattern.test(key) && /(?:Ctrl|Alt)\+/.test(key)) &&
+    typeof saved.target==="string" ? saved : {target:"all",keys:["",""]};
+}
+function brightnessCard() {
+  const monitors = brightnessDisplays.filter(display=>display.level!==null);
+  return `<section class="card brightness-card">
+    ${cardHeading("화면 밝기","sun",`<div class="brightness-actions">${iconButton("현재 밝기 새로고침","brightness-refresh","reset")}${button("단축키 설정","brightness-shortcuts",null,"quiet-button")}</div>`)}
+    <div class="brightness-rows" role="region" aria-label="모니터 밝기 목록" tabindex="0">
+      ${monitors.length ? monitors.map(display=>`<div class="brightness-display">
+        <div class="brightness-display-head">${mark("monitor")}<b>${display.name}</b><output data-brightness-level="${display.id}">${display.level}%</output></div>
+        <input type="range" min="0" max="100" value="${display.level}" data-brightness-display="${display.id}" aria-label="${display.name} 밝기">
+      </div>`).join("") : '<p class="muted">밝기를 조절할 수 있는 화면이 없습니다.</p>'}
+    </div></section>`;
+}
+function showBrightnessShortcuts() {
+  const options = currentBrightnessShortcuts();
+  const choices = [["all","모든 지원 화면"],...brightnessDisplays.filter(display=>display.level!==null).map(display=>[display.id,display.name])];
+  const labels = ["밝기 올리기","밝기 내리기"];
+  const fields = labels.map((label,index)=>`<div class="brightness-key-row">
+    ${field(label,`<input readonly data-brightness-key="${index}" data-key-value="${esc(options.keys[index])}" value="${esc(options.keys[index].split("+").map(brightnessKeyName).join(" + "))}" placeholder="키 조합 누르기">`)}
+    ${button("지우기","brightness-key-clear",null,"quiet-button",`data-index="${index}" aria-label="${label} 단축키 지우기"`)}</div>`).join("");
+  modal("밝기 단축키","한 번 누를 때마다 5%p 조절",`<form>
+    ${field("대상 화면",`<select name="brightnessTarget">${choices.map(([id,label])=>`<option value="${id}" ${id===options.target?"selected":""}>${label}</option>`).join("")}</select>`)}
+    ${fields}<p id="brightness-key-error" role="status" class="muted"></p>
+    <div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="action-button">저장</button></div></form>`,data=>{
+    const keys = [...dialog.querySelectorAll("[data-brightness-key]")].map(input=>input.dataset.keyValue);
+    if(keys[0] && keys[0]===keys[1]) {$("brightness-key-error").textContent="올리기와 내리기에 서로 다른 키를 지정하세요.";return;}
+    state.prefs.brightnessShortcuts={target:data.get("brightnessTarget"),keys};
+    persist();dialog.close();notice("밝기 단축키를 저장했습니다.");
+  });
+}
+function handleBrightnessKey(event) {
+  const input = event.target.closest?.("[data-brightness-key]");
+  const key = [event.ctrlKey&&"Ctrl",event.altKey&&"Alt",event.shiftKey&&"Shift",event.key.length===1?event.key.toUpperCase():event.key].filter(Boolean).join("+");
+  const valid = !event.metaKey && (event.ctrlKey || event.altKey) && brightnessKeyPattern.test(key);
+  if (input && event.key!=="Tab" && event.key!=="Escape") {
+    event.preventDefault();
+    if(valid) {input.dataset.keyValue=key;input.value=key.split("+").map(brightnessKeyName).join(" + ");}
+    $("brightness-key-error").textContent=valid ? "" : "Ctrl 또는 Alt와 함께 키를 지정하세요.";
+    return true;
+  }
+  if (!valid || event.repeat || dialog.open) return false;
+  const {target,keys}=currentBrightnessShortcuts(), index=keys.indexOf(key);
+  if(index<0)return false;
+  event.preventDefault();
+  for(const display of brightnessDisplays) {
+    if(display.level===null || target!=="all" && target!==display.id)continue;
+    display.level=clamp(display.level+(index===0?5:-5),0,100);
+  }
+  render();
+  return true;
+}
 function processSelection({app:key,pid}) {
   const app = runningProcessApps().find(item=>item.icon===key);
   return app && {name:pid ? `${app.name} · PID ${pid}` : app.name,
@@ -809,6 +876,7 @@ function widgetShape(widget,band) {
   if(small)return {...widgetMin(widget)};
   if(large)return {w:cols,h:band==="wide"?7:6};
   if(widget.key==="processes")return {w:cols,h:8};
+  if(widget.key==="brightness")return {w:cols,h:7};
   if(widget.key==="clock")return {w:2,h:3};
   if(band==="narrow")return {w:cols,h:widget.key==="ai"?4:5};
   return {w:widget.span===2?cols:3,h:widget.key==="agenda"?7:5};
@@ -870,6 +938,7 @@ function renderWidgetGrid(widgets) {
 }
 function widgetCard(widget) {
   if(widget.key==="processes")return processCard();
+  if(widget.key==="brightness")return brightnessCard();
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
@@ -1009,6 +1078,7 @@ function render() {
   renderHead();
   const page = scene === "layout" ? layoutView : scene;
   const view = {home:renderHome,processes:()=>`<div class="panel-page">${renderWidgetGrid(processPreviewWidgets)}</div>`,
+    brightness:()=>`<div class="panel-page">${renderWidgetGrid(brightnessPreviewWidgets)}</div>`,
     calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
   const custom = currentPage(page);
   canvas.innerHTML = custom ? renderUserPage(custom) : (view[page] || renderHome)();
@@ -1064,7 +1134,7 @@ function updateGeometry() {
   if(surface && surface.dataset.band!==band){
     widgetGesture=null;
     const route=scene==="layout"?layoutView:scene;
-    const widgets=route==="processes" ? processPreviewWidgets :
+    const widgets=route==="processes" ? processPreviewWidgets : route==="brightness" ? brightnessPreviewWidgets :
       widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
     surface.outerHTML=renderWidgetGrid(widgets);
   }
@@ -1117,7 +1187,7 @@ function navigate(target, updateHash = true) {
   }
   if (editing && target !== "layout") finishLayout(false,false);
   if (target === "layout") {
-    layoutView = ["home","calendar","deck","processes"].includes(last) || currentPage(last) ? last : layoutView;
+    layoutView = ["home","calendar","deck","processes","brightness"].includes(last) || currentPage(last) ? last : layoutView;
     if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode};}
   }
   if (target !== last && target !== "layout" && last !== "layout") pageEdit = false;
@@ -1625,6 +1695,7 @@ function showSettingsHub() {
         button(label,"choose-theme",null,"",`data-theme-choice="${key}" aria-pressed="${state.prefs.theme===key}"`)).join("")}</div></div>
     ${sections.map(([title,detail,tab,glyph])=>
     button(`${mark(glyph)}<span class="setting-copy"><b>${title}</b><small>${detail}</small></span>${icon("right")}`,"hub-section",null,"card setting-link setting-nav-row",`data-tab="${tab}"`)).join("")}
+    ${button(`${mark("sun")}<span class="setting-copy"><b>밝기 단축키</b><small>대상 화면과 올리기·내리기 키 설정</small></span>${icon("right")}`,"brightness-shortcuts",null,"card setting-link setting-nav-row")}
     <div class="card setting-link">${mark("monitor")}<div><b>Windows 로그인 시 시작</b><small>로그인 후 DayBox 자동 실행 · 시연</small></div>
     ${button('<span aria-hidden="true"></span>',"startup-demo",null,"setting-switch",`role="switch" aria-checked="${!!state.prefs.startup}" aria-label="Windows 로그인 시 시작"`)}</div></div>
     <div class="dialog-actions">${button("완료","close-dialog","check","action-button")}</div>`);
@@ -1709,6 +1780,12 @@ const actions={
     });
   },
   "widget-gallery":()=>{const page=activeWidgetPage();if(page)showGallery(page);},
+  "brightness-shortcuts":showBrightnessShortcuts,
+  "brightness-refresh":()=>notice("시연용 화면 밝기를 확인했습니다."),
+  "brightness-key-clear":({index})=>{
+    const input=dialog.querySelector(`[data-brightness-key="${index}"]`);
+    input.value=input.dataset.keyValue="";input.focus();
+  },
   "process-sort":({metric},control)=>{
     processSort=metric;
     const card=control.closest(".process-card");
@@ -1863,6 +1940,7 @@ const actions={
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
     state=defaults();setSmartPreview(null);restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
+    brightnessDisplays=clone(brightnessExamples);
     selectedDay=demoDate;calendarCursor=demoDate;volume=42;mute=false;playing=false;
     persist();dialog.close();navigate("home");notice("시연 데이터를 초기화했습니다.");
   })
@@ -1903,6 +1981,11 @@ document.addEventListener("focusin",event=>{
   if(!event.target.closest("#deck-context"))closeDeckMenu();
 });
 document.addEventListener("input",event=>{
+  if(event.target.dataset.brightnessDisplay){
+    const display=brightnessDisplays.find(item=>item.id===event.target.dataset.brightnessDisplay);
+    display.level=Number(event.target.value);
+    event.target.closest(".brightness-display").querySelector("output").textContent=`${display.level}%`;
+  }
   if(event.target.id==="tab-search")renderPickerResults(event.target.value);
   if(event.target.matches("[data-hex-color]")){
     if(!isColor(event.target.value))return;
@@ -2003,6 +2086,7 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"]){
   });
 }
 document.addEventListener("keydown",event=>{
+  if(handleBrightnessKey(event))return;
   const openMenu=document.querySelector(".choice-menu:popover-open");
   const trigger=event.target.closest(".choice-trigger");
   if(event.key==="Escape" && openMenu){

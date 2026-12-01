@@ -223,6 +223,7 @@ internal sealed class App : Application
 
         void DisplayChanged(object? sender, EventArgs args) => Dispatcher.BeginInvoke(() =>
         {
+            panel.RefreshBrightnessOnDisplayChanged();
             try { panel.RestorePlacement(); }
             catch (Win32Exception ex) { tray.ShowBalloonTip(3000, "DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error); }
         });

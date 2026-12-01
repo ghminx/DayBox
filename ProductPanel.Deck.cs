@@ -39,6 +39,9 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateProcessSampling();
         Unloaded += (_, _) => processWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateProcessSampling();
+        Loaded += (_, _) => UpdateBrightnessWidget();
+        Unloaded += (_, _) => brightnessWidget?.SetActive(false);
+        LayoutEditor.IsVisibleChanged += (_, _) => UpdateBrightnessWidget();
         Dispatcher.ShutdownStarted += (_, _) =>
         {
             processWidget?.SetActive(false);
@@ -72,6 +75,7 @@ internal partial class ProductPanel
         UpdateAgentSampling();
         UpdateWeatherSampling();
         UpdateProcessSampling();
+        UpdateBrightnessWidget();
         UpdateWebWidgets();
         UpdateDeckAudio();
     }

@@ -28,6 +28,7 @@ try
     WebWidgetNavigationKeepsSiteBoundaries();
     await WeatherForecastTests.ReadForecastAndRestoreLayout(folder);
     ProcessWidgetTests.RestoreWidget(folder);
+    BrightnessTests.RestoreSettingsAndConvertBrightness(folder);
     if (OperatingSystem.IsWindows())
     {
         ProcessWidgetTests.GroupByVerifiedApp();

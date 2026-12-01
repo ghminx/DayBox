@@ -148,6 +148,7 @@ internal partial class ProductPanel
                 options = store.ReadOptions();
                 appearance = store.ReadAppearance();
                 homeWidgets = store.ReadHomeWidgets();
+                brightness.ReloadShortcuts();
                 manageDeck = false;
                 RefreshTheme();
                 SetBackgroundOpacity(appearance.BackgroundOpacity);

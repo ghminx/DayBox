@@ -88,7 +88,7 @@ internal static class DayBoxIcons
     {
         HomeWidgetKind.Clock or HomeWidgetKind.NaverMap => "WidgetSkyBrush",
         HomeWidgetKind.Weather or HomeWidgetKind.SmartThings => "SuccessBrush",
-        HomeWidgetKind.Note => "WidgetAmberBrush",
+        HomeWidgetKind.Note or HomeWidgetKind.Brightness => "WidgetAmberBrush",
         _ => "AccentBrush"
     };
 

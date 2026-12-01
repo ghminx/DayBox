@@ -36,6 +36,8 @@ internal partial class ProductPanel : UserControl
         (state, userTabs) = store.ReadPanelConfiguration();
         panelVisible = state.Visible;
         InitializeComponent();
+        brightness = new BrightnessController(store);
+        Dispatcher.ShutdownStarted += (_, _) => brightness.Dispose();
         InitializeTheme();
         InitializeSettings();
         InitializeDeckAndHome();
