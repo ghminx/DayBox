@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -134,10 +135,22 @@ internal static class DeckDialogs
         name.MaxLength = 64;
         var action = Select(Actions, nameof(ActionChoice.Label), nameof(ActionChoice.Value), entry?.Action ?? DeckAction.App);
         var defaultIcon = Actions.First(choice => choice.Value == (entry?.Action ?? DeckAction.App)).Icon;
-        var selectedIcon = entry?.Icon ?? defaultIcon;
+        var selectedIcon = entry?.Icon ?? DeckIconImage.Automatic;
+        var followsActionDefault = entry is null || entry.Icon == defaultIcon || DeckIconImage.IsAutomatic(entry.Icon);
+        var iconRequest = 0;
+        var readingIcon = false;
+        Button? saveButton = null;
         var selectedColor = entry?.Color ?? Colors[0].Value;
         var iconButtons = new Dictionary<string, Button>();
         var colorButtons = new Dictionary<string, Button>();
+        var automaticButton = new Button
+        {
+            Content = "프로그램 아이콘 자동", HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(10, 5, 10, 5)
+        };
+        AutomationProperties.SetName(automaticButton, "프로그램 아이콘 자동");
+        var iconStatus = new TextBlock { Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+        iconStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var preview = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         var previewBox = new Border { Child = preview, MinHeight = 118, VerticalAlignment = VerticalAlignment.Center };
         var favorite = new CheckBox { Content = "홈 즐겨찾기에 표시", Margin = new Thickness(0, 10, 0, 5), IsChecked = entry?.Favorite ?? false };
@@ -181,14 +194,15 @@ internal static class DeckDialogs
         {
             drafts[currentAction] = target.Text;
             var next = (DeckAction)action.SelectedValue;
-            if (selectedIcon == Actions.First(choice => choice.Value == currentAction).Icon)
-                selectedIcon = Actions.First(choice => choice.Value == next).Icon;
+            if (followsActionDefault)
+                selectedIcon = next == DeckAction.App ? DeckIconImage.Automatic : Actions.First(choice => choice.Value == next).Icon;
             currentAction = next;
-            target.Text = drafts.TryGetValue(currentAction, out var draft) ? draft : currentAction == DeckAction.Volume ? "10" : "";
+            var destination = drafts.TryGetValue(currentAction, out var draft) ? draft : currentAction == DeckAction.Volume ? "10" : "";
             error.Text = "";
             if (currentAction != DeckAction.App) preset.SelectedItem = directTool;
             RefreshTarget();
-            RefreshAppearance();
+            if (target.Text != destination) target.Text = destination;
+            else ReadProgramIcon();
         };
         var applyingPreset = false;
         preset.SelectionChanged += (_, _) =>
@@ -199,8 +213,6 @@ internal static class DeckDialogs
             name.Text = tool.Label;
             target.Text = tool.Executable;
             applyingPreset = false;
-            selectedIcon = tool.Icon;
-            RefreshAppearance();
             error.Text = "";
         };
         target.TextChanged += (_, _) =>
@@ -208,6 +220,7 @@ internal static class DeckDialogs
             if (!applyingPreset && preset.SelectedItem is WindowsTool { Executable.Length: > 0 } tool &&
                 !string.Equals(tool.Executable, target.Text, StringComparison.OrdinalIgnoreCase))
                 preset.SelectedItem = directTool;
+            if (DeckIconImage.IsAutomatic(selectedIcon)) ReadProgramIcon();
         };
 
         var appearance = new Grid { Margin = new Thickness(0, 0, 0, 4) };
@@ -216,10 +229,18 @@ internal static class DeckDialogs
         appearance.ColumnDefinitions.Add(new ColumnDefinition());
         var iconField = new StackPanel();
         var iconGrid = new WrapPanel();
-        CalendarDialogs.AddField(iconField, "아이콘", iconGrid);
+        automaticButton.Click += (_, _) =>
+        {
+            followsActionDefault = true;
+            selectedIcon = DeckIconImage.Automatic;
+            ReadProgramIcon();
+        };
+        iconField.Children.Add(automaticButton);
+        iconField.Children.Add(iconStatus);
+        CalendarDialogs.AddField(iconField, "DayBox 기본 아이콘", iconGrid);
         foreach (var option in Icons)
         {
-            var button = AppearanceButton(option.Label, Glyph(option, 18), () => { selectedIcon = option.Value; RefreshAppearance(); });
+            var button = AppearanceButton(option.Label, Glyph(option, 18), () => ChooseIcon(option.Value));
             iconButtons.Add(option.Value, button);
             iconGrid.Children.Add(button);
         }
@@ -228,22 +249,18 @@ internal static class DeckDialogs
             var file = DayBoxFilePicker.Pick("버튼 아이콘 이미지 선택", DayBoxFilePicker.Mode.OpenFile, window,
                 extensions: [".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif", ".tif", ".tiff"]);
             if (file is null) return;
-            try { selectedIcon = DeckIconImage.Import(file); }
+            try { ChooseIcon(DeckIconImage.Import(file)); }
             catch (Exception ex) when (DeckIconImage.IsImageError(ex))
             {
                 error.Text = ex is FormatException ? ex.Message : "이미지를 읽을 수 없습니다. 지원되는 이미지 파일을 선택하세요.";
                 return;
             }
-            RefreshAppearance();
             error.Text = "";
         });
         var imageControls = new StackPanel { Orientation = Orientation.Horizontal };
         imageControls.Children.Add(chooseImage);
         imageControls.Children.Add(CalendarDialogs.DialogButton("이미지 지우기", () =>
-        {
-            selectedIcon = Actions.First(choice => choice.Value == currentAction).Icon;
-            RefreshAppearance();
-        }));
+            ChooseIcon(Actions.First(choice => choice.Value == currentAction).Icon)));
         iconField.Children.Add(imageControls);
         var colorGrid = new WrapPanel { Margin = new Thickness(0, 0, 0, 5) };
         CalendarDialogs.AddField(iconField, "타일 색상", colorGrid);
@@ -271,7 +288,7 @@ internal static class DeckDialogs
         RefreshAppearance();
 
         DeckEntry? result = null;
-        CalendarDialogs.AddActions(form, window, "저장", () =>
+        var actions = CalendarDialogs.AddActions(form, window, "저장", () =>
         {
             var title = name.Text.Trim();
             var destination = targetRow.Visibility == Visibility.Visible ? target.Text.Trim() : "";
@@ -287,12 +304,57 @@ internal static class DeckDialogs
                 selectedColor, favorite.IsChecked == true, currentAction == DeckAction.Project ? targets.ToArray() : null);
             window.DialogResult = true;
         });
+        saveButton = (Button)actions.Children[1];
+        window.Closed += (_, _) => iconRequest++;
         FocusManager.SetFocusedElement(window, name);
         window.ContentRendered += (_, _) => { window.Activate(); Keyboard.Focus(name); };
         return window.ShowDialog() == true ? result : null;
 
+        void ChooseIcon(string icon)
+        {
+            iconRequest++;
+            readingIcon = false;
+            followsActionDefault = false;
+            selectedIcon = icon;
+            RefreshAppearance();
+        }
+
+        async void ReadProgramIcon()
+        {
+            var request = ++iconRequest;
+            var destination = target.Text.Trim();
+            var automatic = currentAction == DeckAction.App && DeckIconImage.IsAutomatic(selectedIcon);
+            if (automatic) selectedIcon = DeckIconImage.Automatic;
+            readingIcon = automatic && DeckRunner.ValidateTarget(DeckAction.App, destination) is null;
+            RefreshAppearance();
+            if (!readingIcon) return;
+
+            await Task.Delay(200);
+            if (request != iconRequest) return;
+
+            string icon;
+            try
+            {
+                icon = await Task.Run(() => DeckIconImage.FromProgram(destination)).WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch (TimeoutException) { icon = DeckIconImage.Automatic; }
+            if (request != iconRequest) return;
+            selectedIcon = icon;
+            readingIcon = false;
+            RefreshAppearance();
+        }
+
         void RefreshAppearance()
         {
+            var automatic = DeckIconImage.IsAutomatic(selectedIcon);
+            automaticButton.Visibility = currentAction == DeckAction.App ? Visibility.Visible : Visibility.Collapsed;
+            Highlight(automaticButton, automatic);
+            iconStatus.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
+            iconStatus.Text = readingIcon ? "프로그램 아이콘을 불러오는 중…" :
+                selectedIcon != DeckIconImage.Automatic ? "프로그램 아이콘 적용 중" :
+                target.Text.Trim().Length == 0 ? "프로그램을 선택하면 아이콘을 표시합니다." :
+                "프로그램 아이콘이 없어 DayBox 기본 앱 아이콘을 표시합니다.";
+            if (saveButton is not null) saveButton.IsEnabled = !readingIcon;
             foreach (var (key, button) in iconButtons) Highlight(button, key == selectedIcon);
             foreach (var (key, button) in colorButtons) Highlight(button, string.Equals(key, selectedColor, StringComparison.OrdinalIgnoreCase));
             preview.Children.Clear();

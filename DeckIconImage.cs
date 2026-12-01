@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -11,8 +12,11 @@ namespace DayBox;
 
 internal static class DeckIconImage
 {
+    public const string Automatic = "app-icon:";
     private const string Prefix = "data:image/png;base64,";
     private const int IconPixels = 128;
+
+    public static bool IsAutomatic(string value) => value.StartsWith(Automatic, StringComparison.Ordinal);
 
     public static string Import(string path)
     {
@@ -25,6 +29,35 @@ internal static class DeckIconImage
         if (source.PixelWidth is <= 0 or > 4096 || source.PixelHeight is <= 0 or > 4096)
             throw new FormatException("가로·세로 4,096픽셀 이하의 이미지를 선택하세요.");
 
+        return Encode(source);
+    }
+
+    public static string FromProgram(string path)
+    {
+        if (!File.Exists(path)) return Automatic;
+        try
+        {
+            var interfaceId = typeof(IShellItemImageFactory).GUID;
+            SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var item);
+            try
+            {
+                const int iconOnly = 0x4;
+                item.GetImage(new PixelSize(IconPixels, IconPixels), iconOnly, out var handle);
+                try
+                {
+                    var bitmap = Imaging.CreateBitmapSourceFromHBitmap(handle, IntPtr.Zero, Int32Rect.Empty,
+                        BitmapSizeOptions.FromEmptyOptions());
+                    return Automatic + Encode(bitmap);
+                }
+                finally { DeleteObject(handle); }
+            }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+        catch (Exception ex) when (IsImageError(ex)) { return Automatic; }
+    }
+
+    private static string Encode(BitmapSource source)
+    {
         var scale = (double)IconPixels / Math.Max(source.PixelWidth, source.PixelHeight);
         var width = source.PixelWidth * scale;
         var height = source.PixelHeight * scale;
@@ -44,6 +77,7 @@ internal static class DeckIconImage
 
     public static BitmapSource? Read(string? value)
     {
+        if (value is not null && IsAutomatic(value)) value = value[Automatic.Length..];
         if (value is null || value.Length > 100_000 || !value.StartsWith(Prefix, StringComparison.Ordinal)) return null;
         try
         {
@@ -62,4 +96,21 @@ internal static class DeckIconImage
     public static bool IsImageError(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException or
             InvalidOperationException or ArgumentException or COMException;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct PixelSize(int Width, int Height);
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        void GetImage(PixelSize size, int flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr handle);
 }
