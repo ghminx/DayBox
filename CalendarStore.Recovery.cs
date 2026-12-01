@@ -40,6 +40,7 @@ internal sealed partial class CalendarStore
                 """;
             if (!Equals(command.ExecuteScalar(), 3L)) return false;
             store.ReadPanelConfiguration();
+            store.ReadHomeWidgets();
             store.ReadDeck();
             return true;
         }
@@ -49,6 +50,7 @@ internal sealed partial class CalendarStore
 
     public static string RecoverDatabase(string original, BackupPreview preview)
     {
+        RequireFullBackup(preview);
         var directory = Path.GetDirectoryName(Path.GetFullPath(original))!;
         var preserved = Path.Combine(BackupDirectory(original), $"복구전-{DateTime.Now:yyyyMMdd-HHmmssfffffff}");
         var temporary = Path.Combine(directory, $"복구-{Guid.NewGuid():N}.db");

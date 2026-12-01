@@ -3,6 +3,131 @@ using Microsoft.Data.Sqlite;
 
 internal static class BackupFormatTests
 {
+    internal static void UsePatchedSqlite()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        if (System.Version.Parse(connection.ServerVersion) < new System.Version(3, 54, 1))
+            throw new InvalidOperationException($"수정된 SQLite를 불러오지 못했습니다. 현재 버전 {connection.ServerVersion}");
+        Console.WriteLine($"PASS SQLite {connection.ServerVersion} 로드");
+    }
+
+    internal static void TransferSchedulesWithoutLocalSettings(string folder)
+    {
+        var sourcePath = Path.Combine(folder, "transfer-source.db");
+        var targetPath = Path.Combine(folder, "transfer-target.db");
+        var transferFile = Path.Combine(folder, "transfer" + CalendarStore.ScheduleTransferExtension);
+        var fullFile = Path.Combine(folder, "transfer-source.daybox");
+        var today = new DateTime(2026, 12, 1);
+        const string privateText = "SOURCE_SETTINGS_678901";
+        using var source = new CalendarStore(sourcePath);
+        source.SaveSchedule(new(0, "이틀 일정", true, today.AddDays(-1), today.AddDays(1)));
+        source.SaveSchedule(new(0, "오늘 회의", false, today.AddHours(9), today.AddHours(10)));
+        source.SaveSchedule(new(0, "내일 일정", true, today.AddDays(1), today.AddDays(2)));
+        source.SaveDeckEntry(new(0, privateText, DeckAction.Url, "https://example.com/source", "link", "#C8B8FF", false));
+        source.SaveHomeWidgets([new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: privateText)]);
+        source.ExportSchedules(transferFile);
+        source.ExportBackup(fullFile);
+
+        if (ReadValue(transferFile, "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'") is not 2L ||
+            ReadValue(transferFile, "SELECT count(*) FROM sqlite_schema WHERE name IN ('settings','deck_entries')") is not 0L ||
+            System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(transferFile)).Contains(privateText, StringComparison.Ordinal))
+            throw new InvalidOperationException("일정 전송 파일에 다른 PC로 보낼 수 없는 데이터가 포함됨");
+
+        using var target = new CalendarStore(targetPath);
+        target.SaveHomeWidgets([new(HomeWidgetKind.Agenda)]);
+        target.SaveTheme(new(DayBoxTheme.Dark));
+        target.SaveDeckEntry(new(0, "이 PC 버튼", DeckAction.Url, "https://example.com/local", "link", "#C8B8FF", false));
+        target.SaveSchedule(new(0, "이전 일정", true, today, today.AddDays(1)));
+        using var transfer = target.OpenBackup(transferFile);
+        if (!transfer.SchedulesOnly || transfer.Counts != (3L, 0L)) throw new InvalidOperationException("일정 파일 미리 보기 오류");
+
+        var renamed = Path.Combine(folder, "renamed-as-full.daybox");
+        File.Copy(transferFile, renamed);
+        RejectFull(() => CalendarStore.ReadBackup(renamed));
+        RejectFull(() => target.RestoreBackup(transfer, full: true));
+        RejectFull(() => CalendarStore.RecoverDatabase(targetPath, transfer));
+
+        var undoFile = target.RestoreBackup(transfer, full: false);
+        using var reopened = new CalendarStore(targetPath);
+        if (reopened.ReadSchedules(today, today.AddDays(1)) is not [{ Text: "이틀 일정", AllDay: true }, { Text: "오늘 회의", AllDay: false }] ||
+            reopened.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ Text: "내일 일정" }])
+            throw new InvalidOperationException("받은 오늘 일정·종일 경계·미래 일정이 올바르게 복원되지 않음");
+        CheckLocalSettings(reopened);
+
+        using var undo = target.OpenBackup(undoFile);
+        if (undo.SchedulesOnly || undo.Counts != (1L, 1L)) throw new InvalidOperationException("가져오기 전 전체 백업 누락");
+        target.RestoreBackup(undo, full: false);
+        if (target.ReadSchedules(today, today.AddDays(1)) is not [{ Text: "이전 일정" }])
+            throw new InvalidOperationException("일정 가져오기 되돌리기 실패");
+        using var full = target.OpenBackup(fullFile);
+        target.RestoreBackup(full, full: false);
+        CheckLocalSettings(target);
+        target.RestoreBackup(full, full: true);
+        if (target.ReadDeck() is not [{ Name: privateText }] || target.ReadHomeWidgets() is not [{ NoteText: privateText }])
+            throw new InvalidOperationException("전체 백업에서 Deck과 홈 설정 복원 실패");
+        Console.WriteLine("PASS 일정 전용 파일과 오늘 일정, 로컬 설정 보존, 되돌리기 및 전체 복원 분리");
+
+        foreach (var validFile in new[] { transferFile, fullFile })
+        {
+            var damaged = Path.Combine(folder, "damaged" + Path.GetExtension(validFile));
+            File.WriteAllBytes(damaged, File.ReadAllBytes(validFile)[..512]);
+            try
+            {
+                using var rejected = target.OpenBackup(damaged);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or SqliteException)
+            {
+                continue;
+            }
+            throw new InvalidOperationException("손상된 DayBox 파일이 미리보기를 통과함");
+        }
+        if (target.DataCounts() != (3L, 1L)) throw new InvalidOperationException("손상 파일을 읽은 뒤 운영 DB가 변경됨");
+        Console.WriteLine("PASS 잘린 일정 및 전체 백업 파일 거부와 운영 DB 보존");
+
+        static void CheckLocalSettings(CalendarStore store)
+        {
+            if (store.ReadDeck() is not [{ Name: "이 PC 버튼" }] ||
+                store.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Agenda }] || store.ReadTheme().Mode != DayBoxTheme.Dark)
+                throw new InvalidOperationException("일정 가져오기 중 로컬 Deck 또는 홈 설정이 변경됨");
+        }
+
+        static void RejectFull(Action operation)
+        {
+            try { operation(); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("일정 전송 파일을 전체 백업으로 사용할 수 있음");
+        }
+    }
+
+    internal static void RecoverWhenHomeWidgetsAreInvalid(string folder)
+    {
+        var db = Path.Combine(folder, "invalid-home.db");
+        var backupPath = Path.Combine(folder, "healthy-home.daybox");
+        using (var store = new CalendarStore(db))
+        {
+            store.SaveHomeWidgets([new(HomeWidgetKind.Clock)]);
+            store.ExportBackup(backupPath);
+        }
+        if (!CalendarStore.CheckStartupDatabase(db)) throw new InvalidOperationException("정상 홈 설정이 시작 검사에서 거부됨");
+        using (var connection = new SqliteConnection($"Data Source={db};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE settings SET value='{' WHERE key='home-widgets'";
+            if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("홈 설정 손상 시나리오 준비 실패");
+        }
+        if (CalendarStore.CheckStartupDatabase(db)) throw new InvalidOperationException("손상된 홈 설정이 시작 검사를 통과함");
+        var original = File.ReadAllBytes(db);
+        using var backup = CalendarStore.ReadBackup(backupPath);
+        var preserved = CalendarStore.RecoverDatabase(db, backup);
+        using var restored = new CalendarStore(db);
+        if (restored.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Clock }] ||
+            !File.ReadAllBytes(Path.Combine(preserved, "invalid-home.db")).SequenceEqual(original))
+            throw new InvalidOperationException("홈 복구 후 설정 또는 손상 원본 보존 실패");
+        Console.WriteLine("PASS 손상된 홈 설정을 시작 검사에서 감지하고 원본을 보존해 복구함");
+    }
+
     public static void UpgradeV2AndReadItsBackup(string folder)
     {
         var profile = Directory.CreateDirectory(Path.Combine(folder, "backup-versions")).FullName;

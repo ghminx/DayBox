@@ -12,6 +12,9 @@ internal sealed partial class CalendarStore
     private const string DeckColumns = "id,name,kind,target,icon,color,position,favorite";
     private const string SettingsColumns = "key,value";
     private const string BackupExtension = ".daybox";
+    internal const string ScheduleTransferExtension = ".daybox-schedules";
+    private const int ScheduleTransferId = 0x44415953; // DAYS
+    private const int ScheduleTransferVersion = 1;
 
     private CalendarStore(SqliteConnection snapshot) => connection = snapshot;
 
@@ -20,27 +23,42 @@ internal sealed partial class CalendarStore
         internal CalendarStore Store { get; }
         public DateTimeOffset CreatedAt { get; }
         public (long Schedules, long Buttons) Counts { get; }
+        public bool SchedulesOnly { get; }
 
-        internal BackupPreview(CalendarStore store, DateTimeOffset createdAt)
+        internal BackupPreview(CalendarStore store, DateTimeOffset createdAt, bool schedulesOnly)
         {
             Store = store;
             CreatedAt = createdAt;
-            Counts = store.DataCounts();
+            SchedulesOnly = schedulesOnly;
+            Counts = store.CountData(schedulesOnly);
         }
 
         public void Dispose() => Store.Dispose();
     }
 
-    public (long Schedules, long Buttons) DataCounts()
+    public (long Schedules, long Buttons) DataCounts() => CountData(schedulesOnly: false);
+
+    private (long Schedules, long Buttons) CountData(bool schedulesOnly)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT (SELECT count(*) FROM schedules), (SELECT count(*) FROM deck_entries)";
+        command.CommandText = schedulesOnly
+            ? "SELECT count(*), 0 FROM schedules"
+            : "SELECT (SELECT count(*) FROM schedules), (SELECT count(*) FROM deck_entries)";
         using var reader = command.ExecuteReader();
         reader.Read();
         return (reader.GetInt64(0), reader.GetInt64(1));
     }
 
-    public void ExportBackup(string path)
+    public void ExportBackup(string path) => WriteBackup(path, schedulesOnly: false);
+
+    public void ExportSchedules(string path)
+    {
+        if (!Path.GetExtension(path).Equals(ScheduleTransferExtension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"일정 파일의 확장자는 {ScheduleTransferExtension}입니다.");
+        WriteBackup(path, schedulesOnly: true);
+    }
+
+    private void WriteBackup(string path, bool schedulesOnly)
     {
         RejectLiveDatabase(path);
         var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".daybox-{Guid.NewGuid():N}.tmp");
@@ -48,15 +66,30 @@ internal sealed partial class CalendarStore
         {
             using (var backup = new CalendarStore(OpenDatabase(temp, SqliteOpenMode.ReadWriteCreate)))
             {
-                connection.BackupDatabase(backup.connection);
                 using var command = backup.connection.CreateCommand();
+                if (schedulesOnly)
+                {
+                    // 빈 DB에서 시작해 다른 테이블과 삭제된 데이터도 전송 파일에서 제외.
+                    command.CommandText = $"""
+                        {ScheduleSchema}
+                        PRAGMA application_id = {ScheduleTransferId};
+                        PRAGMA user_version = {ScheduleTransferVersion};
+                        """;
+                    command.ExecuteNonQuery();
+                    using var transaction = backup.connection.BeginTransaction();
+                    command.Transaction = transaction;
+                    CopyRows(connection, command, "schedules", ScheduleColumns);
+                    transaction.Commit();
+                    command.Transaction = null;
+                }
+                else connection.BackupDatabase(backup.connection);
                 command.CommandText = """
                     CREATE TABLE backup_info (created_utc TEXT NOT NULL);
                     INSERT INTO backup_info(created_utc) VALUES ($created);
                     """;
                 command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                 command.ExecuteNonQuery();
-                backup.VerifyBackup();
+                backup.VerifyBackup(schedulesOnly);
             }
             File.Move(temp, path, overwrite: true);
         }
@@ -69,24 +102,27 @@ internal sealed partial class CalendarStore
     public BackupPreview OpenBackup(string path)
     {
         RejectLiveDatabase(path);
-        return ReadBackup(path);
+        return ReadBackupCore(path, Path.GetExtension(path).Equals(ScheduleTransferExtension, StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static BackupPreview ReadBackup(string path)
+    internal static BackupPreview ReadBackup(string path) => ReadBackupCore(path, schedulesOnly: false);
+
+    private static BackupPreview ReadBackupCore(string path, bool schedulesOnly)
     {
-        if (!string.Equals(Path.GetExtension(path), BackupExtension, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException(".daybox 백업 파일을 선택하세요.");
+        var extension = schedulesOnly ? ScheduleTransferExtension : BackupExtension;
+        if (!Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"{extension} 파일을 선택하세요.");
 
         using var input = OpenDatabase(path, SqliteOpenMode.ReadOnly);
-        using (var identity = input.CreateCommand()) VerifyIdentity(identity);
+        using (var identity = input.CreateCommand()) VerifyIdentity(identity, schedulesOnly);
 
         var snapshot = OpenDatabase(":memory:", SqliteOpenMode.Memory);
         try
         {
             input.BackupDatabase(snapshot);
             var store = new CalendarStore(snapshot);
-            var time = store.VerifyBackup();
-            return new BackupPreview(store, time);
+            var time = store.VerifyBackup(schedulesOnly);
+            return new BackupPreview(store, time, schedulesOnly);
         }
         catch
         {
@@ -97,6 +133,7 @@ internal sealed partial class CalendarStore
 
     public string RestoreBackup(BackupPreview preview, bool full)
     {
+        if (full) RequireFullBackup(preview);
         var directory = BackupDirectory(connection.DataSource);
         Directory.CreateDirectory(directory);
         var safety = Path.Combine(directory, $"복원전-{DateTime.Now:yyyyMMdd-HHmmssfffffff}.daybox");
@@ -111,29 +148,41 @@ internal sealed partial class CalendarStore
         using var target = connection.CreateCommand();
         target.Transaction = transaction;
         ReplaceRows("schedules", ScheduleColumns);
-        ReplaceRows("deck_entries", DeckColumns);
-        if (full) ReplaceRows("settings", SettingsColumns);
+        if (full)
+        {
+            ReplaceRows("deck_entries", DeckColumns);
+            ReplaceRows("settings", SettingsColumns);
+        }
         transaction.Commit();
 
         void ReplaceRows(string table, string columns)
         {
-            target.Parameters.Clear();
             target.CommandText = $"DELETE FROM {table}";
             target.ExecuteNonQuery();
-
-            using var query = preview.Store.connection.CreateCommand();
-            query.CommandText = $"SELECT {columns} FROM main.{table}";
-            using var rows = query.ExecuteReader();
-            var values = new SqliteParameter[rows.FieldCount];
-            for (var index = 0; index < values.Length; index++)
-                values[index] = target.Parameters.AddWithValue($"$p{index}", DBNull.Value);
-            target.CommandText = $"INSERT INTO {table}({columns}) VALUES ({string.Join(',', Array.ConvertAll(values, parameter => parameter.ParameterName))})";
-            while (rows.Read())
-            {
-                for (var index = 0; index < values.Length; index++) values[index].Value = rows.GetValue(index);
-                target.ExecuteNonQuery();
-            }
+            CopyRows(preview.Store.connection, target, table, columns);
         }
+    }
+
+    private static void RequireFullBackup(BackupPreview preview)
+    {
+        if (preview.SchedulesOnly) throw new InvalidDataException("일정 전송 파일은 일정 가져오기에서 열어 주세요.");
+    }
+
+    private static void CopyRows(SqliteConnection source, SqliteCommand target, string table, string columns)
+    {
+        using var query = source.CreateCommand();
+        query.CommandText = $"SELECT {columns} FROM main.{table}";
+        using var rows = query.ExecuteReader();
+        var values = new SqliteParameter[rows.FieldCount];
+        for (var index = 0; index < values.Length; index++)
+            values[index] = target.Parameters.AddWithValue($"$p{index}", DBNull.Value);
+        target.CommandText = $"INSERT INTO {table}({columns}) VALUES ({string.Join(',', Array.ConvertAll(values, parameter => parameter.ParameterName))})";
+        while (rows.Read())
+        {
+            for (var index = 0; index < values.Length; index++) values[index].Value = rows.GetValue(index);
+            target.ExecuteNonQuery();
+        }
+        target.Parameters.Clear();
     }
 
     private static SqliteConnection OpenDatabase(string path, SqliteOpenMode mode)
@@ -157,31 +206,38 @@ internal sealed partial class CalendarStore
         }
     }
 
-    private static void VerifyIdentity(SqliteCommand command)
+    private static void VerifyIdentity(SqliteCommand command, bool schedulesOnly)
     {
         command.CommandText = "PRAGMA application_id";
-        if (command.ExecuteScalar() is not long id || id != ApplicationId)
-            throw new InvalidDataException("DayBox 백업 파일 형식이 아닙니다.");
+        var expectedId = schedulesOnly ? ScheduleTransferId : ApplicationId;
+        if (command.ExecuteScalar() is not long id || id != expectedId)
+            throw new InvalidDataException(schedulesOnly ? "DayBox 일정 전송 파일 형식이 아닙니다." : "DayBox 전체 백업 파일 형식이 아닙니다.");
         command.CommandText = "PRAGMA user_version";
         var version = (long)command.ExecuteScalar()!;
+        if (schedulesOnly)
+        {
+            if (version != ScheduleTransferVersion) throw new InvalidDataException("지원하지 않는 DayBox 일정 파일 형식입니다.");
+            return;
+        }
         if (version > SchemaVersion)
             throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
         if (version is not (DeckSchemaVersion or SchemaVersion))
             throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
     }
 
-    private DateTimeOffset VerifyBackup()
+    private DateTimeOffset VerifyBackup(bool schedulesOnly = false)
     {
         using var command = connection.CreateCommand();
-        VerifyIdentity(command);
+        VerifyIdentity(command, schedulesOnly);
         command.CommandText = "PRAGMA integrity_check(1)";
         if (!Equals(command.ExecuteScalar(), "ok")) throw new InvalidDataException("백업 파일이 손상되었습니다.");
 
-        command.CommandText = """
+        var tables = schedulesOnly ? "'schedules','backup_info'" : "'schedules','deck_entries','settings','backup_info'";
+        command.CommandText = $"""
             SELECT count(*) FROM pragma_table_list
-            WHERE schema='main' AND type='table' AND name IN ('schedules','deck_entries','settings','backup_info')
+            WHERE schema='main' AND type='table' AND name IN ({tables})
             """;
-        if (!Equals(command.ExecuteScalar(), 4L)) throw new InvalidDataException("필수 백업 데이터가 누락되었습니다.");
+        if (!Equals(command.ExecuteScalar(), schedulesOnly ? 2L : 4L)) throw new InvalidDataException("필수 백업 데이터가 누락되었습니다.");
         command.CommandText = "SELECT created_utc FROM backup_info";
         DateTimeOffset createdAt;
         using (var reader = command.ExecuteReader())
@@ -191,11 +247,11 @@ internal sealed partial class CalendarStore
                 reader.Read())
                 throw new InvalidDataException("백업 생성 시각을 읽을 수 없습니다.");
         }
-        VerifyBackupContents();
+        VerifyBackupContents(schedulesOnly);
         return createdAt;
     }
 
-    private void VerifyBackupContents()
+    private void VerifyBackupContents(bool schedulesOnly)
     {
         using var command = connection.CreateCommand();
         command.CommandText = $"SELECT {ScheduleColumns} FROM schedules";
@@ -209,6 +265,8 @@ internal sealed partial class CalendarStore
                     throw new InvalidDataException("백업에 잘못된 일정이 포함되어 있습니다.");
             }
         }
+
+        if (schedulesOnly) return;
 
         foreach (var entry in ReadDeck())
             if (!Enum.IsDefined(entry.Action) || string.IsNullOrWhiteSpace(entry.Name))

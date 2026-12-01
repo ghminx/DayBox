@@ -46,6 +46,16 @@ internal sealed partial class CalendarStore : IDisposable
     private const int DeckSchemaVersion = 2;
     private const int SchemaVersion = 3;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
+    private const string ScheduleSchema = """
+        CREATE TABLE schedules (
+            id INTEGER PRIMARY KEY,
+            text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+            all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL CHECK (ends_at > starts_at)
+        );
+        CREATE INDEX schedules_starts_at ON schedules(starts_at);
+        """;
     private readonly SqliteConnection connection;
 
     public CalendarStore(string path)
@@ -98,14 +108,7 @@ internal sealed partial class CalendarStore : IDisposable
         if (isNew)
         {
             command.CommandText = $"""
-            CREATE TABLE schedules (
-                id INTEGER PRIMARY KEY,
-                text TEXT NOT NULL CHECK (length(trim(text)) > 0),
-                all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
-                starts_at TEXT NOT NULL,
-                ends_at TEXT NOT NULL CHECK (ends_at > starts_at)
-            );
-            CREATE INDEX schedules_starts_at ON schedules(starts_at);
+            {ScheduleSchema}
             CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             PRAGMA application_id = {ApplicationId};
             """;
@@ -159,6 +162,23 @@ internal sealed partial class CalendarStore : IDisposable
         command.Parameters.AddWithValue("$now", Format(now));
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadSchedule(reader) : null;
+    }
+
+    public List<Schedule> SearchSchedules(string keyword)
+    {
+        keyword = keyword.Trim();
+        if (keyword.Length == 0) return [];
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+            WHERE instr(lower(text), lower($keyword)) > 0
+            ORDER BY substr(starts_at, 1, 10) DESC, starts_at, id
+            """;
+        command.Parameters.AddWithValue("$keyword", keyword);
+        using var reader = command.ExecuteReader();
+        var matches = new List<Schedule>();
+        while (reader.Read()) matches.Add(ReadSchedule(reader));
+        return matches;
     }
 
     private static Schedule ReadSchedule(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2),

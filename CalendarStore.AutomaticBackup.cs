@@ -15,6 +15,7 @@ internal sealed partial class CalendarStore
     private DateOnly? lastSuccessfulDay;
 
     public string AutomaticBackupStatus { get; private set; } = "자동 백업을 확인하는 중입니다.";
+    internal string LocalBackupDirectory => BackupDirectory(connection.DataSource);
 
     private static string BackupDirectory(string database) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(database))!, "Backups");
