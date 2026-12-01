@@ -342,6 +342,7 @@ let selectedDay = demoDate;
 let calendarCursor = demoDate;
 let menu = "";
 let hiddenPanel = false;
+let appExited = false;
 let editing = false;
 let beforeEdit = null;
 let rect = null;
@@ -419,7 +420,8 @@ function eventsFor(key) {
 function renderNav() {
   $("story-nav").innerHTML = scenarios.map(([key,svg,title,sub]) =>
     `<button class="scene-button" data-route="${key}" aria-current="${scene === key}">${mark(svg)}<span>${title}<small>${sub}</small></span></button>`).join("") +
-    `<button class="scene-button" data-action="tab-new" aria-current="${Boolean(currentPage())}">${mark("plus")}<span>사용자 탭<small>내 위젯 화면 만들기</small></span></button>`;
+    `<button class="scene-button" data-action="tab-new" aria-current="${Boolean(currentPage())}">${mark("plus")}<span>사용자 탭<small>내 위젯 화면 만들기</small></span></button>
+    <button class="scene-button" data-action="startup-recovery">${mark("database")}<span>시작 시 데이터 복구<small>백업 선택과 복구 결과</small></span></button>`;
   $("scene-hint").textContent = scenarios.find(item => item[0] === scene)?.[4] ||
     "탭에 원하는 위젯을 추가하고, 편집에서 순서와 폭을 조절하세요.";
 }
@@ -446,6 +448,7 @@ function renderHead() {
     ${button("모든 탭","tab-picker","list","quiet-button",'data-scope="all"')}
     ${currentPage()?.widgets.length===0 ? button("탭 관리","page-edit","edit") : ""}
     ${button("위치 및 크기 편집","layout-start","move")}${button("패널 숨기기","hide","eye")}${button("위치·크기 초기화","layout-reset","reset")}
+    ${button("DayBox 종료","tray-quit","x")}
   </div>` : ""}
   <form class="tab-picker" id="tab-picker" aria-label="${menu === "all-tabs" ? "모든 탭" : "다른 탭"}"${pickerOpen ? "" : " hidden"}>
     <input type="search" id="tab-search" aria-label="탭 검색" autocomplete="off" placeholder="탭 이름 검색">
@@ -953,7 +956,7 @@ function restoreModeCards(selected=null) {
 }
 function renderData() {
   const last = state.backup ? esc(state.backup.name) : "내보낸 파일 없음";
-  return `<div class="panel-page settings-page">
+  return `<div class="panel-page settings-page data-settings">
   ${settingsHeader("data","데이터 관리")}
   <div class="data-layout">
     <section class="card data-card">${cardHeading("이 PC의 데이터","database")}
@@ -967,7 +970,7 @@ function renderData() {
     </section>
     <section class="card data-card data-recovery">${cardHeading("복원 범위","info")}
       ${restoreModeCards()}
-      <div class="data-note">${mark("database")}<span><strong>Windows 앱의 자동 백업</strong><small>하루 최대 1회 저장 · 최근 7개 보관</small></span></div>
+      <div class="data-note">${mark("database")}<span><strong>Windows 앱의 자동 백업</strong><small>하루 최대 1회 저장 · 최근 7개 보관</small><small>최근 백업 11월 28일 11:15 · 시연</small></span></div>
       ${feedback(dataFeedback)}
       <div class="data-card-actions button-bar">
         ${rollbackSnapshot ? button("복원 전 상태로 되돌리기","restore-undo","reset") : ""}
@@ -1540,7 +1543,8 @@ function render() {
   for (const [label,token] of [["panel-color","--ink"],["accent-color","--lav"],["mint-color","--mint-bg"]]) {
     $(label).textContent = palette.getPropertyValue(token).trim().toUpperCase();
   }
-  panel.hidden = hiddenPanel;
+  panel.hidden = hiddenPanel || appExited;
+  $("tray-trigger").hidden=appExited;
   panel.classList.toggle("is-editing",editing);
   renderNav();
   renderHead();
@@ -1661,6 +1665,7 @@ function navigate(target, updateHash = true) {
   scene = target;
   if(scene==="settings" && settingsTab==="deck" && !deckDraft)deckDraft={items:clone(state.deck)};
   hiddenPanel = false;
+  appExited = false;
   menu = "";
   if (updateHash) history.replaceState(null,"",`#${target}`);
   render();
@@ -2054,13 +2059,55 @@ function showRestore() {
     ])}
     <div class="notice">선택한 범위의 데이터가 교체됩니다. 적용 전에 현재 상태를 시연용 안전 복사본으로 보존합니다.</div>
     <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} ${transfer?"가져오기":"전체 복원"}</button></div></form>`,()=>{
-      rollbackSnapshot={saved:snapshot(),transfer};
-      state.events=clone(data.events);state.deck=clone(data.deck);
-      if(transfer) state.deck=state.deck.map(item=>({...item,needsConfirmation:(deckKinds[item.kind][2]&&item.kind!=="url")||item.targets?.some(entry=>entry.kind!=="url")}));
-      else {state.prefs=clone(data.prefs);state.pages=clone(data.pages||[]);restoreLayout(data.layout);}
-      persist();dialog.close();deckFeedback=null;
+      applyDemoBackup(data,transfer);
+      dialog.close();
       dataStatus(transfer?"일정·실행 덱을 가져왔습니다. 화면 설정을 유지했습니다.":"일정·덱·화면 설정의 전체 복원을 완료했습니다.");
   });
+}
+function applyDemoBackup(data,transfer) {
+  rollbackSnapshot={saved:snapshot(),transfer};
+  state.events=clone(data.events);state.deck=clone(data.deck);
+  if(transfer)state.deck=state.deck.map(item=>({...item,needsConfirmation:(deckKinds[item.kind][2]&&item.kind!=="url")||item.targets?.some(entry=>entry.kind!=="url")}));
+  else {state.prefs=clone(data.prefs);state.pages=clone(data.pages||[]);restoreLayout(data.layout);}
+  deckFeedback=null;
+  persist();
+}
+function demoBackup() {
+  const d=defaults();
+  return {format:"DayBox Storyboard",version:1,savedAt:"2026-11-28T11:15:00+09:00",
+    events:d.events.slice(0,6),deck:d.deck.slice(0,5),prefs:{...d.prefs,opacity:77},layout:{w:550,h:482,x:70,y:45}};
+}
+function startupRecovery(choice) {
+  const backup=choice==="sample" ? demoBackup() : null;
+  modal("손상된 데이터베이스 복구","DayBox 시작 시 복구 시연",`<form class="restore-form">
+    <p class="dialog-note">데이터베이스를 읽을 수 없습니다. 복구할 백업을 선택하세요. Windows 앱은 복구 전에 기존 DB와 SQLite 로그를 보존합니다.</p>
+    ${button("백업 선택","startup-backups","folder")}
+    ${backup ? dataFacts([["선택한 백업","DayBox-자동백업.daybox · 시연"],["백업 시각","11월 28일 11:15"],
+      ["복구할 내용",`일정 ${backup.events.length}건 · Deck ${backup.deck.length}개 · 화면 설정`]]) : ""}
+    ${choice==="invalid" ? feedback({kind:"error",text:"백업을 읽을 수 없습니다. 다른 백업을 선택하세요."}) : ""}
+    <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button" ${backup?"":"disabled"}>${icon("check")} 복구 적용</button></div>
+  </form>`,()=>{
+    if(!backup)return;
+    if(editing)finishLayout(false,false);
+    widgetDraft=null;
+    applyDemoBackup(backup,false);
+    dialog.close();
+    navigate("home");
+    notice("예제 백업으로 데이터를 복구했습니다 · 시연");
+  });
+}
+function showTrayMenu(trigger) {
+  const tray=$("tray-menu");
+  if(tray.matches(":popover-open")){tray.hidePopover();return;}
+  tray.innerHTML=`${button(hiddenPanel?"패널 표시":"패널 숨기기",hiddenPanel?"launch-daybox":"hide","eye")}
+    ${button("위치 및 크기 편집","layout-start","move")}${button("위치·크기 초기화","layout-reset","reset")}
+    ${button("바탕화면 다시 연결","tray-reconnect","monitor")}${button("설정","tray-settings","gear")}
+    ${button("DayBox 종료","tray-quit","x")}`;
+  const anchor=trigger.getBoundingClientRect();
+  tray.style.right=`${Math.max(8,document.documentElement.clientWidth-anchor.right)}px`;
+  tray.style.bottom=`${window.innerHeight-anchor.top+6}px`;
+  tray.showPopover();
+  tray.firstElementChild.focus({preventScroll:true});
 }
 function restoreLayout(layout) {
   state.layout=layout; presetMode=layout?"custom":"wide";rect=layout?fitBox(layout):preset("wide");
@@ -2336,7 +2383,22 @@ const actions={
   preset:({mode})=>{presetMode=mode;rect=preset(mode);updateGeometry();notice(mode==="wide"?"넓은 패널로 전환했습니다.":"좁은 패널로 전환했습니다.");},
   "desktop-icon":({name},element)=>{stage.querySelectorAll(".desktop-shortcuts button").forEach(button=>button.classList.toggle("selected",button===element));$("stage-status").textContent=`${name} 선택 · 바탕화면 시연`;},
   menu:()=>{menu=menu?"":"panel";renderHead();},
-  tray:()=>{if(hiddenPanel){hiddenPanel=false;render();notice("패널을 표시했습니다.");}else if(!editing){menu=menu?"":"tray";renderHead();}},
+  tray:(_,trigger)=>{if(!editing)showTrayMenu(trigger);},
+  "launch-daybox":()=>{
+    if(!appExited && !hiddenPanel)return;
+    const started=appExited;
+    hiddenPanel=false;appExited=false;render();
+    notice(started?"DayBox를 다시 실행했습니다 · 시연":"패널을 표시했습니다.");
+  },
+  "tray-reconnect":()=>notice("DayBox를 바탕화면에 다시 연결했습니다 · 시연"),
+  "tray-settings":()=>{actions["launch-daybox"]();showSettingsHub();},
+  "tray-quit":()=>{
+    if(scene==="settings" || scene==="data")navigate("home");
+    widgetDraft=null;deckDraft=null;prefsDraft=null;menu="";
+    appExited=true;render();
+    stage.querySelector('[data-action="launch-daybox"]').focus({preventScroll:true});
+    notice("DayBox를 종료했습니다 · 시연");
+  },
   hide:()=>{hiddenPanel=true;menu="";render();notice("패널을 숨겼습니다. 작업 표시줄의 DayBox 아이콘을 누르면 복원됩니다.");},
   settings:showSettingsHub,
   "choose-theme":({themeChoice},control)=>{
@@ -2605,8 +2667,13 @@ const actions={
   "settings-cancel":()=>{navigate("calendar");notice("설정 변경을 취소했습니다.");},
   "backup-export":()=>exportBackup(),
   "backup-import":()=>{$("file-input").value="";$("file-input").click();},
-  "sample-backup":()=>{const d=defaults();offerRestore({format:"DayBox Storyboard",version:1,savedAt:"2026-11-28T11:15:00+09:00",events:d.events.slice(0,6),deck:d.deck.slice(0,5),prefs:{...d.prefs,opacity:77},layout:{w:550,h:482,x:70,y:45}},"DayBox-예제.daybox-demo");},
+  "sample-backup":()=>offerRestore(demoBackup(),"DayBox-예제.daybox-demo"),
   "bad-backup":()=>dataStatus("백업을 읽을 수 없습니다. 손상된 파일입니다. 현재 데이터를 유지했습니다.","error"),
+  "startup-recovery":({choice})=>startupRecovery(choice),
+  "startup-backups":()=>modal("복구할 백업 선택","시연용 백업",`<div class="gallery-grid">
+    ${button("DayBox-자동백업.daybox","startup-recovery","database","gallery-option",'data-choice="sample"')}
+    ${button("DayBox-손상된-백업.daybox","startup-recovery","info","gallery-option",'data-choice="invalid"')}
+    </div><div class="dialog-actions">${button("뒤로","startup-recovery","left")}</div>`),
   "restore-mode":({choice})=>{
     restoringMode=choice;
     showRestore();
@@ -2639,6 +2706,7 @@ document.addEventListener("click",event=>{
     return;
   }
   const control=event.target.closest("[data-action]");
+  if(control && control.dataset.action!=="tray" && $("tray-menu").matches(":popover-open"))$("tray-menu").hidePopover();
   if ((menu === "tabs" || menu === "all-tabs") && !event.target.closest("#tab-picker, #tab-overflow")) {
     const toggle = menu === "all-tabs" && control?.id === "panel-menu-trigger";
     if(toggle){closeTabPicker();return;}
@@ -2905,6 +2973,7 @@ canvas.addEventListener("contextmenu",event=>{
 canvas.addEventListener("scroll",()=>{closeChoices();closeDeckMenu();closeProcessMenu();},{passive:true});
 dialog.addEventListener("scroll",()=>closeChoices(),{passive:true});
 window.addEventListener("resize",()=>{closeChoices();closeDeckMenu();closeProcessMenu();});
+$("tray-menu").addEventListener("toggle",event=>$("tray-trigger").setAttribute("aria-expanded",String(event.newState==="open")));
 document.querySelectorAll("i[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 panel.querySelector(".resize-handles").innerHTML=["n","s","w","e","nw","ne","sw","se"].map(edge=>`<span class="resize-handle ${edge}" data-drag="${edge}"></span>`).join("");
 new ResizeObserver(()=>{if(rect){rect=presetMode==="custom"?fitBox(rect):preset(presetMode);updateGeometry();}}).observe(stage);

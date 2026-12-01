@@ -45,8 +45,8 @@
             <div class="resize-handles" aria-hidden="true"></div>
           </section>
           <div class="taskbar">
-            <div class="taskbar-center" aria-hidden="true"><span class="windows-mark"><b></b><b></b><b></b><b></b></span><i data-icon="search"></i><i data-icon="folder"></i><img src="assets/daybox-mark.svg" width="22" height="22" alt=""></div>
-            <div class="taskbar-right"><button data-action="tray" aria-label="DayBox 트레이 메뉴"><img src="assets/daybox-mark.svg" width="16" height="16" alt=""></button><time>10:42<br>2026-11-29</time></div>
+            <div class="taskbar-center"><span class="windows-mark" aria-hidden="true"><b></b><b></b><b></b><b></b></span><i data-icon="search" aria-hidden="true"></i><i data-icon="folder" aria-hidden="true"></i><button data-action="launch-daybox" aria-label="DayBox 열기" title="DayBox 열기"><img src="assets/daybox-mark.svg" width="22" height="22" alt=""></button></div>
+            <div class="taskbar-right"><button id="tray-trigger" data-action="tray" aria-label="DayBox 트레이 메뉴" aria-controls="tray-menu" aria-expanded="false"><img src="assets/daybox-mark.svg" width="16" height="16" alt=""></button><time>10:42<br>2026-11-29</time></div>
           </div>
         </div>
         <footer class="stage-footer"><span><span class="status-dot"></span> 시연용 데이터</span><span id="stage-status" role="status">시나리오 준비됨</span></footer>
@@ -70,6 +70,7 @@
   </main>
 
   <dialog id="dialog" class="app-dialog" aria-labelledby="dialog-heading"></dialog>
+  <div id="tray-menu" class="panel-menu tray-menu" popover="auto" role="group" aria-label="DayBox 트레이 메뉴"></div>
   <div id="deck-context" class="deck-context" popover="manual" role="group" aria-label="Deck 타일 메뉴"></div>
   <div id="process-context" class="deck-context process-context" popover="auto" role="group" aria-label="프로세스 작업"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

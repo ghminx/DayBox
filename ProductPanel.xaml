@@ -50,14 +50,20 @@
                     </Button>
                     <Button x:Name="PanelMenuButton" Content="⋯" AutomationProperties.Name="패널 메뉴" Click="OpenMenu_Click">
                         <Button.ContextMenu>
-                            <ContextMenu>
+                            <ContextMenu MinWidth="169" Opened="PanelMenu_Opened">
+                                <ContextMenu.Resources>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="FontSize" Value="11"/>
+                                        <Setter Property="FontWeight" Value="Bold"/>
+                                        <Setter Property="MinHeight" Value="34"/>
+                                        <Setter Property="Padding" Value="9,9"/>
+                                    </Style>
+                                </ContextMenu.Resources>
                                 <MenuItem Header="모든 탭" Click="AllTabs_Click" />
-                                <MenuItem Header="탭 관리" Click="ManageUserTabs_Click" />
-                                <Separator />
+                                <MenuItem x:Name="EmptyTabManageMenuItem" Header="탭 관리" Click="ManageUserTabs_Click" Visibility="Collapsed" />
                                 <MenuItem Header="위치 및 크기 편집" Click="EditLayout_Click" />
                                 <MenuItem Header="패널 숨기기" Click="Hide_Click" />
                                 <MenuItem Header="위치·크기 초기화" Click="ResetLayout_Click" />
-                                <Separator />
                                 <MenuItem Header="DayBox 종료" Click="Quit_Click" />
                             </ContextMenu>
                         </Button.ContextMenu>

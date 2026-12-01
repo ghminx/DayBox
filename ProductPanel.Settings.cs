@@ -67,7 +67,8 @@ internal partial class ProductPanel
         WidgetAgendaTitle.Content = DayBoxIcons.WidgetLabel("오늘 일정", DayBoxIcons.Calendar, HomeWidgetKind.Agenda);
         WidgetFavoritesTitle.Content = DayBoxIcons.WidgetLabel("즐겨찾기", DayBoxIcons.Star, HomeWidgetKind.Favorites);
         WidgetClockTitle.Content = DayBoxIcons.WidgetLabel("시계", DayBoxIcons.Clock, HomeWidgetKind.Clock);
-        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Power };
+        DayBoxIcons.SetButtonLabel(ManageHomeTabButton, "탭 관리", DayBoxIcons.Edit);
+        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Close };
         var menuIndex = 0;
         foreach (var item in PanelMenuButton.ContextMenu.Items)
         {
@@ -114,9 +115,9 @@ internal partial class ProductPanel
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var content = new StackPanel { Margin = new Thickness(18, 12, 18, 16) };
+        var content = new StackPanel { Margin = new Thickness(21, 14, 21, 16) };
         var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var (window, error) = CalendarDialogs.CreateWindow("설정", scroll, 570, null);
+        var (window, error) = CalendarDialogs.CreateWindow("설정", scroll, 680, null);
         var theme = new StackPanel { Orientation = Orientation.Horizontal };
         var themeOptions = new (string Label, DayBoxTheme Mode)[] { ("화이트", DayBoxTheme.Light), ("다크", DayBoxTheme.Dark), ("시스템", DayBoxTheme.System) };
         foreach (var (label, mode) in themeOptions)
@@ -145,7 +146,7 @@ internal partial class ProductPanel
             var button = new Button
             {
                 Content = SettingsRow(link.Title, link.Detail, link.Icon, DayBoxIcons.Draw(DayBoxIcons.Right, 12, "MutedBrush")),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 8, 11, 8),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 9, 11, 9),
                 Margin = new Thickness(0, 0, 0, 7)
             };
             AutomationProperties.SetName(button, link.Title);
@@ -157,7 +158,7 @@ internal partial class ProductPanel
         shortcut.Content = SettingsRow("밝기 단축키", "대상 화면과 올리기·내리기 키 설정", DayBoxIcons.WeatherSun,
             DayBoxIcons.Draw(DayBoxIcons.Right, 12, "MutedBrush"));
         shortcut.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        shortcut.Padding = new Thickness(9, 8, 11, 8);
+        shortcut.Padding = new Thickness(9, 9, 11, 9);
         shortcut.Margin = new Thickness(0, 0, 0, 7);
         AutomationProperties.SetName(shortcut, "밝기 단축키");
         content.Children.Add(shortcut);
@@ -182,7 +183,7 @@ internal partial class ProductPanel
 
     private static Border SettingsCard(FrameworkElement row)
     {
-        var card = new Border { Child = row, Margin = new Thickness(0, 0, 0, 7) };
+        var card = new Border { Child = row, Padding = new Thickness(10, 9, 10, 9), Margin = new Thickness(0, 0, 0, 7) };
         card.SetResourceReference(StyleProperty, "PanelCard");
         return card;
     }

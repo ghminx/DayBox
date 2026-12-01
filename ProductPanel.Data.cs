@@ -21,7 +21,11 @@ internal partial class ProductPanel
         var error = CalendarDialogs.ErrorText();
         var undo = new Button { Margin = new Thickness(0, 8, 0, 0) };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 10, 4, 0) };
-        var columns = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        var emptyStatus = new Style(typeof(TextBlock)) { BasedOn = (Style)FindResource(typeof(TextBlock)) };
+        emptyStatus.Triggers.Add(new Trigger { Property = TextBlock.TextProperty, Value = "",
+            Setters = { new Setter(VisibilityProperty, Visibility.Collapsed) } });
+        status.Style = emptyStatus;
+        var columns = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         columns.ColumnDefinitions.Add(new ColumnDefinition());
         columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -54,11 +58,14 @@ internal partial class ProductPanel
         var (scopeCard, scope, scopeActions) = DataCard("복원 범위", DayBoxIcons.Info);
         var (modes, _, _) = RestoreModes(interactive: false);
         scope.Children.Add(modes);
-        var backupStatus = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        backupStatus.Children.Add(DayBoxIcons.Label("Windows 앱의 자동 백업", DayBoxIcons.Database, bold: true));
+        var backupStatus = new WrapPanel { Margin = new Thickness(0, 8, 0, 0), ToolTip = store.AutomaticBackupStatus };
+        var backupLabel = DayBoxIcons.Label("Windows 앱의 자동 백업", DayBoxIcons.Database, bold: true);
+        backupLabel.Margin = new Thickness(0, 0, 8, 0);
+        backupStatus.Children.Add(backupLabel);
         backupStatus.Children.Add(Detail("하루 최대 1회 저장 · 최근 7개 보관"));
-        backupStatus.Children.Add(Detail(store.AutomaticBackupStatus));
         scope.Children.Add(backupStatus);
+        if (store.AutomaticBackupStatus.StartsWith("자동 백업 오류", StringComparison.Ordinal))
+            scope.Children.Add(DataCopy(store.AutomaticBackupStatus));
         undo.Click += (_, _) => Undo();
         DayBoxIcons.SetButtonLabel(undo, "복원 전 상태로 되돌리기", DayBoxIcons.Refresh);
         undo.Visibility = restoreUndo.HasValue ? Visibility.Visible : Visibility.Collapsed;
@@ -68,6 +75,7 @@ internal partial class ProductPanel
         status.SetResourceReference(ForegroundProperty, "SuccessBrush");
         form.Children.Add(status);
         error.Margin = new Thickness(4, 4, 4, 0);
+        error.Style = emptyStatus;
         form.Children.Add(error);
         SettingsBody.Content = form;
         ShowPage(SettingsPage, SettingsSection.Data);
@@ -164,7 +172,7 @@ internal partial class ProductPanel
 
     private static TextBlock DataFact(Panel content, string label)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.42, GridUnitType.Star), MinWidth = 74 });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(Detail(label));
