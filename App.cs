@@ -111,7 +111,9 @@ internal sealed class App : Application
         using var host = new DesktopTile("DayBox.Panel", panel);
         panel.ConnectDesktop(host, appearance);
         using var menu = new Forms.ContextMenuStrip();
-        using var tray = new Forms.NotifyIcon { Text = "DayBox", Icon = System.Drawing.SystemIcons.Application, ContextMenuStrip = menu, Visible = true };
+        using var trayIconResource = GetResourceStream(new Uri("/DayBox;component/Assets/daybox.ico", UriKind.Relative)).Stream;
+        using var trayIcon = new System.Drawing.Icon(trayIconResource);
+        using var tray = new Forms.NotifyIcon { Text = "DayBox", Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
         var visibility = menu.Items.Add("패널 숨기기");
         var editPlacement = menu.Items.Add("위치 및 크기 편집", null, (_, _) => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
         var resetPlacement = menu.Items.Add("위치·크기 초기화", null, (_, _) => ShowAndOpen(panel.ResetPlacement));
