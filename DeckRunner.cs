@@ -43,23 +43,41 @@ internal static class DeckRunner
 
     internal static string Open(DeckAction action, string target)
     {
-        var installed = action == DeckAction.App && DeckTarget.TryInstalledApp(target, out _);
+        if (action == DeckAction.App && DeckTarget.TryInstalledApp(target, out var appId))
+        {
+            OpenInstalledApp(appId);
+            return "열기 요청을 보냈습니다.";
+        }
         if (action == DeckAction.Folder && !Directory.Exists(target))
             throw new InvalidOperationException("폴더를 찾을 수 없습니다. 경로를 다시 지정하세요.");
-        if (!installed && (action is DeckAction.App or DeckAction.File) && !File.Exists(target))
+        if ((action is DeckAction.App or DeckAction.File) && !File.Exists(target))
             throw new InvalidOperationException("파일을 찾을 수 없습니다. 경로를 다시 지정하세요.");
 
         if (action == DeckAction.Url && DeckTarget.TryWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
         var start = new ProcessStartInfo(target) { UseShellExecute = true };
-        if (action == DeckAction.App && !installed) start.WorkingDirectory = Path.GetDirectoryName(target)!;
-        if (installed)
-        {
-            start.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            start.ArgumentList.Add(target);
-        }
+        if (action == DeckAction.App) start.WorkingDirectory = Path.GetDirectoryName(target)!;
         try { using var process = Process.Start(start); }
         catch (Win32Exception ex) { throw new InvalidOperationException($"Windows에서 대상을 열 수 없습니다. {ex.Message}", ex); }
         return "열기 요청을 보냈습니다.";
+    }
+
+    private static void OpenInstalledApp(string appId)
+    {
+        IApplicationActivationManager? activation = null;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), throwOnError: true)!;
+            activation = (IApplicationActivationManager)Activator.CreateInstance(type)!;
+            const uint noErrorDialog = 2;
+            var result = activation.ActivateApplication(appId, null, noErrorDialog, out _);
+            if (result < 0) throw new COMException("Windows 앱 활성화 실패", result);
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"설치된 앱을 열지 못했습니다. 설치 상태를 확인하거나 Deck 설정에서 앱을 다시 선택하세요. (0x{ex.HResult:X8})", ex);
+        }
+        finally { if (activation is not null) Marshal.ReleaseComObject(activation); }
     }
 
     private static bool TryVolume(string target, out int delta) =>
@@ -264,6 +282,13 @@ internal static class DeckRunner
 
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref PropVariant value);
+
+    [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationActivationManager
+    {
+        [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? arguments, uint options, out uint processId);
+    }
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator

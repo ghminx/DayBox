@@ -123,6 +123,10 @@
                             <Button Width="32" Padding="0" AutomationProperties.Name="다음" ToolTip="다음" Click="Next_Click">
                                 <Path Data="M4 2l6 6-6 6" Width="10" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </Button>
+                            <Button Width="32" Padding="0" AutomationProperties.Name="일정 검색" ToolTip="일정 검색" Click="SearchSchedules_Click">
+                                <Path Data="M15 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M13.3 13.3L20 20" Width="13" Height="13" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
                         </WrapPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="MonthTitle" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
@@ -278,13 +282,13 @@
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
                             </Border>
-                            <TextBlock x:Name="DeckEditHint" Text="드래그로 순서 변경 · 클릭으로 편집 · 우클릭으로 삭제"
+                            <TextBlock x:Name="DeckEditHint" Text="파일·폴더·링크를 놓아 추가 · 타일을 끌어 순서 변경"
                                        Foreground="{DynamicResource MutedBrush}" Margin="3,0,3,5" Visibility="Collapsed" TextWrapping="Wrap"/>
                             <Border>
                                 <Grid>
                                     <Rectangle x:Name="DeckBoardOutline" Stroke="{DynamicResource OutlineBrush}" Fill="{DynamicResource PanelBrush}"
                                                StrokeDashArray="4 3" RadiusX="12" RadiusY="12" Visibility="Collapsed" IsHitTestVisible="False"/>
-                                    <Grid x:Name="DeckTiles" />
+                                    <Grid x:Name="DeckTiles" Background="Transparent" />
                                 </Grid>
                             </Border>
                         </StackPanel>

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -26,6 +28,9 @@ internal partial class ProductPanel
     private void InitializeDeckAndHome()
     {
         homeWidgets = store.ReadHomeWidgets();
+        DeckTiles.PreviewDragOver += DeckExternalDragOver;
+        DeckTiles.PreviewDragLeave += (_, _) => DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
+        DeckTiles.PreviewDrop += DeckExternalDrop;
         homeTimer.Tick += (_, _) => UpdateHomeTime();
         HomeFavoritesCard.SizeChanged += (_, e) => HomeFavorites.Columns = e.NewSize.Width >= 320 ? 2 : 1;
         Loaded += (_, _) => UpdateResourceSampling();
@@ -213,6 +218,7 @@ internal partial class ProductPanel
         DeckEditHint.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckHeader.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckBoardOutline.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        DeckTiles.AllowDrop = manageDeck;
         DeckTiles.Margin = new Thickness(manageDeck ? 7 : 0);
         DeckTiles.Children.Clear();
         for (int index = 0; index < entries.Count; index++)
@@ -225,6 +231,80 @@ internal partial class ProductPanel
             DeckTiles.Children.Add(add);
         }
         ArrangeDeckTiles(Math.Max(1, DeckTiles.ColumnDefinitions.Count));
+    }
+
+    private void DeckExternalDragOver(object sender, DragEventArgs e)
+    {
+        if (!manageDeck || draggingDeckTile is not null) return;
+        e.Effects = e.Data.GetFormats(false).Any(format => format == DataFormats.FileDrop ||
+            DeckUrlFormats.Contains(format) || format == DataFormats.UnicodeText) ? ExternalDeckEffect(e) : DragDropEffects.None;
+        DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+            e.Effects == DragDropEffects.None ? "OutlineBrush" : "FocusBrush");
+        e.Handled = true;
+    }
+
+    private static readonly string[] DeckUrlFormats = ["text/uri-list", "UniformResourceLocatorW", "UniformResourceLocator", "text/x-moz-url"];
+
+    private static DragDropEffects ExternalDeckEffect(DragEventArgs e) => e.AllowedEffects.HasFlag(DragDropEffects.Copy) ?
+        DragDropEffects.Copy : e.AllowedEffects & DragDropEffects.Link;
+
+    private void DeckExternalDrop(object sender, DragEventArgs e)
+    {
+        if (!manageDeck || draggingDeckTile is not null || deckDraft is not { } draft) return;
+        e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
+        List<DeckEntry> entries = [];
+        var skipped = 0;
+        try
+        {
+            var formats = e.Data.GetFormats(false);
+            var files = formats.Contains(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop, false) as string[] ?? [] : [];
+            foreach (var file in files)
+            {
+                var entry = DeckDrop.FromPath(file);
+                if (entry is { Action: DeckAction.App } && Path.GetExtension(entry.Target).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                    entry = entry with { Icon = DeckIconImage.FromProgram(entry.Target) };
+                Add(entry);
+            }
+            var urlFormat = DeckUrlFormats.FirstOrDefault(format => formats.Contains(format)) ??
+                (files.Length == 0 && formats.Contains(DataFormats.UnicodeText) ? DataFormats.UnicodeText : null);
+            if (urlFormat is not null)
+            {
+                var content = e.Data.GetData(urlFormat, false);
+                var urls = content switch
+                {
+                    string data => data,
+                    MemoryStream stream when urlFormat is "UniformResourceLocatorW" or "text/x-moz-url" => Encoding.Unicode.GetString(stream.ToArray()),
+                    MemoryStream stream => Encoding.UTF8.GetString(stream.ToArray()),
+                    _ => ""
+                };
+                var lines = urls.Trim('\0', '\uFEFF').Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                foreach (var url in urlFormat == "text/uri-list" ? lines.Where(line => !line.StartsWith('#')) : lines.Take(1))
+                    Add(DeckDrop.FromUrl(url.TrimEnd('\0')));
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or IOException or ArgumentException)
+        {
+            skipped++;
+        }
+
+        if (entries.Count > 0)
+        {
+            draft.AddRange(entries);
+            e.Effects = ExternalDeckEffect(e);
+            RenderDeck();
+        }
+        DeckNotice.SetResourceReference(TextBlock.ForegroundProperty, entries.Count > 0 ? "MutedBrush" : "ErrorBrush");
+        DeckNotice.Text = entries.Count > 0
+            ? $"{entries.Count}개 추가. 적용을 누르면 저장됩니다." + (skipped > 0 ? $" 지원하지 않거나 읽을 수 없는 대상 {skipped}개 제외." : "")
+            : "로컬 파일·폴더 또는 HTTP(S) 웹 주소를 놓아 주세요.";
+
+        void Add(DeckEntry? tile)
+        {
+            if (tile is not null) entries.Add(tile);
+            else skipped++;
+        }
     }
 
     private void ArrangeDeckTiles(int columns)
@@ -356,12 +436,11 @@ internal partial class ProductPanel
         var heading = new TextBlock { Text = entry.Name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = centered ? TextAlignment.Center : TextAlignment.Left };
         label.Children.Add(heading);
-        var missing = DeckRunner.HasPath(entry.Action) && !(entry.Action == DeckAction.App && DeckTarget.TryInstalledApp(entry.Target, out _)) && !(entry.Action == DeckAction.Folder
-            ? System.IO.Directory.Exists(entry.Target) : System.IO.File.Exists(entry.Target));
-        status = new TextBlock { Text = missing ? "대상 확인 필요" : DeckDescription(entry), FontSize = 11,
+        // 복원된 타일을 표시할 때 공유 경로 확인으로 Windows 인증 요청이 발생하는 상황 방지
+        status = new TextBlock { Text = DeckDescription(entry), FontSize = 11,
             TextWrapping = centered ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
             FontWeight = FontWeights.Normal, Margin = new Thickness(0, 3, 0, 0), TextAlignment = heading.TextAlignment };
-        status.SetResourceReference(ForegroundProperty, missing ? "ErrorBrush" : "MutedBrush");
+        status.SetResourceReference(ForegroundProperty, "MutedBrush");
         label.Children.Add(status);
         row.Children.Add(label);
         var button = new Button { Content = row, ToolTip = entry.Target.Length == 0 ? entry.Name : entry.Target,
@@ -398,6 +477,7 @@ internal partial class ProductPanel
     private void ApplyDeck_Click(object sender, RoutedEventArgs e)
     {
         DeckNotice.Text = "";
+        DeckNotice.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
         if (deckDraft is { } entries && CalendarDialogs.TrySave(DeckNotice, () => store.SaveDeckLayout(entries)))
             SelectPanelTab(PanelTab.Deck);
     }

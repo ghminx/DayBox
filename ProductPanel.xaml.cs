@@ -22,6 +22,8 @@ internal partial class ProductPanel : UserControl
     private DateTime selected = DateTime.Today;
     private DateTime anchor = DateTime.Today;
     private Button? selectedButton;
+    private long? calendarSearchMatch;
+    private Button? calendarSearchButton;
     private bool compact;
     private PanelState state;
 
@@ -124,6 +126,7 @@ internal partial class ProductPanel : UserControl
         }
 
         selectedButton = null;
+        calendarSearchButton = null;
         var useDefaultFont = options.Font == CalendarOptions.DefaultFont;
         var dateFont = useDefaultFont ? App.UiFont : new FontFamily(options.Font);
         var dateBrush = CalendarBrush(options.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
@@ -184,6 +187,12 @@ internal partial class ProductPanel : UserControl
                         if (CalendarDialogs.Edit(store, date, item)) RenderCalendar();
                     }, accented: true);
                     entry.ToolTip = label;
+                    if (date == selected && item.Id == calendarSearchMatch)
+                    {
+                        entry.SetResourceReference(BackgroundProperty, "SelectionBrush");
+                        entry.SetResourceReference(BorderBrushProperty, "FocusBrush");
+                        calendarSearchButton = entry;
+                    }
                 }
                 if (dayItems.Count > previewCount)
                 {
@@ -251,6 +260,26 @@ internal partial class ProductPanel : UserControl
         selectedButton = button;
         button.BorderBrush = App.ThemeBrush("FocusBrush");
         SelectionLabel.Text = date.ToString("M월 d일 dddd 선택됨", Korean);
+    }
+
+    private void SearchSchedules_Click(object sender, RoutedEventArgs e)
+    {
+        if (CalendarDialogs.Search(store, Window.GetWindow(this)) is not { } item) return;
+        anchor = selected = item.Start.Date;
+        calendarSearchMatch = item.Id;
+        RenderCalendar();
+        selectedButton?.BringIntoView();
+        if (calendarSearchButton is { } match)
+        {
+            match.BringIntoView();
+            match.Focus();
+        }
+        else
+        {
+            CalendarDialogs.ViewDay(store, selected, item.Id);
+            RenderCalendar();
+            selectedButton?.BringIntoView();
+        }
     }
 
     private void MoveCalendar(int step)

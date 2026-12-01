@@ -729,8 +729,11 @@ internal static class DeckDialogs
         {
             var apps = await Task.Run(ReadInstalledApps);
             if (!window.IsLoaded) return;
-            var defaultNames = tools.Select(tool => tool.Label).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            installedRows = CreateRows(installed, apps.Where(app => !defaultNames.Contains(app.Label)));
+            var defaultTargets = tools.Select(tool => tool.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var names = tools.Select(tool => tool.Label).Concat(apps.Select(app => app.Label))
+                .GroupBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+            installedRows = CreateRows(installed, apps.Where(app => !defaultTargets.Contains(app.Executable)), names);
             loaded = true;
             Filter();
         };
@@ -748,7 +751,7 @@ internal static class DeckDialogs
             return group;
         }
 
-        (WindowsTool, Button)[] CreateRows(StackPanel group, IEnumerable<WindowsTool> apps) => apps.Select(tool =>
+        (WindowsTool, Button)[] CreateRows(StackPanel group, IEnumerable<WindowsTool> apps, HashSet<string>? sharedNames = null) => apps.Select(tool =>
         {
             var button = CalendarDialogs.DialogButton(tool.Label, () => Choose(tool));
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -762,13 +765,17 @@ internal static class DeckDialogs
             row.Children.Add(iconSlot);
             var copy = new StackPanel();
             copy.Children.Add(new TextBlock { Text = tool.Label, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-            var source = new TextBlock { Text = DeckTarget.TryInstalledApp(tool.Executable, out _) ? "Windows 앱" : tool.Executable,
+            var sourceText = tool.Executable;
+            if (DeckTarget.TryInstalledApp(tool.Executable, out var appId))
+                sourceText = sharedNames?.Contains(tool.Label) == true ? appId : "Windows 앱";
+            var source = new TextBlock { Text = sourceText,
                 FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
             source.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             copy.Children.Add(source);
             row.Children.Add(copy);
             button.Content = row;
             AutomationProperties.SetName(button, tool.Label);
+            AutomationProperties.SetHelpText(button, source.Text);
             button.ToolTip = source.Text;
             button.SetResourceReference(Control.BackgroundProperty, tool.Executable == currentTarget ? "SelectionBrush" : "RaisedBrush");
             group.Children.Add(button);
@@ -867,7 +874,7 @@ internal static class DeckDialogs
             }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
-        return apps.DistinctBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase)
+        return apps.DistinctBy(app => app.Executable, StringComparer.OrdinalIgnoreCase)
             .OrderBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 

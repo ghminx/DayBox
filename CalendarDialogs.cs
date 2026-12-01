@@ -90,7 +90,79 @@ internal static class CalendarDialogs
         return window.ShowDialog() == true;
     }
 
-    internal static void ViewDay(CalendarStore store, DateTime day)
+    internal static Schedule? Search(CalendarStore store, Window? owner)
+    {
+        var form = new DockPanel { Margin = new Thickness(18) };
+        var (window, _) = CreateWindow("일정 검색", form, 560, owner);
+        var fields = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(fields, Dock.Top);
+        form.Children.Add(fields);
+        Schedule? selected = null;
+        var query = Input("", 32);
+        query.MaxLength = 480;
+        AutomationProperties.SetName(query, "검색어");
+        var status = new TextBlock { Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap };
+        status.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        DockPanel.SetDock(status, Dock.Top);
+        form.Children.Add(status);
+        var results = new StackPanel();
+        var scroll = new ScrollViewer { Content = results, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        form.Children.Add(scroll);
+        var search = DialogButton("검색", Refresh);
+        search.IsDefault = true;
+        search.Margin = new Thickness(8, 0, 0, 0);
+        search.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        DockPanel.SetDock(search, Dock.Right);
+        fields.Children.Add(search);
+        fields.Children.Add(query);
+        window.ContentRendered += (_, _) => Keyboard.Focus(query);
+        return window.ShowDialog() == true ? selected : null;
+
+        void Refresh()
+        {
+            results.Children.Clear();
+            var keyword = query.Text.Trim();
+            try
+            {
+                var matches = store.SearchSchedules(keyword);
+                status.Text = keyword.Length == 0 ? "검색어를 입력하세요." : matches.Count == 0 ? "일치하는 일정이 없습니다." : $"일정 {matches.Count}건";
+                foreach (var item in matches)
+                {
+                    var row = new StackPanel();
+                    var when = item.AllDay ? $"{item.Start:yyyy-MM-dd} · 종일" : $"{item.Start:yyyy-MM-dd} · {item.Start:HH:mm}";
+                    var date = new TextBlock { Text = when, FontSize = 11 };
+                    date.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    row.Children.Add(date);
+                    var summary = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                    var text = item.Text.Replace('\n', ' ');
+                    var index = item.Text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
+                    if (index >= 0)
+                    {
+                        var start = Math.Max(0, index - 30);
+                        var end = index + keyword.Length;
+                        summary.Inlines.Add(new Run((start > 0 ? "…" : "") + text[start..index]));
+                        var highlight = new Run(text[index..end]) { FontWeight = FontWeights.Bold };
+                        highlight.SetResourceReference(TextElement.BackgroundProperty, "SelectionBrush");
+                        summary.Inlines.Add(highlight);
+                        summary.Inlines.Add(new Run(text[end..Math.Min(text.Length, end + 60)] + (end + 60 < text.Length ? "…" : "")));
+                    }
+                    else summary.Text = text;
+                    row.Children.Add(summary);
+                    var button = DialogButton("", () => { selected = item; window.DialogResult = true; });
+                    button.Content = row;
+                    button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                    button.Margin = new Thickness(0, 0, 0, 6);
+                    AutomationProperties.SetName(button, $"{when} {item.Text}");
+                    results.Children.Add(button);
+                }
+                scroll.ScrollToTop();
+            }
+            catch (SqliteException ex) { status.Text = $"일정을 검색하지 못했습니다. {ex.Message}"; }
+        }
+    }
+
+    internal static void ViewDay(CalendarStore store, DateTime day, long? matchId = null)
     {
         var form = new DockPanel { Margin = new Thickness(18) };
         var count = new TextBlock();
@@ -157,6 +229,12 @@ internal static class CalendarDialogs
                 var button = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8),
                     Margin = new Thickness(0, 0, 0, 6) };
                 AutomationProperties.SetName(button, $"{date} {item.Text} 편집");
+                if (item.Id == matchId)
+                {
+                    button.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
+                    button.SetResourceReference(Control.BorderBrushProperty, "FocusBrush");
+                    button.Loaded += (_, _) => { button.BringIntoView(); Keyboard.Focus(button); };
+                }
                 button.Click += (_, _) => { if (Edit(store, day, item, window)) Refresh(); };
                 list.Children.Add(button);
             }
