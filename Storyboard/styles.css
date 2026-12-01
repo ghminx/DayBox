@@ -184,6 +184,8 @@ progress::-moz-progress-bar{background:var(--meter,#ac97ff);border-radius:999px}
 .cal-week{padding-bottom:6px;color:#d1c5e3;text-align:center;font-size:10px;font-weight:750;position:sticky;top:0;background:#28213b;z-index:1;border-radius:7px}
 .cal-week span{padding:6px 0 0}
 .cal-week b{display:none}
+.cal-month-label{align-self:end;min-width:0;padding:3px 1px;border:1px solid var(--outline);border-radius:6px;
+  background:var(--accent-bg);color:var(--accent-ink);font-size:12px;font-weight:780;text-align:center;white-space:nowrap}
 .cal-cell{display:flex;flex-direction:column;gap:2px;min-width:0;min-height:66px;border:1px solid var(--outline);background:var(--cell-bg,var(--card));border-radius:9px;padding:3px 4px;color:inherit}
 .cal-cell.weekend{background:#3a2a45}
 .cal-cell.out-month{opacity:.64}
@@ -583,7 +585,7 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .calendar-preview-range span{font-size:12px;color:var(--soft)}
 .calendar-preview-grid{color:var(--cal-text);font-family:var(--calendar-font);background:var(--preview-bg);border:1px solid var(--outline);border-radius:9px;padding:5px}
 .calendar-preview-grid .cal-week{position:static}
-.calendar-preview-grid .cal-grid{flex:1;grid-auto-rows:1fr}
+.calendar-preview-grid .cal-grid{flex:1;align-content:start}
 .calendar-preview-grid .cal-cell{min-height:32px;padding:2px 3px}
 .calendar-preview-grid .cal-cell .day-num{min-width:0;padding-inline:2px;line-height:1.2}
 .calendar-preview-grid .cal-count{color:var(--cal-text);font-size:9px;padding-inline:2px}

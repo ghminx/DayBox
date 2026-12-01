@@ -93,10 +93,12 @@ internal partial class ProductPanel : UserControl
         if (CalendarScroll.ViewportHeight > 0)
         {
             var rowHeight = Math.Max(66, options.DateSize * 1.35 + options.EventSize * (compact ? 1.3 : 3.9) + options.Gap + 10);
-            Days.MinHeight = Math.Max(Days.Rows * rowHeight, CalendarScroll.ViewportHeight);
+            foreach (var row in Days.RowDefinitions)
+                if (row.Height.IsStar) row.MinHeight = rowHeight;
+            Days.MinHeight = CalendarScroll.ViewportHeight;
         }
         if (CalendarScroll.ViewportWidth > 0)
-            Weekdays.Margin = new Thickness(0, 0, Math.Max(0, CalendarScroll.ActualWidth - CalendarScroll.ViewportWidth), 4);
+            WeekdayStrip.Margin = new Thickness(0, 0, Math.Max(0, CalendarScroll.ActualWidth - CalendarScroll.ViewportWidth), 0);
     }
 
     private void RenderCalendar()
@@ -109,8 +111,7 @@ internal partial class ProductPanel : UserControl
         CalendarRange.Visibility = options.MonthView ? Visibility.Collapsed : Visibility.Visible;
         if (!options.MonthView)
             CalendarRange.Text = $"{first.ToString("M월 d일", Korean)} – {end.AddDays(-1).ToString("M월 d일", Korean)}";
-        MonthButton.Background = options.MonthView ? ActiveBrush : InactiveBrush;
-        RollingButton.Background = options.MonthView ? InactiveBrush : ActiveBrush;
+        UpdateCalendarMode();
         Weekdays.Children.Clear();
         for (var index = 0; index < 7; index++)
         {
@@ -118,12 +119,10 @@ internal partial class ProductPanel : UserControl
             Weekdays.Children.Add(new TextBlock
             {
                 Text = compact ? name[..1] : name, Foreground = App.ThemeBrush("MutedBrush"),
-                FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center
+                FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center
             });
         }
 
-        Days.Children.Clear();
-        Days.Rows = weeks;
         selectedButton = null;
         var useDefaultFont = options.Font == CalendarOptions.DefaultFont;
         var dateFont = useDefaultFont ? App.UiFont : new FontFamily(options.Font);
@@ -132,14 +131,13 @@ internal partial class ProductPanel : UserControl
         var opacity = editingLayout ? PanelOpacity.Value / 100 : appearance.BackgroundOpacity / 100.0;
         calendarDayFill = new SolidColorBrush(((SolidColorBrush)CalendarBrush(options.CellColor, CalendarOptions.DefaultCellColor, "CardBrush")).Color) { Opacity = opacity };
         calendarWeekendFill = new SolidColorBrush(((SolidColorBrush)App.ThemeBrush("RaisedBrush")).Color) { Opacity = opacity };
-        for (var day = first; day < end; day = day.AddDays(1))
+        CalendarDialogs.BuildDateGrid(Days, first, end, !options.MonthView, options.Gap, day =>
         {
             var dayItems = items.Where(item => item.Overlaps(day)).ToList();
             var contents = new StackPanel { IsHitTestVisible = false };
-            var showMonth = !options.MonthView && day.Day == 1;
             contents.Children.Add(new TextBlock
             {
-                Text = showMonth ? $"{day.Month}/{day.Day}" : day.Day.ToString(Korean),
+                Text = day.Day.ToString(Korean),
                 FontFamily = useDefaultFont ? App.UiSemiBold : dateFont,
                 FontSize = options.DateSize, FontWeight = FontWeights.SemiBold,
                 Foreground = dateBrush, TextTrimming = TextTrimming.CharacterEllipsis
@@ -220,9 +218,9 @@ internal partial class ProductPanel : UserControl
                     return link;
                 }
             }
-            Days.Children.Add(cell);
             if (day == selected) SelectDay(day, button);
-        }
+            return cell;
+        });
         SelectionLabel.Text = selected.ToString("M월 d일 dddd 선택됨", Korean);
         ResizeDays();
     }
@@ -269,6 +267,7 @@ internal partial class ProductPanel : UserControl
         try { store.SaveOptions(next); }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
+            UpdateCalendarMode();
             CalendarDialogs.Alert("달력 보기 저장 실패", ex.Message);
             return;
         }
@@ -276,6 +275,12 @@ internal partial class ProductPanel : UserControl
         anchor = selected;
         RenderCalendar();
         CalendarScroll.ScrollToTop();
+    }
+
+    private void UpdateCalendarMode()
+    {
+        MonthButton.IsChecked = options.MonthView;
+        RollingButton.IsChecked = !options.MonthView;
     }
 
     private void ShowPage(UIElement page, SettingsSection? section = null)

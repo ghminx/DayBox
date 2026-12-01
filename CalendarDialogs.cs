@@ -21,12 +21,13 @@ internal static class CalendarDialogs
     {
         var form = new StackPanel { Margin = new Thickness(18) };
         var dateLabel = new TextBlock { Text = day.ToString("M월 d일 dddd", Korean) };
-        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", form, 500, owner, dateLabel);
+        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", form, 470, owner, dateLabel);
         var allDay = new CheckBox { Content = "종일", IsChecked = item?.AllDay ?? true, Margin = new Thickness(0, 6, 0, 8) };
         var start = item?.Start ?? day;
         var end = item?.End ?? day.AddDays(1);
         var finish = allDay.IsChecked == true ? end.AddDays(-1) : end;
-        var text = Input(item?.Text ?? "", 84, multiline: true);
+        var text = Input(item?.Text ?? "", 66, multiline: true);
+        text.SetResourceReference(Control.BackgroundProperty, "CardBrush");
         var dates = new UniformGridForm(form);
         AddField(form, "일정 내용", text);
         form.Children.Add(allDay);
@@ -306,14 +307,13 @@ internal static class CalendarDialogs
                 weekdays.Children.Add(new TextBlock { Text = Korean.DateTimeFormat.GetShortestDayName(first.AddDays(column).DayOfWeek),
                     HorizontalAlignment = HorizontalAlignment.Center });
             previewBody.Children.Add(weekdays);
-            var grid = new UniformGrid { Columns = 7 };
+            var grid = new Grid();
             previewBody.Children.Add(grid);
-            for (var day = first; day <= last; day = day.AddDays(1))
+            BuildDateGrid(grid, first, last.AddDays(1), true, next.Gap, day =>
             {
-                var date = day.Day == 1 ? $"{day.Month}/{day.Day}" : $"{day.Day}";
                 var sample = previewEvents.FirstOrDefault(item => item.Overlaps(day))?.Text;
                 var labels = new StackPanel { Margin = new Thickness(4), ClipToBounds = true };
-                AddPreviewLabel(date, next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
+                AddPreviewLabel(day.Day.ToString(Korean), next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
                 AddPreviewLabel(sample ?? (day == reference ? "예시 일정" : ""), next.EventSize, next.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush");
                 var inner = new Grid();
                 var fill = new Border { Opacity = opacity.Value / 100, CornerRadius = new CornerRadius(4) };
@@ -327,7 +327,7 @@ internal static class CalendarDialogs
                 var cell = new Border { Child = inner, CornerRadius = new CornerRadius(5),
                     Margin = new Thickness(next.Gap / 2.0), BorderThickness = new Thickness(1) };
                 cell.SetResourceReference(Border.BorderBrushProperty, next.HighlightToday && day == reference ? "SuccessBrush" : "OutlineBrush");
-                grid.Children.Add(cell);
+                return cell;
 
                 void AddPreviewLabel(string value, double size, string color, string themeDefault, string themeKey)
                 {
@@ -337,7 +337,7 @@ internal static class CalendarDialogs
                     else text.Foreground = ProductPanel.BrushFrom(color);
                     labels.Children.Add(text);
                 }
-            }
+            });
         }
 
         bool TryBuildOptions(out CalendarOptions result)
@@ -397,6 +397,44 @@ internal static class CalendarDialogs
         var first = WeekStart(month, options.WeekStart);
         var last = WeekStart(month.AddMonths(1).AddDays(-1), options.WeekStart);
         return (first, (last - first).Days / 7 + 1);
+    }
+
+    internal static void BuildDateGrid(Grid grid, DateTime first, DateTime end, bool splitMonths, int gap,
+        Func<DateTime, FrameworkElement> createCell)
+    {
+        grid.Children.Clear();
+        grid.RowDefinitions.Clear();
+        if (grid.ColumnDefinitions.Count == 0)
+            for (var column = 0; column < 7; column++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+
+        for (var day = first; day < end; day = day.AddDays(1))
+        {
+            var column = (day - first).Days % 7;
+            if (column == 0) grid.RowDefinitions.Add(new RowDefinition());
+            if (splitMonths && day.Day == 1)
+            {
+                if (column == 0) grid.RowDefinitions[^1].Height = GridLength.Auto;
+                var label = new TextBlock { Text = $"{day.Month}월", FontSize = 12, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center };
+                label.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                AutomationProperties.SetName(label, $"{day.Year}년 {day.Month}월");
+                var marker = new Border { Child = label, VerticalAlignment = VerticalAlignment.Bottom,
+                    CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(1, 3, 1, 3),
+                    Margin = new Thickness(gap / 2.0), IsHitTestVisible = false };
+                marker.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
+                marker.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+                AddAt(marker, column);
+                grid.RowDefinitions.Add(new RowDefinition());
+            }
+            AddAt(createCell(day), column);
+        }
+
+        void AddAt(FrameworkElement item, int column)
+        {
+            Grid.SetRow(item, grid.RowDefinitions.Count - 1);
+            Grid.SetColumn(item, column);
+            grid.Children.Add(item);
+        }
     }
 
     private static bool Within(TextBox field, int min, int max, out int value) => int.TryParse(field.Text, out value) && value >= min && value <= max;

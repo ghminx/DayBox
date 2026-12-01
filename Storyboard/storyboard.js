@@ -729,11 +729,19 @@ function calendarStyles(p) {
   return `--cal-text:${displayColor(p,"textColor")};--cal-date:${displayColor(p,"dateColor")};--event-size:${p.textSize}px;--date-size:${p.dateSize}px;--cell-gap:${p.gap}px;--calendar-font:${calendarFont(p.font)}`;
 }
 function renderCalendarGrid(p,{start,count,month},preview=false) {
+  let row=0;
   const cells = Array.from({length:count},(_,index)=>{
     const date = plusDays(start,index);
     const key = keyDate(date);
     const entries = eventsFor(key);
-    const dateText=date.getDate()===1 && month===null ? `${date.getMonth()+1}/1` : date.getDate();
+    const column=index%7+1;
+    if(column===1)row++;
+    let boundary="";
+    if(month===null && date.getDate()===1){
+      boundary=`<time class="cal-month-label" datetime="${key.slice(0,7)}" style="grid-area:${row}/${column}">${date.getMonth()+1}월</time>`;
+      row++;
+    }
+    const cell=`data-day="${key}" style="grid-area:${row}/${column}"`;
     const classes = [
       p.weekend && (date.getDay()===0 || date.getDay()===6) ? "weekend" : "",
       !preview && key===selectedDay ? "selected" : "",
@@ -742,14 +750,14 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
     ].join(" ");
     if(preview){
       const first=entries[0];
-      return `<div class="cal-cell ${classes}" data-day="${key}">
-        <span class="day-num" title="${dateLabel(key)}">${dateText}</span>
+      return `${boundary}<div class="cal-cell ${classes}" ${cell}>
+        <span class="day-num" title="${dateLabel(key)}">${date.getDate()}</span>
         ${first ? `<span class="cal-event" style="--event:${color(first.color)}" title="${esc(first.title)}">${esc(first.title)}</span><span class="cal-count">${entries.length}건</span>` : ""}
       </div>`;
     }
     const list = `data-action="day-list" data-date="${key}"`;
-    return `<div class="cal-cell ${classes}" data-day="${key}">
-      <button type="button" class="day-num" data-action="select-day" data-date="${key}" aria-label="${dateLabel(key)}" aria-pressed="${key===selectedDay}">${dateText}</button>
+    return `${boundary}<div class="cal-cell ${classes}" ${cell}>
+      <button type="button" class="day-num" data-action="select-day" data-date="${key}" aria-label="${dateLabel(key)}" aria-pressed="${key===selectedDay}">${date.getDate()}</button>
       ${entries.slice(0,2).map(event=>`<button class="cal-event" style="--event:${color(event.color)}" data-action="event-edit" data-id="${esc(event.id)}" title="${esc(event.title)}">${esc(event.title)}</button>`).join("")}
       ${entries.length>2 ? `<button class="cal-more" ${list}>외 ${entries.length-2}건</button>` : ""}
       ${entries.length ? `<button class="cal-more cal-count" ${list} aria-label="${dateLabel(key)} 일정 ${entries.length}건">${entries.length}건</button>` : ""}

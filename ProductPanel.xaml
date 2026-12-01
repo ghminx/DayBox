@@ -99,10 +99,17 @@
                     <WrapPanel x:Name="SettingsSections"/>
                 </StackPanel>
                 <DockPanel x:Name="CalendarPage" Grid.Row="1" LastChildFill="True">
-                    <DockPanel DockPanel.Dock="Top" Margin="1,0,1,8">
+                    <DockPanel DockPanel.Dock="Top" Margin="1,7,1,16">
                         <WrapPanel x:Name="CalendarNavigation" DockPanel.Dock="Right" VerticalAlignment="Center">
-                            <Button x:Name="RollingButton" Content="이어 보기" Click="Rolling_Click" />
-                            <Button x:Name="MonthButton" Content="월간 보기" Click="Month_Click" />
+                            <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource OutlineBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="3,2" Margin="0,0,5,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" TextElement.FontSize="11" AutomationProperties.Name="달력 보기">
+                                    <RadioButton x:Name="RollingButton" Content="이어 보기" GroupName="CalendarView"
+                                                 Style="{DynamicResource ThemeSegmentButton}" Click="Rolling_Click" />
+                                    <RadioButton x:Name="MonthButton" Content="월간 보기" GroupName="CalendarView"
+                                                 Style="{DynamicResource ThemeSegmentButton}" Click="Month_Click" />
+                                </StackPanel>
+                            </Border>
                             <Button Width="32" Padding="0" AutomationProperties.Name="이전" ToolTip="이전" Click="Previous_Click">
                                 <Path Data="M10 2L4 8l6 6" Width="10" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </Button>
@@ -117,7 +124,10 @@
                                        AutomationProperties.AutomationId="CalendarRange" />
                         </StackPanel>
                     </DockPanel>
-                    <UniformGrid x:Name="Weekdays" DockPanel.Dock="Top" Rows="1" Columns="7" Margin="0,0,0,4" />
+                    <Border x:Name="WeekdayStrip" DockPanel.Dock="Top" Background="{DynamicResource RaisedBrush}"
+                            CornerRadius="7" Padding="0,5">
+                        <UniformGrid x:Name="Weekdays" Rows="1" Columns="7" />
+                    </Border>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                             <Button Content="일정 보기" Click="ViewDay_Click" />
@@ -127,7 +137,7 @@
                     </DockPanel>
                     <ScrollViewer x:Name="CalendarScroll" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
-                        <UniformGrid x:Name="Days" Columns="7" />
+                        <Grid x:Name="Days" />
                     </ScrollViewer>
                 </DockPanel>
                 <DockPanel x:Name="HomePage" Grid.Row="1" Visibility="Collapsed" Margin="4">

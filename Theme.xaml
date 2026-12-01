@@ -276,8 +276,10 @@
                             BorderBrush="{DynamicResource OutlineBrush}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
-                            <DatePickerTextBox x:Name="PART_TextBox" Background="Transparent" IsReadOnly="True"
+                            <DatePickerTextBox x:Name="PART_TextBox" Background="Transparent" Foreground="Transparent" IsReadOnly="True"
                                                VerticalContentAlignment="Center" AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <TextBlock Text="{Binding SelectedDate, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0:yyyy-MM-dd}}"
+                                       VerticalAlignment="Center" Margin="7,0,0,0" FontWeight="SemiBold" IsHitTestVisible="False" />
                             <Button x:Name="PART_Button" Grid.Column="1" MinWidth="0" MinHeight="0" Padding="0" Background="Transparent"
                                     BorderBrush="Transparent" AutomationProperties.Name="달력 열기">
                                 <Path Data="M1 3h12v10H1z M1 6h12 M4 1v4 M10 1v4 M4 9h2 M9 9h2"
