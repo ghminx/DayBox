@@ -6,7 +6,7 @@
 <p align="center">
   <a href="#quick-start"><img src="https://img.shields.io/badge/Windows%2011-x64-8d76ed?style=flat-square&amp;logo=windows11&amp;logoColor=white" alt="Windows 11 x64"></a>
   <a href="#run-from-source"><img src="https://img.shields.io/badge/.NET%2010-WPF-6b52b4?style=flat-square&amp;logo=dotnet&amp;logoColor=white" alt=".NET 10 and WPF"></a>
-  <a href="https://github.com/ghminx/DayBox/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-Portable%20ZIP-87d1bb?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Portable ZIP on GitHub Releases"></a>
+  <a href="https://github.com/ghminx/DayBox/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-Windows%20x64-87d1bb?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Windows x64 downloads on GitHub Releases"></a>
 </p>
 
 ![DayBox Home storyboard with today's schedule, weather, AI Usage, and PC Status widgets](docs/showcase/daybox-cover.png)
@@ -17,8 +17,8 @@
 
 ## Quick start
 
-1. On Windows 11 x64, download `DayBox-<version>-win-x64.zip` from [GitHub Releases](https://github.com/ghminx/DayBox/releases).
-2. Extract the entire ZIP to a folder and run `DayBox.exe`. The ZIP includes the .NET Desktop Runtime, so you can run DayBox without an installer or a separate .NET installation.
+1. On Windows 11 x64, run `DayBox-<version>-x64-Setup.exe` to install for your account. Exit any running copy from the tray first. For a [release](https://github.com/ghminx/DayBox/releases) that only offers the ZIP, extract the entire ZIP to a dedicated folder and run `DayBox.exe`.
+2. Choose the installation folder and launch **DayBox** from the final screen or the Start menu. The .NET Desktop Runtime is included. Uninstalling through **Settings → Apps → Installed apps → DayBox** preserves schedules, settings, and backups for this Windows account.
 3. Right-click the **DayBox** icon in the taskbar notification area to show or hide the panel, move and resize it, or exit.
 
 - **Add an event** by clicking a date in Calendar and selecting **일정 추가** (Add event). Events can be all-day or timed and can use a D-Day countdown, a reminder, or monthly recurrence.
@@ -26,7 +26,7 @@
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - SmartScreen may warn when you first run an unsigned preview build. Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the official release's `.sha256` file with the output of `Get-FileHash -LiteralPath 'DayBox-0.3.0-win-x64.zip' -Algorithm SHA256`.
+- To verify the ZIP, compare the official release's `.sha256` file with the output of `Get-FileHash -LiteralPath 'DayBox-0.4.0-win-x64.zip' -Algorithm SHA256`.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
@@ -48,8 +48,9 @@
 | Daily planning | **Today's Schedule**, **Clock**, **Favorites**, and **Sticky Notes**. Today's Schedule reads from Calendar, and Favorites reads from Deck. |
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** and **Processes** display Windows metrics such as CPU, memory, and dedicated GPU usage where available. |
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows and selected USB receivers. |
+| Smart home | Connect the **Home Assistant** widget to your server to display and arrange lights, switches, appliances, and sensors. The widget links to Samsung and MiniBig setup. Device integrations and Bluetooth are configured in Home Assistant. |
 | Playback and audio | **Media** controls compatible Windows media sessions. **Default Audio Device** lets you choose your output and input devices. |
-| Weather, maps, and smart home | **Weather** shows Open-Meteo forecasts after you allow location access. **Naver Maps** and **SmartThings** use the WebView2 Runtime and an internet connection. SmartThings requires a Samsung account. |
+| Weather, maps, and smart home | **Weather** shows Open-Meteo forecasts after you allow location access. Add **Naver Maps** and **SmartThings** on Home or any custom tab. Both use the WebView2 Runtime and an internet connection. SmartThings requires a Samsung account. |
 
 If WebView2 is missing from the PC, install it from the [official Microsoft download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download).
 

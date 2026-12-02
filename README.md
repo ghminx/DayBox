@@ -6,7 +6,7 @@
 <p align="center">
   <a href="#빠른-시작"><img src="https://img.shields.io/badge/Windows%2011-x64-8d76ed?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64"></a>
   <a href="#소스에서-실행"><img src="https://img.shields.io/badge/.NET%2010-WPF-6b52b4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10과 WPF"></a>
-  <a href="https://github.com/ghminx/DayBox/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-Portable%20ZIP-87d1bb?style=flat-square&logo=github&logoColor=white" alt="GitHub Releases 포터블 ZIP"></a>
+  <a href="https://github.com/ghminx/DayBox/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-Windows%20x64-87d1bb?style=flat-square&logo=github&logoColor=white" alt="GitHub Releases Windows x64 배포 파일"></a>
 </p>
 
 ![일정, 날씨, AI Usage, PC Status가 배치된 DayBox Home 스토리보드 소개 이미지](docs/showcase/daybox-cover.png)
@@ -17,8 +17,8 @@
 
 ## 빠른 시작
 
-1. Windows 11 x64에서 [GitHub Releases](https://github.com/ghminx/DayBox/releases)에 등록된 `DayBox-<버전>-win-x64.zip`을 내려받음.
-2. ZIP을 원하는 폴더에 모두 풀고 `DayBox.exe`를 실행함. ZIP에 .NET 데스크톱 런타임을 포함하므로 별도 설치 없이 실행 가능함.
+1. Windows 11 x64에서 `DayBox-<버전>-x64-Setup.exe`를 실행해 현재 계정에 설치함. 기존 DayBox가 열려 있으면 먼저 트레이에서 종료함. [공개 릴리스](https://github.com/ghminx/DayBox/releases)에 ZIP만 있는 버전은 ZIP 전체를 전용 폴더에 풀고 `DayBox.exe`를 실행함.
+2. 설치 폴더를 선택하고 완료 화면 또는 시작 메뉴에서 **DayBox**를 실행함. .NET 데스크톱 런타임이 포함됨. Windows **설정 → 앱 → 설치된 앱 → DayBox → 제거**로 프로그램을 제거해도 일정·설정·백업은 같은 계정에 보존됨.
 3. 작업 표시줄의 알림 영역에서 **DayBox** 아이콘을 우클릭해 패널 표시·숨김, 위치 및 크기 편집, 종료를 선택함.
 
 - **첫 일정**은 Calendar에서 날짜를 한 번 누른 뒤 목록의 **일정 추가**로 등록함. 종일·시간 일정, D-Day, 알림, 매달 같은 날짜 반복을 지원함.
@@ -26,7 +26,7 @@
 - **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
 - **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
 - 미서명 미리보기 빌드에서 SmartScreen이 첫 실행 시 경고를 표시할 수 있음. Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- 공식 릴리스의 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.3.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
+- 공식 릴리스의 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.4.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
 - v0.2.0에서 처음 올릴 때는 **설정 → About DayBox → 업데이트 확인 → 업데이트하고 다시 시작**을 선택함. v0.3.0부터는 시작 확인을 켜면 새 버전이 있을 때 화면에 업데이트 팝업을 표시함.
 - v0.1.0에서는 기존 앱을 종료하고 새 ZIP 전체를 비어 있는 전용 `DayBox` 폴더에 풀어 한 번 수동으로 교체함. 같은 Windows 계정에서 실행하면 기존 일정과 설정을 읽음.
 
@@ -48,8 +48,9 @@
 | 하루 정리 | **오늘 일정**, **시계**, **즐겨찾기**, **스티커 메모**. 일정은 Calendar와, 즐겨찾기는 Deck과 연결됨. |
 | 개발과 PC 상태 | **AI Usage**에서 연결한 Codex·Claude Code 사용량과 세션을 표시함. **PC Status**와 **프로세스**에서 CPU·메모리·외장 GPU 등 Windows에서 읽을 수 있는 지표를 확인함. |
 | 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글을 지원함. |
+| 스마트홈 | **Home Assistant** 위젯에 서버를 연결해 조명·스위치·가전·센서 카드를 표시하고 편집함. 삼성 가전과 미니빅 등록 화면에 바로 접근할 수 있음. 기기 연동 및 Bluetooth 설정은 Home Assistant에서 수행함. |
 | 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
-| 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. 사용자 탭의 **네이버 지도**와 **SmartThings**는 WebView2 런타임 및 인터넷 연결을 사용함. SmartThings 사용에는 삼성 계정이 필요함. |
+| 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. Home과 사용자 탭에서 **네이버 지도**와 **SmartThings**를 추가할 수 있으며 WebView2 런타임 및 인터넷 연결을 사용함. SmartThings 사용에는 삼성 계정이 필요함. |
 
 대상 PC에 WebView2 런타임이 없으면 [Microsoft 공식 페이지](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)에서 설치할 수 있음.
 
