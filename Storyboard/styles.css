@@ -882,8 +882,8 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .media-track-copy{flex:1;min-width:0}
 .media-track-copy h3{margin:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .media-playback{display:flex;align-items:center;gap:3px;flex:none}
-.media-playback .icon-button{width:28px;height:28px;border-radius:50%}
-.media-playback .icon-button[data-action=media-toggle]{width:34px;height:34px;background:var(--lav);color:var(--on-lav);border-color:var(--lav)}
+.media-playback .icon-button{width:32px;height:32px;border-radius:9px}
+.media-playback .icon-button[data-action=media-toggle]{background:var(--lav);color:var(--on-lav);border-color:var(--lav)}
 .media-playback .icon-button:hover{box-shadow:0 0 0 2px var(--accent-bg)}
 .media-status{display:block;color:var(--soft);font-size:10px;font-weight:700;margin-bottom:3px}
 .media-status[data-playing=true]{color:var(--mint)}

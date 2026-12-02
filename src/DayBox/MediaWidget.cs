@@ -138,7 +138,7 @@ internal sealed class MediaWidget : Border
         }
         Button AddControl(string label, string icon, Command command)
         {
-            var button = new Button { MinWidth = 28, MinHeight = 28, Padding = new Thickness(3, 2, 3, 2) };
+            var button = new Button { Width = 32, Height = 32, MinHeight = 32, Padding = new Thickness(0) };
             button.Content = DayBoxIcons.Draw(icon, 15);
             AutomationProperties.SetName(button, label);
             button.ToolTip = label;
