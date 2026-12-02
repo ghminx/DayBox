@@ -62,9 +62,9 @@ Saving an event or applying a widget layout updates `%LOCALAPPDATA%\DayBox\daybo
 
 ### Find automatic backups
 
-- Once you have saved data, DayBox checks whether a backup is due at startup, every minute while running, and at exit. Open **Settings → 데이터** (Data) to check immediately and see the latest file under **자동 전체 백업** (Automatic full backup).
-- Paste `%LOCALAPPDATA%\DayBox\Backups\Automatic` into the File Explorer address bar to find files named `자동-YYYY-MM-DD.daybox`. DayBox creates at most one automatic backup per day and keeps the seven most recent successful backups.
-- Changes made after the day's backup are saved to the database immediately. To capture those changes in a file now, choose **전체 내보내기** (Export all data) in Data and pick a location.
+- Saving an event, Deck change, tab, or widget setting refreshes today's automatic backup. Tab navigation and panel visibility changes are briefly grouped. Go to **Settings → 데이터** (Data) to see the latest backup time or error under **자동 전체 백업** (Automatic full backup).
+- Paste `%LOCALAPPDATA%\DayBox\Backups\Automatic` into File Explorer to find files named `자동-YYYY-MM-DD.daybox`. DayBox keeps the seven most recent backup dates and protects files from newer DayBox versions.
+- To keep a separate backup, select **전체 내보내기** (Export all data) in Data and choose where to save it.
 
 ### Transfer data to another PC
 

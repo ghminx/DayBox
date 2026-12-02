@@ -16,6 +16,7 @@ internal partial class ProductPanel
     {
         if (editingLayout) return;
         store.CheckAutomaticBackup(DateTime.Now);
+        var automaticStatus = DataCopy(store.AutomaticBackupStatus);
 
         var form = new StackPanel();
         var error = CalendarDialogs.ErrorText();
@@ -57,8 +58,8 @@ internal partial class ProductPanel
         transferActions.Children.Add(DataAction("일정 내보내기", DayBoxIcons.Download, () => Export(full: false), primary: true));
         transferActions.Children.Add(DataAction("일정 가져오기", DayBoxIcons.Upload, () => PickBackup(full: false)));
         var (scopeCard, scope, scopeActions) = DataCard("자동 전체 백업", DayBoxIcons.Info);
-        scope.Children.Add(DataCopy("이 PC에 하루 최대 1회 저장하며 최근 7개를 보관합니다."));
-        scope.Children.Add(DataCopy(store.AutomaticBackupStatus));
+        scope.Children.Add(DataCopy("변경을 저장할 때마다 오늘 백업을 갱신하며 최근 7개를 보관합니다."));
+        scope.Children.Add(automaticStatus);
         undo.Click += (_, _) => Undo();
         DayBoxIcons.SetButtonLabel(undo, "가져오기 전으로 되돌리기", DayBoxIcons.Refresh);
         undo.Visibility = restoreUndo.HasValue ? Visibility.Visible : Visibility.Collapsed;
@@ -164,6 +165,8 @@ internal partial class ProductPanel
 
         void RefreshAfterRestore(bool full)
         {
+            store.CheckAutomaticBackup(DateTime.Now);
+            automaticStatus.Text = store.AutomaticBackupStatus;
             RefreshCounts();
             if (full)
             {

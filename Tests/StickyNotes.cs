@@ -38,8 +38,12 @@ try
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 2);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 3);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 4);
+    BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 5);
     BackupFormatTests.CheckLegacyAutomaticBackup(folder, 2);
     BackupFormatTests.CheckLegacyAutomaticBackup(folder, 4);
+    BackupFormatTests.RefreshAutomaticBackupAfterEachSave(folder);
+    BackupFormatTests.PreserveNewerAutomaticBackups(folder);
+    BackupFormatTests.RecoverInvalidWakeSettings(folder);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
     WebWidgetBackupKeepsProfilesLocal(folder);
     WebWidgetNavigationKeepsSiteBoundaries();

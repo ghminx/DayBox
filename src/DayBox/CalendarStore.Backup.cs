@@ -19,6 +19,9 @@ internal sealed partial class CalendarStore
 
     private CalendarStore(SqliteConnection snapshot) => connection = snapshot;
 
+    internal sealed class NewerBackupFormatException(long version)
+        : IOException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
+
     internal sealed class BackupPreview : IDisposable
     {
         internal CalendarStore Store { get; }
@@ -122,7 +125,7 @@ internal sealed partial class CalendarStore
         try
         {
             input.BackupDatabase(snapshot);
-            if (version < (schedulesOnly ? ScheduleTransferVersion : SchemaVersion))
+            if (version < (schedulesOnly ? ScheduleTransferVersion : RepeatSchemaVersion))
             {
                 using var upgrade = snapshot.CreateCommand();
                 if (version < (schedulesOnly ? ScheduleTransferReminderVersion : ReminderSchemaVersion))
@@ -148,6 +151,7 @@ internal sealed partial class CalendarStore
         var safety = Path.Combine(directory, $"복원전-{DateTime.Now:yyyyMMdd-HHmmssfffffff}.daybox");
         ExportBackup(safety);
         ApplyBackup(preview, full);
+        DataSaved?.Invoke(false);
         return safety;
     }
 
@@ -230,8 +234,8 @@ internal sealed partial class CalendarStore
             return version;
         }
         if (version > SchemaVersion)
-            throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
-        if (version is not (DeckSchemaVersion or PreviousSchemaVersion or ReminderSchemaVersion or SchemaVersion))
+            throw new NewerBackupFormatException(version);
+        if (version < DeckSchemaVersion)
             throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
         return version;
     }

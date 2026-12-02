@@ -63,6 +63,7 @@ internal sealed partial class CalendarStore
         for (var index = 0; index < entries.Count; index++) SaveDeckEntry(entries[index], transaction, index);
         if (preferences is not null) SaveSetting("deck", preferences, transaction);
         transaction.Commit();
+        DataSaved?.Invoke(false);
     }
 
     private void SaveDeckEntry(DeckEntry entry, SqliteTransaction? transaction, int? position)
@@ -86,6 +87,7 @@ internal sealed partial class CalendarStore
         command.Parameters.AddWithValue("$favorite", entry.Favorite);
         command.Parameters.AddWithValue("$position", (object?)position ?? DBNull.Value);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
+        if (transaction is null) DataSaved?.Invoke(false);
     }
 
     private static DeckTarget[] ValidateLaunchTargets(DeckTarget[]? targets)
@@ -105,6 +107,7 @@ internal sealed partial class CalendarStore
         command.CommandText = "DELETE FROM deck_entries WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
+        if (transaction is null) DataSaved?.Invoke(false);
     }
 
     public void SwapDeckEntries(long first, long second)
@@ -126,5 +129,6 @@ internal sealed partial class CalendarStore
         command.Parameters.AddWithValue("$b", b);
         if (command.ExecuteNonQuery() != 2) throw new InvalidOperationException("실행 버튼 순서를 저장하지 못했습니다.");
         transaction.Commit();
+        DataSaved?.Invoke(false);
     }
 }

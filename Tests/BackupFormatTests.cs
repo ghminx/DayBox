@@ -169,12 +169,17 @@ internal static class BackupFormatTests
         {
             original.SaveDeckEntry(new(0, "기존 버튼", DeckAction.Url, "https://example.com/", "link", "#C8B8FF", true));
             original.SaveHomeWidgets([new(HomeWidgetKind.Clock)]);
+            if (legacyVersion == 5)
+            {
+                var tab = new UserTab(Guid.NewGuid(), "Device", [new(HomeWidgetKind.WakeOnLan)]);
+                original.SaveUserTabsAndPanelState([tab], new(PanelTab.Home, CustomTabId: tab.Id));
+            }
             original.ExportBackup(oldBackup);
         }
-        RemoveCalendarOptions(path, legacyVersion, keepReminders: legacyVersion == 4);
-        RemoveCalendarOptions(oldBackup, legacyVersion, keepReminders: legacyVersion == 4);
+        RemoveCalendarOptions(path, legacyVersion);
+        RemoveCalendarOptions(oldBackup, legacyVersion);
         using var store = new CalendarStore(path);
-        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v5-*.db").SingleOrDefault();
+        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v6-*.db").SingleOrDefault();
         if (preserved is null || Version(preserved) != legacyVersion ||
             ReadValue(preserved, "SELECT name FROM deck_entries") is not "기존 버튼" ||
             !Equals(ReadValue(preserved, "SELECT value FROM settings WHERE key='home-widgets'"),
@@ -183,14 +188,18 @@ internal static class BackupFormatTests
         using var backup = store.OpenBackup(oldBackup);
         store.RestoreBackup(backup, full: true);
         store.ExportBackup(newBackup);
-        if (Version(path) != 5 || Version(newBackup) != 5 || Version(oldBackup) != legacyVersion ||
+        if (Version(path) != 6 || Version(newBackup) != 6 || Version(oldBackup) != legacyVersion ||
             store.ReadDeck() is not [{ Name: "기존 버튼", Favorite: true }] || store.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Clock }])
             throw new InvalidOperationException("이전 백업의 데이터나 새 형식 번호가 올바르지 않음");
-        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v5로 내보냄");
+        if (legacyVersion == 5 && (store.ReadPanelConfiguration().Tabs is not
+            [{ Name: "Device", Widgets: [{ Kind: HomeWidgetKind.WakeOnLan }] }] ||
+            !CalendarStore.CheckStartupDatabase(preserved)))
+            throw new InvalidOperationException("기존 WOL 탭과 보존본을 이전 후 사용할 수 없음");
+        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v6으로 내보냄");
 
-        Stamp(newBackup, 6);
+        Stamp(newBackup, 7);
         try { using var unsupported = store.OpenBackup(newBackup); }
-        catch (InvalidDataException ex) when (ex.Message.Contains("최신 DayBox", StringComparison.Ordinal))
+        catch (CalendarStore.NewerBackupFormatException ex) when (ex.Message.Contains("최신 DayBox", StringComparison.Ordinal))
         {
             Console.WriteLine("PASS 더 최신 백업은 손상 파일과 구분해 업데이트를 안내함");
             return;
@@ -207,7 +216,7 @@ internal static class BackupFormatTests
         using var store = new CalendarStore(Path.Combine(profile, "daybox.db"));
         store.SaveSchedule(new(0, "기존 일정", true, first, first.AddDays(1)));
         store.ExportBackup(latest);
-        RemoveCalendarOptions(latest, version, keepReminders: version == 4);
+        RemoveCalendarOptions(latest, version);
         var original = File.ReadAllBytes(latest);
 
         store.CheckAutomaticBackup(first);
@@ -223,7 +232,7 @@ internal static class BackupFormatTests
         store.CheckAutomaticBackup(second);
         var updated = Path.Combine(automatic, "자동-2026-12-01.daybox");
         using var backup = store.OpenBackup(updated);
-        if (Version(updated) != 5 || backup.Store.ReadSchedules(second, second.AddDays(1)) is not [{ Text: "새 일정" }] ||
+        if (Version(updated) != 6 || backup.Store.ReadSchedules(second, second.AddDays(1)) is not [{ Text: "새 일정" }] ||
             !File.ReadAllBytes(latest).SequenceEqual(original))
             throw new InvalidOperationException("이전 자동 백업 보존 또는 새 자동 백업 내용이 올바르지 않음");
         Console.WriteLine($"PASS v{version} 자동 백업을 보존하고 일정 변경 시에만 새 자동 백업을 생성함");
@@ -242,10 +251,137 @@ internal static class BackupFormatTests
         using var store = new CalendarStore(path);
         var preserved = Directory.EnumerateFiles(profile, "daybox-before-v2-*.db").Single();
         if (Version(preserved) != 1 || ReadValue(preserved, "SELECT text FROM schedules") is not "기존 일정" ||
-            Version(path) != 5 || store.ReadDeck().Count != 0 ||
+            Version(path) != 6 || store.ReadDeck().Count != 0 ||
             store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "기존 일정", ShowDDay: false, Reminder: ScheduleReminder.None }])
             throw new InvalidOperationException("v1 달력 이전에서 원본이나 기존 일정이 누락됨");
         Console.WriteLine("PASS v1 운영 DB의 원본과 일정을 보존하고 실행 덱 테이블을 생성함");
+    }
+
+    public static void RefreshAutomaticBackupAfterEachSave(string folder)
+    {
+        var profile = Path.Combine(folder, "automatic-same-day");
+        var day = new DateTime(2026, 12, 3);
+        var now = day.AddHours(1);
+        var path = Path.Combine(profile, "daybox.db");
+        var automatic = Path.Combine(profile, "Backups", "Automatic");
+        var yesterday = Path.Combine(automatic, "자동-2026-12-02.daybox");
+        var today = Path.Combine(automatic, "자동-2026-12-03.daybox");
+        var tab = new UserTab(Guid.NewGuid(), "Device", [new(HomeWidgetKind.Clock)]);
+        var state = new PanelState(PanelTab.Home, CustomTabId: tab.Id);
+
+        using (var before = new CalendarStore(path))
+        {
+            before.SaveSchedule(new(0, "기존 일정", true, day, day.AddDays(1)));
+            before.CheckAutomaticBackup(day.AddDays(-1));
+            before.SaveOptions(new());
+            before.CheckAutomaticBackup(now);
+        }
+
+        var preserved = File.ReadAllBytes(yesterday);
+        using var store = new CalendarStore(path);
+        var changes = new List<bool>();
+        store.DataSaved += panelStateOnly =>
+        {
+            changes.Add(panelStateOnly);
+            store.CheckAutomaticBackup(now);
+        };
+        store.CheckAutomaticBackup(now);
+        var schedule = store.ReadSchedules(day, day.AddDays(1)).Single();
+        store.SaveSchedule(schedule with { Text = "변경 일정" });
+        using (var backup = CalendarStore.ReadBackup(today))
+            if (backup.Store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "변경 일정" }])
+                throw new InvalidOperationException("같은 날 수정한 일정이 자동 백업에 누락됨");
+
+        store.SaveUserTabsAndPanelState([tab], state);
+        using (var backup = CalendarStore.ReadBackup(today))
+        {
+            var (panel, tabs) = backup.Store.ReadPanelConfiguration();
+            if (panel.CustomTabId != tab.Id || tabs is not [{ Name: "Device", Widgets: [{ Kind: HomeWidgetKind.Clock }] }])
+                throw new InvalidOperationException("자동 백업에 사용자 탭과 활성 탭이 함께 저장되지 않음");
+        }
+
+        var stable = File.ReadAllBytes(today);
+        var deck = new DeckEntry(0, "실행 버튼", DeckAction.Url, "https://example.com/", "link", "#C8B8FF", true);
+        using (File.Open(today, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            store.SaveDeckLayout([deck], new(3));
+            if (!store.AutomaticBackupStatus.StartsWith("자동 백업 오류", StringComparison.Ordinal) ||
+                !File.ReadAllBytes(today).SequenceEqual(stable))
+                throw new InvalidOperationException("갱신 실패 후 기존 백업을 보존하지 못함");
+        }
+
+        store.CheckAutomaticBackup(now);
+        using (var backup = CalendarStore.ReadBackup(today))
+            if (backup.Store.ReadDeck() is not [{ Name: "실행 버튼" }] ||
+                backup.Store.ReadDeckPreferences().Columns != 3)
+                throw new InvalidOperationException("재시도 후 자동 백업에 Deck 변경이 누락됨");
+
+        stable = File.ReadAllBytes(today);
+        store.SavePanelState(state);
+        store.CheckAutomaticBackup(now);
+        if (!changes.SequenceEqual([false, false, false]) || Directory.GetFiles(automatic).Length != 2 ||
+            !File.ReadAllBytes(today).SequenceEqual(stable) || !File.ReadAllBytes(yesterday).SequenceEqual(preserved))
+            throw new InvalidOperationException("동일한 설정을 다시 저장했거나 이전 날짜 백업을 덮어씀");
+        store.SavePanelState(new(PanelTab.Deck));
+        if (!changes.SequenceEqual([false, false, false, true]))
+            throw new InvalidOperationException("일반 탭 이동이 예약 백업으로 표시되지 않음");
+        Console.WriteLine("PASS 일정·탭·Deck 저장 때 당일 자동 백업 갱신과 실패 후 재시도");
+    }
+
+    public static void PreserveNewerAutomaticBackups(string folder)
+    {
+        var profile = Path.Combine(folder, "automatic-ahead");
+        var automatic = Directory.CreateDirectory(Path.Combine(profile, "Backups", "Automatic")).FullName;
+        var day = new DateTime(2026, 12, 3);
+        using var store = new CalendarStore(Path.Combine(profile, "daybox.db"));
+        store.SaveOptions(new());
+        var today = Path.Combine(automatic, "자동-2026-12-03.daybox");
+        var older = Path.Combine(automatic, "자동-2026-11-01.daybox");
+        foreach (var path in new[] { today, older })
+        {
+            store.ExportBackup(path);
+            Stamp(path, 7);
+        }
+
+        var latestBytes = File.ReadAllBytes(today);
+        var olderBytes = File.ReadAllBytes(older);
+        store.SaveSchedule(new(0, "새 일정", true, day, day.AddDays(1)));
+        store.CheckAutomaticBackup(day);
+        if (!File.ReadAllBytes(today).SequenceEqual(latestBytes) ||
+            !store.AutomaticBackupStatus.Contains("최신 DayBox", StringComparison.Ordinal))
+            throw new InvalidOperationException("당일 상위 버전 자동 백업 파일 또는 오류 안내 누락");
+
+        for (var index = 1; index <= 8; index++)
+        {
+            store.SaveSchedule(new(0, $"다음 날 {index}", true, day, day.AddDays(1)));
+            store.CheckAutomaticBackup(day.AddDays(index));
+        }
+        if (!File.ReadAllBytes(today).SequenceEqual(latestBytes) || !File.ReadAllBytes(older).SequenceEqual(olderBytes) ||
+            Directory.GetFiles(automatic).Length != 9)
+            throw new InvalidOperationException("다른 날짜 백업 생성이나 보존 정리가 상위 버전 파일을 훼손함");
+        Console.WriteLine("PASS 더 최신 형식의 자동 백업은 당일 갱신과 보존 정리에서 유지");
+    }
+
+    public static void RecoverInvalidWakeSettings(string folder)
+    {
+        var profile = Path.Combine(folder, "invalid-wake-settings");
+        var path = Path.Combine(profile, "daybox.db");
+        var file = Path.Combine(profile, "good.daybox");
+        using (var store = new CalendarStore(path))
+        {
+            store.SaveWakeTargets([new("작업 PC", "02:00:00:00:00:01")]);
+            store.ExportBackup(file);
+        }
+        ReadValue(path, "UPDATE settings SET value='{' WHERE key='wol-targets'");
+        if (CalendarStore.CheckStartupDatabase(path))
+            throw new InvalidOperationException("손상된 WOL 설정이 시작 검사를 통과함");
+        using var backup = CalendarStore.ReadBackup(file);
+        var preserved = CalendarStore.RecoverDatabase(path, backup);
+        using var restored = new CalendarStore(path);
+        if (restored.ReadWakeTargets() is not [{ Name: "작업 PC" }] ||
+            ReadValue(Path.Combine(preserved, "daybox.db"), "SELECT value FROM settings WHERE key='wol-targets'") is not "{")
+            throw new InvalidOperationException("WOL 복구 후 원본이나 백업 설정을 찾을 수 없음");
+        Console.WriteLine("PASS 손상된 WOL 설정을 시작 시 감지하고 원본을 보존한 뒤 복구");
     }
 
     private static long Version(string path) => (long)ReadValue(path, "PRAGMA user_version")!;
@@ -254,8 +390,9 @@ internal static class BackupFormatTests
 
     private static void RemoveCalendarOptions(string path, int version, bool keepReminders = false)
     {
-        ReadValue(path, "ALTER TABLE schedules DROP COLUMN repeat_monthly; ALTER TABLE schedules DROP COLUMN repeat_until");
-        if (!keepReminders) ReadValue(path, "ALTER TABLE schedules DROP COLUMN show_dday; ALTER TABLE schedules DROP COLUMN reminder");
+        if (version < 5) ReadValue(path, "ALTER TABLE schedules DROP COLUMN repeat_monthly; ALTER TABLE schedules DROP COLUMN repeat_until");
+        if (version < 4 && !keepReminders)
+            ReadValue(path, "ALTER TABLE schedules DROP COLUMN show_dday; ALTER TABLE schedules DROP COLUMN reminder");
         Stamp(path, version);
     }
 

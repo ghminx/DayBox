@@ -121,9 +121,9 @@ internal sealed partial class CalendarStore : IDisposable
 {
     private const int ApplicationId = 0x44415942; // DAYB
     private const int DeckSchemaVersion = 2;
-    private const int PreviousSchemaVersion = 3;
     private const int ReminderSchemaVersion = 4;
-    private const int SchemaVersion = 5;
+    private const int RepeatSchemaVersion = 5;
+    private const int SchemaVersion = 6;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
     private const string ScheduleSchema = """
         CREATE TABLE schedules (
@@ -173,7 +173,7 @@ internal sealed partial class CalendarStore : IDisposable
 
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'";
         var isNew = id == 0 && version == 0 && (long)command.ExecuteScalar()! == 0;
-        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion or PreviousSchemaVersion or ReminderSchemaVersion)))
+        if (!isNew && (id != ApplicationId || version is < 1 or >= SchemaVersion))
             throw new InvalidDataException("현재 DayBox에서 사용할 수 없는 데이터베이스입니다.");
 
         if (!isNew)
@@ -216,7 +216,7 @@ internal sealed partial class CalendarStore : IDisposable
         if (!isNew)
         {
             if (version < ReminderSchemaVersion) UpgradeScheduleColumns(command);
-            AddRepeatColumns(command);
+            if (version < RepeatSchemaVersion) AddRepeatColumns(command);
         }
         command.CommandText = $"PRAGMA user_version = {SchemaVersion}";
         command.ExecuteNonQuery();
@@ -365,6 +365,7 @@ internal sealed partial class CalendarStore : IDisposable
         command.Parameters.AddWithValue("$monthly", schedule.RepeatMonthly);
         command.Parameters.AddWithValue("$repeatUntil", schedule.RepeatUntil is { } last ? Format(last) : DBNull.Value);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
+        DataSaved?.Invoke(false);
     }
 
     public void DeleteSchedule(long id)
@@ -373,6 +374,7 @@ internal sealed partial class CalendarStore : IDisposable
         command.CommandText = "DELETE FROM schedules WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
+        DataSaved?.Invoke(false);
     }
 
     public CalendarOptions ReadOptions()
@@ -388,6 +390,7 @@ internal sealed partial class CalendarStore : IDisposable
         SaveSetting("calendar", options, transaction);
         SaveSetting("panel-appearance", appearance, transaction);
         transaction.Commit();
+        DataSaved?.Invoke(false);
     }
 
     private T ReadSetting<T>(string key, T fallback) where T : class
@@ -406,11 +409,11 @@ internal sealed partial class CalendarStore : IDisposable
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO settings(key, value) VALUES ($key, $value)
-            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE settings.value <> excluded.value
             """;
         command.Parameters.AddWithValue("$value", JsonSerializer.Serialize(options));
         command.Parameters.AddWithValue("$key", key);
-        command.ExecuteNonQuery();
+        if (command.ExecuteNonQuery() != 0 && transaction is null) DataSaved?.Invoke(key == "panel-state");
     }
 
     private static string Format(DateTime timestamp) => timestamp.ToString(DateFormat, CultureInfo.InvariantCulture);

@@ -201,6 +201,7 @@ internal sealed partial class CalendarStore
         SaveSetting("user-tabs", tabs, transaction);
         SaveSetting("panel-state", panelState, transaction);
         transaction.Commit();
+        DataSaved?.Invoke(false);
     }
 
     private static bool ValidWidgets(HomeWidget[]? widgets)

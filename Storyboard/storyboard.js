@@ -357,10 +357,21 @@ function readState() {
   } catch { return defaults(); }
 }
 function persist() {
+  const contents = backupContents();
+  if (contents !== lastSavedContents) {
+    state.automaticBackupAt = new Date().toISOString();
+    lastSavedContents = contents;
+  }
   try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* 브라우저의 파일 저장소 제한 시 세션 메모리 유지 */ }
 }
 
+function backupContents() {
+  const {events,deck,prefs,pages,layout} = state;
+  return JSON.stringify({events,deck,prefs,pages,layout});
+}
+
 let state = readState();
+let lastSavedContents = backupContents();
 let weatherLocationAllowed = false;
 try {
   weatherLocationAllowed = localStorage.getItem(weatherConsentKey) === "1";
@@ -1101,6 +1112,9 @@ function dataFacts(entries) {
 }
 function renderData() {
   const last = state.backup ? esc(state.backup.name) : "내보낸 파일 없음";
+  const automatic = state.automaticBackupAt
+    ? new Date(state.automaticBackupAt).toLocaleString("ko-KR")
+    : "저장된 변경이 생기면 자동 백업합니다.";
   return `<div class="panel-page settings-page data-settings">
   ${settingsHeader("data","데이터 관리")}
   <div class="data-layout">
@@ -1114,7 +1128,8 @@ function renderData() {
       <div class="data-card-actions button-bar">${button("일정 내보내기","backup-export","download","action-button")}${button("일정 가져오기","backup-import","upload")}</div>
     </section>
     <section class="card data-card data-recovery">${cardHeading("자동 전체 백업","info")}
-      <p>Windows 앱이 이 PC에 하루 최대 1회 저장하며 최근 7개를 보관합니다.</p>
+      <p>변경을 저장할 때마다 오늘 백업을 갱신하며 최근 7일분을 보관합니다.</p>
+      ${dataFacts([["최근 자동 백업",automatic]])}
       ${feedback(dataFeedback)}
       <div class="data-card-actions button-bar">
         ${rollbackSnapshot ? button("가져오기 전으로 되돌리기","restore-undo","reset") : ""}
@@ -3632,6 +3647,7 @@ const actions={
     mediaDemoState="empty";
     mediaTrackIndex=0;mediaElapsed=84;
     selectedDay=demoDate;calendarCursor=demoDate;volume=42;mute=false;playing=false;
+    lastSavedContents = backupContents();
     persist();dialog.close();navigate("home");notice("시연 데이터를 초기화했습니다.");
   })
 };

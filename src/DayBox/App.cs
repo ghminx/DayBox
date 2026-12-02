@@ -206,13 +206,17 @@ internal sealed class App : Application
         var desktopTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
         desktopTimer.Tick += (_, _) => Reconnect();
         desktopTimer.Start();
+        var backupQueued = false;
+        var panelBackupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+        panelBackupTimer.Tick += (_, _) => QueueBackup(false);
+        store.DataSaved += QueueBackup;
         var backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
         backupTimer.Tick += (_, _) => store.CheckAutomaticBackup(DateTime.Now);
         backupTimer.Start();
         var reminderTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
         reminderTimer.Tick += (_, _) => CheckReminders();
         reminderTimer.Start();
-        Dispatcher.BeginInvoke(() => store.CheckAutomaticBackup(DateTime.Now), DispatcherPriority.Background);
+        QueueBackup(false);
         if (startupUpdate is not null)
             Dispatcher.BeginInvoke(() => startupUpdate.AcknowledgeStartup(), DispatcherPriority.Send);
         else if (store.ReadUpdatePreference().CheckAtStartup)
@@ -223,10 +227,29 @@ internal sealed class App : Application
         {
             desktopTimer.Stop();
             backupTimer.Stop();
+            panelBackupTimer.Stop();
             reminderTimer.Stop();
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         }
         store.CheckAutomaticBackup(DateTime.Now);
+
+        void QueueBackup(bool panelStateOnly)
+        {
+            panelBackupTimer.Stop();
+            if (backupQueued) return;
+            if (panelStateOnly)
+            {
+                panelBackupTimer.Start();
+                return;
+            }
+
+            backupQueued = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                backupQueued = false;
+                store.CheckAutomaticBackup(DateTime.Now);
+            }, DispatcherPriority.Background);
+        }
 
         void CheckReminders()
         {
