@@ -44,9 +44,20 @@ foreach ($art in @(@('panel',164,314,68),@('header',150,57,36))) {
 $logo.Dispose(); $icon.Dispose()
 & $MakeNsis /INPUTCHARSET UTF8 /V2 "/DVERSION=$version" "/DWORK=$work" "/DOUTFILE=$setup" (Join-Path $PSScriptRoot 'setup.nsi')
 if ($LASTEXITCODE) { throw "makensis ($LASTEXITCODE)" }
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stagedZip = Join-Path $work 'update.zip'
-[IO.Compression.ZipFile]::CreateFromDirectory($payload,$stagedZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+# Windows PowerShell에서도 업데이터가 요구하는 ZIP 경로 구분자 사용
+$archive = [IO.Compression.ZipFile]::Open($stagedZip, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem -LiteralPath $payload -Recurse -File -Force) {
+        $name = $file.FullName.Substring($payload.Length + 1).Replace('\','/')
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally {
+    $archive.Dispose()
+}
 Move-Item -LiteralPath $stagedZip -Destination $zip -Force
 foreach ($artifact in $setup,$zip) {
     $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
