@@ -880,7 +880,7 @@ internal static class DeckDialogs
 
     private static ComboBox Select<T>(T[] items, string display, string value, object selected)
     {
-        var itemStyle = new Style(typeof(ComboBoxItem), (Style)Application.Current.FindResource("DeckChoiceItem"));
+        var itemStyle = new Style(typeof(ComboBoxItem), (Style)Application.Current.FindResource(typeof(ComboBoxItem)));
         itemStyle.Setters.Add(new Setter(AutomationProperties.NameProperty, new Binding(display)));
         var picker = new ComboBox { ItemsSource = items, SelectedValuePath = value,
             SelectedValue = selected, ItemContainerStyle = itemStyle };

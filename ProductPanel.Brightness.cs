@@ -29,6 +29,7 @@ internal partial class ProductPanel
         var (window, error) = CalendarDialogs.CreateWindow("밝기 단축키", body, 455, owner,
             Detail($"한 번 누를 때마다 {BrightnessController.Step}%p 조절"));
         var targets = new ComboBox { DisplayMemberPath = nameof(BrightnessMonitor.Name) };
+        AutomationProperties.SetName(targets, "대상 화면");
         CalendarDialogs.AddField(body, "대상 화면", targets);
         var raise = prefs.Raise;
         var lower = prefs.Lower;

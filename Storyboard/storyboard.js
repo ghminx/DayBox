@@ -647,13 +647,13 @@ function batteryCard() {
 }
 function showBrightnessShortcuts() {
   const options = currentBrightnessShortcuts();
-  const choices = [["all","모든 지원 화면"],...brightnessDisplays.filter(display=>display.level!==null).map(display=>[display.id,display.name])];
+  const choices = [["all","모든 지원 화면","monitor"],...brightnessDisplays.filter(display=>display.level!==null).map(display=>[display.id,display.name,"monitor"])];
   const labels = ["밝기 올리기","밝기 내리기"];
   const fields = labels.map((label,index)=>`<div class="brightness-key-row">
     ${field(label,`<input readonly data-brightness-key="${index}" data-key-value="${esc(options.keys[index])}" value="${esc(options.keys[index].split("+").map(brightnessKeyName).join(" + "))}" placeholder="키 조합 누르기">`)}
     ${button("지우기","brightness-key-clear",null,"quiet-button",`data-index="${index}" aria-label="${label} 단축키 지우기"`)}</div>`).join("");
   modal("밝기 단축키","한 번 누를 때마다 5%p 조절",`<form>
-    ${field("대상 화면",`<select name="brightnessTarget">${choices.map(([id,label])=>`<option value="${id}" ${id===options.target?"selected":""}>${label}</option>`).join("")}</select>`)}
+    ${choiceField("brightness-target","대상 화면",choices,options.target,"brightnessTarget")}
     ${fields}<p id="brightness-key-error" role="status" class="muted"></p>
     <div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="action-button">저장</button></div></form>`,data=>{
     const keys = [...dialog.querySelectorAll("[data-brightness-key]")].map(input=>input.dataset.keyValue);
@@ -1812,6 +1812,8 @@ function saveEvent(message, agendaDate, eventId) {
 }
 function editEvent(agendaDate,event) {
   const date=event?.date ?? agendaDate;
+  const reminderChoice=(allDay,value)=>choiceField("event-reminder","알림",
+    alertOptions[allDay?"allDay":"timed"].map(([key,label])=>[key,label,"clock"]),value,"reminder");
   const finish=at(date);
   const [hour,minute]=(event?.time || "09:00").split(":").map(Number);
   finish.setHours(hour+1,minute);
@@ -1829,7 +1831,7 @@ function editEvent(agendaDate,event) {
     </div>
     <div class="event-display-settings">
       ${check("D-Day 표시","showDDay",event?.showDDay===true)}
-      ${field("알림",'<select name="reminder"></select>')}
+      <div class="event-reminder-choice">${reminderChoice(!event?.time,String(event?.reminder??0))}</div>
       <p class="dialog-note event-alert-time" role="status" hidden></p>
       <div class="event-alert-demo" popover="auto" role="group" aria-label="Windows 일정 알림 시연">
         <header><img src="assets/daybox-mark.svg" width="18" height="18" alt=""><span>DayBox · 일정 알림</span>
@@ -1861,13 +1863,6 @@ function editEvent(agendaDate,event) {
   const preview=form.querySelector(".event-alert-preview");
   const demo=form.querySelector(".event-alert-demo");
   const summary=form.querySelector(".event-alert-time");
-  const reminder=form.elements.reminder;
-  function chooseAlert(value) {
-    const allDay=form.elements.allDay.checked;
-    reminder.replaceChildren(...alertOptions[allDay?"allDay":"timed"].map(([key,label])=>new Option(label,key)));
-    reminder.value=value;
-    if (!reminder.value) reminder.value="0";
-  }
   function updateAlert() {
     const when=alertPreview(form);
     summary.textContent=when?when+"에 알려줍니다.":"";
@@ -1877,7 +1872,7 @@ function editEvent(agendaDate,event) {
   form.elements.allDay.addEventListener("change",()=>{
     const allDay=form.elements.allDay.checked;
     form.querySelector("[data-event-times]").hidden=allDay;
-    chooseAlert("0");
+    form.querySelector(".event-reminder-choice").innerHTML=reminderChoice(allDay,"0");
     updateAlert();
   });
   form.addEventListener("change",event=>{
@@ -1899,7 +1894,6 @@ function editEvent(agendaDate,event) {
     if (scene !== "calendar") navigate("calendar");
     selectCalendarSearchResult(event.id);
   });
-  chooseAlert(String(event?.reminder??0));
   updateAlert();
 }
 function editDeckItem(item) {
@@ -2090,6 +2084,8 @@ function applyChoice(field,value) {
   }else if(input.id==="deck-cols"){
     deckDraft.cols=Number(value);
     updateGeometry();
+  }else if(input.id==="event-reminder"){
+    input.dispatchEvent(new Event("change",{bubbles:true}));
   }else if(Object.hasOwn(audioDevices,input.id)){
     state.prefs[input.id]=value;
     persist();

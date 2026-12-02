@@ -47,6 +47,7 @@ internal static class CalendarDialogs
         var dday = new CheckBox { Content = "D-Day 표시", IsChecked = item?.ShowDDay == true, Margin = new Thickness(0, 8, 0, 4) };
         form.Children.Add(dday);
         var reminder = new ComboBox();
+        AutomationProperties.SetName(reminder, "알림");
         AddField(form, "알림", reminder);
         var alertTime = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         alertTime.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
