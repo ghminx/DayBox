@@ -22,8 +22,9 @@ internal partial class ProductPanel : UserControl
     private DateTime selected = DateTime.Today;
     private DateTime anchor = DateTime.Today;
     private Button? selectedButton;
+    private DateTime calendarRenderDate;
     private long? calendarSearchMatch;
-    private Button? calendarSearchButton;
+    private FrameworkElement? calendarSearchPreview;
     private bool compact;
     private PanelState state;
 
@@ -108,7 +109,7 @@ internal partial class ProductPanel : UserControl
         var (first, weeks) = CalendarDialogs.DisplayRange(anchor, options);
         var end = first.AddDays(weeks * 7);
         var items = store.ReadSchedules(first, end);
-        var today = DateTime.Today;
+        var today = calendarRenderDate = DateTime.Today;
         MonthTitle.Text = options.MonthView ? anchor.ToString("yyyy년 M월", Korean) : $"오늘은 {today.ToString("yyyy년 M월 d일 dddd", Korean)}";
         CalendarRange.Visibility = options.MonthView ? Visibility.Collapsed : Visibility.Visible;
         if (!options.MonthView)
@@ -126,7 +127,7 @@ internal partial class ProductPanel : UserControl
         }
 
         selectedButton = null;
-        calendarSearchButton = null;
+        calendarSearchPreview = null;
         var useDefaultFont = options.Font == CalendarOptions.DefaultFont;
         var dateFont = useDefaultFont ? App.UiFont : new FontFamily(options.Font);
         var dateBrush = CalendarBrush(options.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
@@ -147,7 +148,7 @@ internal partial class ProductPanel : UserControl
             });
             var button = new Button
             {
-                Tag = day, Content = contents, Padding = new Thickness(compact ? 2 : 6, 3, 2, 2),
+                Tag = day, Content = contents, ClipToBounds = true, Padding = new Thickness(compact ? 2 : 6, 3, 2, 2),
                 Margin = new Thickness(options.Gap / 2.0),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
                 Background = options.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
@@ -158,79 +159,57 @@ internal partial class ProductPanel : UserControl
             AutomationProperties.SetName(button, $"{day:yyyy-MM-dd} 일정 {dayItems.Count}건");
             button.BorderBrush = options.HighlightToday && day == today ? App.ThemeBrush("SuccessBrush") : NeutralBorder;
             button.Resources["dayBorder"] = button.BorderBrush;
-            var date = day;
-            button.Click += (_, _) => SelectDay(date, button);
-            button.MouseDoubleClick += (_, e) =>
+            button.Click += (_, _) =>
             {
-                if (e.ChangedButton != MouseButton.Left) return;
-                e.Handled = true;
-                SelectDay(date, button);
-                EditSchedule(date);
+                var matchId = selected == day ? calendarSearchMatch : null;
+                SelectDay(day, button);
+                CalendarDialogs.ViewDay(store, day, matchId, Window.GetWindow(this));
+                RenderCalendar();
+                selectedButton?.Focus();
             };
-            var cell = new Grid { ClipToBounds = true };
-            cell.Children.Add(button);
-            if (dayItems.Count > 0)
+            var previewCount = compact ? 0 : Math.Min(2, dayItems.Count);
+            foreach (var item in dayItems.Take(previewCount))
             {
-                var lines = new StackPanel
+                var entry = AddPreview(Describe(item, day), accented: true, countdown: item.DDay(today));
+                if (day == selected && item.Id == calendarSearchMatch)
                 {
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(options.Gap / 2.0 + 3, options.DateSize * 1.35 + options.Gap / 2.0 + 5, options.Gap / 2.0 + 3, 0),
-                    Opacity = button.Opacity
-                };
-                var previewCount = compact ? 0 : Math.Min(2, dayItems.Count);
-                foreach (var item in dayItems.Take(previewCount))
-                {
-                    var label = Describe(item, day);
-                    var entry = AddPreview(label, () =>
-                    {
-                        SelectDay(date, button);
-                        if (CalendarDialogs.Edit(store, date, item)) RenderCalendar();
-                    }, accented: true);
-                    entry.ToolTip = label;
-                    if (date == selected && item.Id == calendarSearchMatch)
-                    {
-                        entry.SetResourceReference(BackgroundProperty, "SelectionBrush");
-                        entry.SetResourceReference(BorderBrushProperty, "FocusBrush");
-                        calendarSearchButton = entry;
-                    }
-                }
-                if (dayItems.Count > previewCount)
-                {
-                    var link = AddPreview(compact ? $"{dayItems.Count}건" : $"외 {dayItems.Count - previewCount}건", () =>
-                    {
-                        SelectDay(date, button);
-                        ViewDay();
-                    });
-                    AutomationProperties.SetName(link, $"{day:yyyy-MM-dd} 일정 목록 {dayItems.Count}건");
-                }
-                cell.Children.Add(lines);
-
-                Button AddPreview(string label, Action onClick, bool accented = false)
-                {
-                    FrameworkElement content = Preview(label, dateFont, eventBrush);
-                    if (accented)
-                    {
-                        var border = new Border { Child = content, BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(3, 0, 0, 0) };
-                        border.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
-                        content = border;
-                    }
-                    var link = new Button
-                    {
-                        Content = content, Background = Brushes.Transparent,
-                        BorderBrush = Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        Padding = new Thickness(2, 0, 2, 0), Margin = new Thickness(0, 0, 0, 1), MinHeight = 0
-                    };
-                    if (accented) link.SetResourceReference(BackgroundProperty, "RaisedBrush");
-                    AutomationProperties.SetName(link, label);
-                    link.Click += (_, _) => onClick();
-                    lines.Children.Add(link);
-                    return link;
+                    entry.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
+                    entry.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
+                    calendarSearchPreview = entry;
                 }
             }
+            if (dayItems.Count > previewCount)
+                AddPreview(compact ? $"{dayItems.Count}건" : $"외 {dayItems.Count - previewCount}건");
             if (day == selected) SelectDay(day, button);
-            return cell;
+            return button;
+
+            Border AddPreview(string label, bool accented = false, string? countdown = null)
+            {
+                FrameworkElement content = Preview(label, dateFont, eventBrush);
+                if (countdown is not null)
+                {
+                    var row = new DockPanel();
+                    var suffix = Preview(" - " + countdown, dateFont, App.ThemeBrush("FocusBrush"));
+                    DockPanel.SetDock(suffix, Dock.Right);
+                    row.Children.Add(suffix);
+                    row.Children.Add(content);
+                    content = row;
+                }
+                var border = new Border
+                {
+                    Child = content, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 2, 0, 0),
+                    Padding = new Thickness(accented ? 4 : 2, 0, 2, 0),
+                    BorderThickness = accented ? new Thickness(2, 0, 0, 0) : new Thickness(0)
+                };
+                if (accented)
+                {
+                    border.SetResourceReference(BorderBrushProperty, "FocusBrush");
+                    border.SetResourceReference(BackgroundProperty, "RaisedBrush");
+                }
+                contents.Children.Add(border);
+                return border;
+            }
         });
-        SelectionLabel.Text = selected.ToString("M월 d일 dddd 선택됨", Korean);
         ResizeDays();
     }
 
@@ -259,24 +238,38 @@ internal partial class ProductPanel : UserControl
         selected = date;
         selectedButton = button;
         button.BorderBrush = App.ThemeBrush("FocusBrush");
-        SelectionLabel.Text = date.ToString("M월 d일 dddd 선택됨", Korean);
     }
 
     private void SearchSchedules_Click(object sender, RoutedEventArgs e)
     {
-        if (CalendarDialogs.Search(store, Window.GetWindow(this)) is not { } item) return;
+        if (CalendarDialogs.Search(store, Window.GetWindow(this)) is { } item) FocusSchedule(item);
+    }
+
+    internal void OpenScheduleFromReminder(long scheduleId)
+    {
+        if (store.FindSchedule(scheduleId) is not { } item) return;
+        SelectPanelTab(PanelTab.Calendar);
+        if (CalendarPage.Visibility == Visibility.Visible) FocusSchedule(item, focusEntry: false);
+    }
+
+    internal void RefreshCalendarDate()
+    {
+        if (CalendarPage.Visibility == Visibility.Visible && calendarRenderDate != DateTime.Today) RenderCalendar();
+    }
+
+    private void FocusSchedule(Schedule item, bool focusEntry = true)
+    {
         anchor = selected = item.Start.Date;
         calendarSearchMatch = item.Id;
         RenderCalendar();
         selectedButton?.BringIntoView();
-        if (calendarSearchButton is { } match)
+        if (calendarSearchPreview is not null)
         {
-            match.BringIntoView();
-            match.Focus();
+            if (focusEntry) selectedButton?.Focus();
         }
         else
         {
-            CalendarDialogs.ViewDay(store, selected, item.Id);
+            CalendarDialogs.ViewDay(store, selected, item.Id, Window.GetWindow(this));
             RenderCalendar();
             selectedButton?.BringIntoView();
         }
@@ -340,17 +333,6 @@ internal partial class ProductPanel : UserControl
         DeckTab.Background = DeckPage.Visibility == Visibility.Visible && !manageDeck ? ActiveBrush : InactiveBrush;
     }
 
-    private void EditSchedule(DateTime day)
-    {
-        if (CalendarDialogs.Edit(store, day, null)) RenderCalendar();
-    }
-
-    private void ViewDay()
-    {
-        CalendarDialogs.ViewDay(store, selected);
-        RenderCalendar();
-    }
-
     internal bool PanelVisible => state.Visible;
 
     internal bool SavePanelVisibility(bool visible) => SavePanelState(state with { Visible = visible });
@@ -402,8 +384,6 @@ internal partial class ProductPanel : UserControl
     private void Today_Click(object sender, RoutedEventArgs e) { anchor = selected = DateTime.Today; RenderCalendar(); CalendarScroll.ScrollToTop(); }
     private void Rolling_Click(object sender, RoutedEventArgs e) => SetView(false);
     private void Month_Click(object sender, RoutedEventArgs e) => SetView(true);
-    private void AddSchedule_Click(object sender, RoutedEventArgs e) => EditSchedule(selected);
-    private void ViewDay_Click(object sender, RoutedEventArgs e) => ViewDay();
     private void Hide_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     private void Quit_Click(object sender, RoutedEventArgs e) => QuitRequested?.Invoke();
     private void PanelMenu_Opened(object sender, RoutedEventArgs e)

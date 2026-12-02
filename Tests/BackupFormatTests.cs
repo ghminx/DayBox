@@ -22,8 +22,8 @@ internal static class BackupFormatTests
         const string privateText = "SOURCE_SETTINGS_678901";
         using var source = new CalendarStore(sourcePath);
         source.SaveSchedule(new(0, "이틀 일정", true, today.AddDays(-1), today.AddDays(1)));
-        source.SaveSchedule(new(0, "오늘 회의", false, today.AddHours(9), today.AddHours(10)));
-        source.SaveSchedule(new(0, "내일 일정", true, today.AddDays(1), today.AddDays(2)));
+        source.SaveSchedule(new(0, "오늘 회의", false, today.AddHours(9), today.AddHours(10), Reminder: ScheduleReminder.TenMinutes));
+        source.SaveSchedule(new(0, "내일 일정", true, today.AddDays(1), today.AddDays(2), true, ScheduleReminder.PreviousDayAtNine));
         source.SaveDeckEntry(new(0, privateText, DeckAction.Url, "https://example.com/source", "link", "#C8B8FF", false));
         source.SaveHomeWidgets([new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: privateText)]);
         source.ExportSchedules(transferFile);
@@ -50,8 +50,8 @@ internal static class BackupFormatTests
 
         var undoFile = target.RestoreBackup(transfer, full: false);
         using var reopened = new CalendarStore(targetPath);
-        if (reopened.ReadSchedules(today, today.AddDays(1)) is not [{ Text: "이틀 일정", AllDay: true }, { Text: "오늘 회의", AllDay: false }] ||
-            reopened.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ Text: "내일 일정" }])
+        if (reopened.ReadSchedules(today, today.AddDays(1)) is not [{ Text: "이틀 일정", AllDay: true }, { Text: "오늘 회의", AllDay: false, Reminder: ScheduleReminder.TenMinutes }] ||
+            reopened.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ Text: "내일 일정", ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine }])
             throw new InvalidOperationException("받은 오늘 일정·종일 경계·미래 일정이 올바르게 복원되지 않음");
         CheckLocalSettings(reopened);
 
@@ -64,7 +64,8 @@ internal static class BackupFormatTests
         target.RestoreBackup(full, full: false);
         CheckLocalSettings(target);
         target.RestoreBackup(full, full: true);
-        if (target.ReadDeck() is not [{ Name: privateText }] || target.ReadHomeWidgets() is not [{ NoteText: privateText }])
+        if (target.ReadDeck() is not [{ Name: privateText }] || target.ReadHomeWidgets() is not [{ NoteText: privateText }] ||
+            target.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine }])
             throw new InvalidOperationException("전체 백업에서 Deck과 홈 설정 복원 실패");
         Console.WriteLine("PASS 일정 전용 파일과 오늘 일정, 로컬 설정 보존, 되돌리기 및 전체 복원 분리");
 
@@ -84,6 +85,16 @@ internal static class BackupFormatTests
         }
         if (target.DataCounts() != (3L, 1L)) throw new InvalidOperationException("손상 파일을 읽은 뒤 운영 DB가 변경됨");
         Console.WriteLine("PASS 잘린 일정 및 전체 백업 파일 거부와 운영 DB 보존");
+
+        var legacy = Path.Combine(folder, "legacy-transfer" + CalendarStore.ScheduleTransferExtension);
+        File.Copy(transferFile, legacy);
+        RemoveCalendarOptions(legacy, 1);
+        using var legacyTransfer = target.OpenBackup(legacy);
+        target.RestoreBackup(legacyTransfer, full: false);
+        if (target.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ Text: "내일 일정", ShowDDay: false, Reminder: ScheduleReminder.None }] ||
+            Version(legacy) != 1)
+            throw new InvalidOperationException("이전 일정 파일을 기본값으로 가져오거나 원본을 보존하지 못함");
+        Console.WriteLine("PASS v1 일정 전용 파일은 기존 일정을 보존하고 새 옵션을 끈 상태로 가져옴");
 
         static void CheckLocalSettings(CalendarStore store)
         {
@@ -128,9 +139,9 @@ internal static class BackupFormatTests
         Console.WriteLine("PASS 손상된 홈 설정을 시작 검사에서 감지하고 원본을 보존해 복구함");
     }
 
-    public static void UpgradeV2AndReadItsBackup(string folder)
+    public static void UpgradeAndReadLegacyBackup(string folder, int legacyVersion)
     {
-        var profile = Directory.CreateDirectory(Path.Combine(folder, "backup-versions")).FullName;
+        var profile = Directory.CreateDirectory(Path.Combine(folder, $"backup-v{legacyVersion}")).FullName;
         var path = Path.Combine(profile, "daybox.db");
         var oldBackup = Path.Combine(profile, "legacy.daybox");
         var newBackup = Path.Combine(profile, "current.daybox");
@@ -140,24 +151,24 @@ internal static class BackupFormatTests
             original.SaveHomeWidgets([new(HomeWidgetKind.Clock)]);
             original.ExportBackup(oldBackup);
         }
-        Stamp(path, 2);
-        Stamp(oldBackup, 2);
+        RemoveCalendarOptions(path, legacyVersion);
+        RemoveCalendarOptions(oldBackup, legacyVersion);
         using var store = new CalendarStore(path);
-        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v3-*.db").SingleOrDefault();
-        if (preserved is null || Version(preserved) != 2 ||
+        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v4-*.db").SingleOrDefault();
+        if (preserved is null || Version(preserved) != legacyVersion ||
             ReadValue(preserved, "SELECT name FROM deck_entries") is not "기존 버튼" ||
             !Equals(ReadValue(preserved, "SELECT value FROM settings WHERE key='home-widgets'"),
                 ReadValue(oldBackup, "SELECT value FROM settings WHERE key='home-widgets'")))
-            throw new InvalidOperationException("v2 운영 DB의 변경 전 보존본이 누락되거나 달라짐");
+            throw new InvalidOperationException($"v{legacyVersion} 운영 DB의 변경 전 보존본이 누락되거나 달라짐");
         using var backup = store.OpenBackup(oldBackup);
         store.RestoreBackup(backup, full: true);
         store.ExportBackup(newBackup);
-        if (Version(path) != 3 || Version(newBackup) != 3 || Version(oldBackup) != 2 ||
+        if (Version(path) != 4 || Version(newBackup) != 4 || Version(oldBackup) != legacyVersion ||
             store.ReadDeck() is not [{ Name: "기존 버튼", Favorite: true }] || store.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Clock }])
             throw new InvalidOperationException("이전 백업의 데이터나 새 형식 번호가 올바르지 않음");
-        Console.WriteLine("PASS v2 운영 DB를 보존한 뒤 이전하고 v2 백업을 복원해 v3로 내보냄");
+        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v4로 내보냄");
 
-        Stamp(newBackup, 4);
+        Stamp(newBackup, 5);
         try { using var unsupported = store.OpenBackup(newBackup); }
         catch (InvalidDataException ex) when (ex.Message.Contains("최신 DayBox", StringComparison.Ordinal))
         {
@@ -174,12 +185,14 @@ internal static class BackupFormatTests
         var day = new DateTime(2026, 11, 30);
         using (var original = new CalendarStore(path))
             original.SaveSchedule(new(0, "기존 일정", true, day, day.AddDays(1)));
-        ReadValue(path, "DROP TABLE deck_entries; PRAGMA user_version = 1");
+        ReadValue(path, "DROP TABLE deck_entries");
+        RemoveCalendarOptions(path, 1);
 
         using var store = new CalendarStore(path);
         var preserved = Directory.EnumerateFiles(profile, "daybox-before-v2-*.db").Single();
         if (Version(preserved) != 1 || ReadValue(preserved, "SELECT text FROM schedules") is not "기존 일정" ||
-            Version(path) != 3 || store.ReadDeck().Count != 0 || store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "기존 일정" }])
+            Version(path) != 4 || store.ReadDeck().Count != 0 ||
+            store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "기존 일정", ShowDDay: false, Reminder: ScheduleReminder.None }])
             throw new InvalidOperationException("v1 달력 이전에서 원본이나 기존 일정이 누락됨");
         Console.WriteLine("PASS v1 운영 DB의 원본과 일정을 보존하고 실행 덱 테이블을 생성함");
     }
@@ -187,6 +200,9 @@ internal static class BackupFormatTests
     private static long Version(string path) => (long)ReadValue(path, "PRAGMA user_version")!;
 
     private static void Stamp(string path, int version) => ReadValue(path, $"PRAGMA user_version = {version}");
+
+    private static void RemoveCalendarOptions(string path, int version) =>
+        ReadValue(path, $"ALTER TABLE schedules DROP COLUMN show_dday; ALTER TABLE schedules DROP COLUMN reminder; PRAGMA user_version = {version}");
 
     private static object? ReadValue(string path, string sql)
     {

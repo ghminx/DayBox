@@ -54,7 +54,6 @@ internal partial class ProductPanel
         DayBoxIcons.SetButtonLabel(ApplyDeckSettingsButton, "적용", DayBoxIcons.Check);
         DayBoxIcons.SetButtonLabel(CancelLayoutButton, "취소", DayBoxIcons.Close);
         DayBoxIcons.SetButtonLabel(ApplyLayoutButton, "적용", DayBoxIcons.Check);
-        DayBoxIcons.SetButtonLabel(AddScheduleButton, "일정 추가", DayBoxIcons.Plus);
         DayBoxIcons.SetButtonLabel(EditTabWidgetsButton, "위젯 편집", DayBoxIcons.Edit);
         DayBoxIcons.SetButtonLabel(AddHomeWidgetButton, "위젯 추가", DayBoxIcons.Plus);
         DayBoxIcons.SetButtonLabel(RecommendWidgetButton, "추천 배치", DayBoxIcons.Grid);

@@ -6,6 +6,7 @@ var folder = Directory.CreateTempSubdirectory("daybox-notes-").FullName;
 try
 {
     BackupFormatTests.UsePatchedSqlite();
+    VerifyScheduleReminders(folder);
     TwoNotesSurviveRestart(folder);
     HomeNotesSurviveRestart(folder);
     NoteFormattingSurvivesRestartAndRestore(folder);
@@ -31,7 +32,8 @@ try
     DefaultClockRespectsSavedHomeLayout(folder);
     CrowdedLayoutSurvivesRestore(folder);
     DeckLayoutSavesAsOneTransaction(folder);
-    BackupFormatTests.UpgradeV2AndReadItsBackup(folder);
+    BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 2);
+    BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 3);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
     WebWidgetBackupKeepsProfilesLocal(folder);
     WebWidgetNavigationKeepsSiteBoundaries();
@@ -49,6 +51,48 @@ try
 finally
 {
     Directory.Delete(folder, recursive: true);
+}
+
+static void VerifyScheduleReminders(string folder)
+{
+    var path = Path.Combine(folder, "calendar-reminders.db");
+    var today = new DateTime(2026, 12, 1);
+    var start = today.AddDays(3);
+    var deadline = new Schedule(0, "회의", false, start.AddMinutes(5), start.AddHours(1), true, ScheduleReminder.TenMinutes);
+    var allDay = new Schedule(0, "종일", true, start, start.AddDays(1), true, ScheduleReminder.PreviousDayAtNine);
+    if (deadline.DDay(today) != "D-3" || deadline.DDay(start) is not null || deadline.DDay(start.AddDays(1)) is not null ||
+        (deadline with { ShowDDay = false }).DDay(today) is not null ||
+        deadline.ReminderAt() != start.AddMinutes(-5) || allDay.ReminderAt() != start.AddDays(-1).AddHours(9) ||
+        (allDay with { Reminder = ScheduleReminder.SameDayAtNine }).ReminderAt() != start.AddHours(9))
+        throw new InvalidOperationException("D-Day 또는 알림 시각 계산 오류");
+
+    using (var store = new CalendarStore(path))
+    {
+        store.SaveSchedule(deadline);
+        store.SaveSchedule(allDay);
+        store.SaveSchedule(new(0, "일반 일정", false, start.AddHours(12), start.AddHours(13)));
+        try
+        {
+            store.SaveSchedule(allDay with { Reminder = ScheduleReminder.TenMinutes });
+            throw new InvalidOperationException("종일 일정에서 시간 일정 전용 알림이 저장됨");
+        }
+        catch (ArgumentException) { }
+    }
+
+    using var reopened = new CalendarStore(path);
+    var trigger = deadline.ReminderAt()!.Value;
+    var previousMorning = allDay.ReminderAt()!.Value;
+    if (reopened.ReadReminders(trigger.AddSeconds(-5), trigger) is not [var scheduled] ||
+        reopened.FindSchedule(scheduled.Id) is not { Text: "회의", ShowDDay: true, Reminder: ScheduleReminder.TenMinutes } ||
+        reopened.ReadReminders(trigger, trigger.AddSeconds(5)).Count != 0 ||
+        reopened.ReadReminders(previousMorning.AddSeconds(-5), previousMorning) is not [{ Text: "종일" }] ||
+        reopened.ReadReminders(previousMorning, deadline.End.AddSeconds(1)).Count != 0)
+        throw new InvalidOperationException("자정 경계, 알림 조회 구간 또는 저장 후 복원 오류");
+
+    reopened.SaveSchedule(scheduled with { Reminder = ScheduleReminder.None });
+    if (reopened.ReadReminders(trigger.AddSeconds(-5), trigger).Count != 0)
+        throw new InvalidOperationException("해제한 일정 알림이 조회됨");
+    Console.WriteLine("PASS 미래 일정 D-Day, 알림 경계·종일·해제, 재실행 복원");
 }
 
 static void SearchSavedSchedules(string folder)

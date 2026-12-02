@@ -44,6 +44,58 @@ internal static class CalendarDialogs
         times.Container.Visibility = allDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         allDay.Checked += (_, _) => times.Container.Visibility = Visibility.Collapsed;
         allDay.Unchecked += (_, _) => times.Container.Visibility = Visibility.Visible;
+        var dday = new CheckBox { Content = "D-Day 표시", IsChecked = item?.ShowDDay == true, Margin = new Thickness(0, 8, 0, 4) };
+        form.Children.Add(dday);
+        var reminder = new ComboBox();
+        AddField(form, "알림", reminder);
+        var alertTime = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        alertTime.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        form.Children.Add(alertTime);
+        var timedChoices = new (ScheduleReminder Value, string Text)[]
+        {
+            (ScheduleReminder.AtStart, "시작 시각"), (ScheduleReminder.FiveMinutes, "5분 전"),
+            (ScheduleReminder.TenMinutes, "10분 전"), (ScheduleReminder.ThirtyMinutes, "30분 전"),
+            (ScheduleReminder.OneHour, "1시간 전")
+        };
+        var dailyChoices = new (ScheduleReminder Value, string Text)[]
+        {
+            (ScheduleReminder.SameDayAtNine, "당일 오전 9시"), (ScheduleReminder.PreviousDayAtNine, "전날 오전 9시")
+        };
+        ScheduleReminder SelectedReminder() => (reminder.SelectedItem as ComboBoxItem)?.Tag is ScheduleReminder value
+            ? value : ScheduleReminder.None;
+
+        void UpdateChoices(ScheduleReminder selected)
+        {
+            reminder.Items.Clear();
+            reminder.Items.Add(new ComboBoxItem { Content = "없음", Tag = ScheduleReminder.None });
+            foreach (var (value, label) in allDay.IsChecked == true ? dailyChoices : timedChoices)
+                reminder.Items.Add(new ComboBoxItem { Content = label, Tag = value });
+            reminder.SelectedItem = reminder.Items.Cast<ComboBoxItem>().FirstOrDefault(choice => Equals(choice.Tag, selected))
+                ?? (ComboBoxItem)reminder.Items[0];
+        }
+
+        void UpdateAlertTime()
+        {
+            alertTime.Visibility = Visibility.Collapsed;
+            if (startDate.SelectedDate is not { } date || SelectedReminder() == ScheduleReminder.None) return;
+            var daily = allDay.IsChecked == true;
+            if (!daily)
+            {
+                if (!TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var time)) return;
+                date += time.ToTimeSpan();
+            }
+            if (new Schedule(0, "", daily, date, date, Reminder: SelectedReminder()).ReminderAt() is not { } when) return;
+            alertTime.Text = $"{when.ToString("M월 d일 HH:mm", Korean)}에 알려줍니다.";
+            alertTime.Visibility = Visibility.Visible;
+        }
+
+        reminder.SelectionChanged += (_, _) => UpdateAlertTime();
+        startDate.SelectedDateChanged += (_, _) => UpdateAlertTime();
+        startTime.TextChanged += (_, _) => UpdateAlertTime();
+        allDay.Checked += (_, _) => UpdateChoices(ScheduleReminder.None);
+        allDay.Unchecked += (_, _) => UpdateChoices(ScheduleReminder.None);
+        UpdateChoices(item?.Reminder ?? ScheduleReminder.None);
         form.Children.Add(error);
         var actions = AddActions(form, window, "저장", () =>
         {
@@ -72,7 +124,7 @@ internal static class CalendarDialogs
                 endsAt += to.ToTimeSpan();
             }
             if (endsAt <= startsAt) { error.Text = "종료는 시작보다 늦어야 합니다."; return; }
-            if (TrySave(error, () => store.SaveSchedule(new Schedule(item?.Id ?? 0, title, allDay.IsChecked == true, startsAt, endsAt))))
+            if (TrySave(error, () => store.SaveSchedule(new Schedule(item?.Id ?? 0, title, allDay.IsChecked == true, startsAt, endsAt, dday.IsChecked == true, SelectedReminder()))))
                 window.DialogResult = true;
         });
         if (item is not null)
@@ -162,17 +214,14 @@ internal static class CalendarDialogs
         }
     }
 
-    internal static void ViewDay(CalendarStore store, DateTime day, long? matchId = null)
+    internal static void ViewDay(CalendarStore store, DateTime day, long? matchId = null, Window? owner = null)
     {
         var form = new DockPanel { Margin = new Thickness(18) };
         var count = new TextBlock();
-        var (window, _) = CreateWindow(day.ToString("M월 d일 dddd", Korean), form, 560, null, count);
+        var (window, _) = CreateWindow(day.ToString("M월 d일 dddd", Korean), form, 560, owner, count);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(footer, Dock.Bottom);
         form.Children.Add(footer);
-        var close = DialogButton("닫기", () => window.DialogResult = false);
-        close.IsCancel = true;
-        footer.Children.Add(close);
         var list = new StackPanel();
         var add = DialogButton("일정 추가", () => { if (Edit(store, day, null, window)) Refresh(); });
         DayBoxIcons.SetButtonLabel(add, "일정 추가", DayBoxIcons.Plus);
@@ -210,7 +259,7 @@ internal static class CalendarDialogs
                 row.Children.Add(badge);
                 var text = new StackPanel();
                 var parts = item.Text.Split('\n', 2);
-                text.Children.Add(new TextBlock { Text = parts[0].TrimEnd(), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
+                text.Children.Add(new TextBlock { Text = item.DDay(DateTime.Today) is { } countdown ? $"{parts[0].TrimEnd()} - {countdown}" : parts[0].TrimEnd(), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
                 if (parts.Length == 2)
                 {
                     var notes = new TextBlock { Text = parts[1], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };

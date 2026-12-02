@@ -280,7 +280,7 @@ const displayColor = (prefs,key) => prefs[key] || themeColors[resolvedTheme(pref
 
 function defaults() {
   return {
-    events:demoEvents.map(([id,date,title,time,notes,color])=>({id,date,title,time,notes,color})),
+    events:demoEvents.map(([id,date,title,time,notes,color])=>({id,date,title,time,notes,color,...(id==="e8"?{showDDay:true,reminder:3}:{})})),
     deck:demoDeck.map(([id,name,kind,icon,color,target,favorite,missing])=>({id,name,kind,icon,color,target,favorite,missing:!!missing})),
     prefs:{theme:"system",opacity:100,bg:null,dateColor:null,textColor:null,font:"nanumsquare",dateSize:14,textSize:12,gap:4,weekStart:0,weeks:5,pastWeeks:1,today:true,weekend:true,view:"rolling",cols:4,homeWidgets:homeWidgets()},
     pages:[], layout:null, backup:null
@@ -353,6 +353,7 @@ let presetMode = "wide";
 let dragging = null;
 let deckDragId = null;
 let modalSubmit = null;
+let modalBack = null;
 let deckTargetDrafts = new Map();
 let toastTimer;
 let priorFocus;
@@ -383,9 +384,10 @@ function cardHeading(title, key, extra = "") {
 function pageHead(title, subtitle, actions = "") {
   return `<div class="page-top"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div><div class="button-bar">${actions}</div></div>`;
 }
-function modal(title, sub, content, submit) {
+function modal(title, sub, content, submit, back) {
   if (!dialog.open) priorFocus = document.activeElement;
   modalSubmit = submit;
+  modalBack = back;
   dialog.innerHTML = `<div class="dialog-content"><header class="dialog-head"><div><h2 id="dialog-heading">${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${iconButton("닫기","close-dialog","x")}</header>${content}</div>`;
   if (!dialog.open) dialog.showModal();
   const initial = dialog.querySelector("[autofocus]") || dialog.querySelector("input:not([type=hidden]),select,textarea");
@@ -734,6 +736,32 @@ function calendarStyles(p) {
   return `--cal-text:${displayColor(p,"textColor")};--cal-date:${displayColor(p,"dateColor")};--event-size:${p.textSize}px;--date-size:${p.dateSize}px;--cell-gap:${p.gap}px;--calendar-font:${calendarFont(p.font)}`;
 }
 let calendarSearchMatch=null;
+
+const alertOptions = {
+  timed: [["0","없음"],["1","시작 시각"],["2","5분 전"],["3","10분 전"],["4","30분 전"],["5","1시간 전"]],
+  allDay: [["0","없음"],["6","당일 오전 9시"],["7","전날 오전 9시"]]
+};
+
+function eventCountdown(event) {
+  const days = (Date.parse(event.date) - Date.parse(demoDate)) / 86400000;
+  return event.showDDay === true && days > 0 ? "D-"+days : "";
+}
+
+function calendarEventLabel(event) {
+  const countdown=eventCountdown(event);
+  return countdown ? `<span class="cal-event-line"><span class="cal-event-title">${esc(event.title)}</span><span class="cal-event-dday"> - ${countdown}</span></span>` : esc(event.title);
+}
+
+function alertPreview(form) {
+  const choice=form.elements.reminder.value;
+  const daily=form.elements.allDay.checked;
+  const date=form.elements.startDate.value, time=daily?"09:00":form.elements.time.value;
+  if(choice==="0" || !date || !time) return "";
+  const offset = choice==="7" ? 1440 : ({2:5,3:10,4:30,5:60}[choice] ?? 0);
+  const stamp=Date.parse(date+"T"+time+":00Z") - offset*60000;
+  return new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",hour:"numeric",minute:"2-digit",hourCycle:"h23",timeZone:"UTC"}).format(stamp);
+}
+
 function renderCalendarGrid(p,{start,count,month},preview=false) {
   let row=0;
   const cells = Array.from({length:count},(_,index)=>{
@@ -761,13 +789,12 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
         ${first ? `<span class="cal-event" style="--event:${color(first.color)}" title="${esc(first.title)}">${esc(first.title)}</span><span class="cal-count">${entries.length}건</span>` : ""}
       </div>`;
     }
-    const list = `data-action="day-list" data-date="${key}"`;
-    return `${boundary}<div class="cal-cell ${classes}" ${cell}>
-      <button type="button" class="day-num" data-action="select-day" data-date="${key}" aria-label="${dateLabel(key)}" aria-pressed="${key===selectedDay}">${date.getDate()}</button>
-      ${entries.slice(0,2).map(event=>`<button class="cal-event${calendarSearchMatch===event.id && key===selectedDay ? " search-match" : ""}" style="--event:${color(event.color)}" data-action="event-edit" data-id="${esc(event.id)}" title="${esc(event.title)}">${esc(event.title)}</button>`).join("")}
-      ${entries.length>2 ? `<button class="cal-more" ${list}>외 ${entries.length-2}건</button>` : ""}
-      ${entries.length ? `<button class="cal-more cal-count" ${list} aria-label="${dateLabel(key)} 일정 ${entries.length}건">${entries.length}건</button>` : ""}
-    </div>`;
+    return `${boundary}<button type="button" class="cal-cell ${classes}" ${cell} data-action="day-list" data-date="${key}" aria-label="${dateLabel(key)} 일정 ${entries.length}건" aria-haspopup="dialog">
+      <span class="day-num">${date.getDate()}</span>
+      ${entries.slice(0,2).map(event=>`<span class="cal-event${calendarSearchMatch===event.id && key===selectedDay ? " search-match" : ""}" style="--event:${color(event.color)}" data-id="${esc(event.id)}">${calendarEventLabel(event)}</span>`).join("")}
+      ${entries.length>2 ? `<span class="cal-more">외 ${entries.length-2}건</span>` : ""}
+      ${entries.length ? `<span class="cal-more cal-count">${entries.length}건</span>` : ""}
+    </button>`;
   }).join("");
   const weeks = days.map((_,index)=>days[(index+p.weekStart)%7]);
   return `<div class="cal-week">${weeks.map(day=>`<span><strong>${day}</strong><b>${day[0]}</b></span>`).join("")}</div><div class="cal-grid">${cells}</div>`;
@@ -777,10 +804,7 @@ function renderCalendar() {
   return `<div class="panel-page calendar-page" style="${calendarStyles(p)}">
   ${pageHead(month===null ? `오늘은 ${at(demoDate).getFullYear()}년 ${dateLabel(demoDate)}` : label,month===null ? label : "",`<div class="segment" role="group" aria-label="달력 보기">${button("이어 보기","calendar-view","","",`data-view="rolling" aria-pressed="${p.view==="rolling"}"`)}${button("월간 보기","calendar-view","","",`data-view="month" aria-pressed="${p.view==="month"}"`)}</div>
     <div class="date-controls">${iconButton("이전","calendar-prev","left")}${button("오늘","calendar-today")}${iconButton("다음","calendar-next","right")}${iconButton("일정 검색","calendar-search","search")}</div>`)}
-  <div class="calendar-main">${renderCalendarGrid(p,dates)}</div>
-  <div class="calendar-bottom"><strong id="selected-label">${dateLabel(selectedDay)} 선택됨</strong><div class="button-bar">
-    ${button("일정 보기","selected-list")}${button("일정 추가","event-new","plus","action-button")}
-  </div></div></div>`;
+  <div class="calendar-main">${renderCalendarGrid(p,dates)}</div></div>`;
 }
 
 
@@ -1711,22 +1735,16 @@ function finishLayout(apply, withNavigation = true) {
 }
 
 
-function selectDate(date) {
+function openDay(date,matchId=null) {
   selectedDay = date;
   canvas.querySelectorAll("[data-day]").forEach(cell=>{
-    const selected = cell.dataset.day === date;
-    cell.classList.toggle("selected",selected);
-    cell.querySelector(".day-num").setAttribute("aria-pressed",String(selected));
+    cell.classList.toggle("selected",cell.dataset.day === date);
   });
-  if ($("selected-label")) $("selected-label").textContent = `${dateLabel(date)} 선택됨`;
-}
-function openDay(date,matchId=null) {
-  selectDate(date);
   const list = eventsFor(date);
   modal(dateLabel(date),`일정 ${list.length}건`,`
-    <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${esc(event.title)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
-    <div class="dialog-actions">${button("닫기","close-dialog")}${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`);
-  dialog.querySelector(".search-match")?.focus();
+    <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
+    <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`);
+  (dialog.querySelector(".search-match") || dialog.querySelector(".day-agenda-row, [data-action=event-new]")).focus();
 }
 
 function searchCalendar() {
@@ -1761,16 +1779,27 @@ function selectCalendarSearchResult(id) {
   const cell=canvas.querySelector(".cal-cell.selected");
   cell?.scrollIntoView({block:"nearest"});
   const result=cell?.querySelector(".cal-event.search-match");
-  if(result?.getClientRects().length)result.focus({preventScroll:true});
+  if(result?.getClientRects().length)cell.focus({preventScroll:true});
   else openDay(event.date,id);
 }
-function confirmDelete(title,name,remove) {
-  modal(title,esc(name),`<form><div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="danger-button">삭제</button></div></form>`,remove);
+function confirmDelete(title,name,remove,back) {
+  modal(title,esc(name),`<form><div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="danger-button">삭제</button></div></form>`,remove,back);
 }
 function saved(message) {
   persist();dialog.close();render();notice(message);
 }
-function editEvent(date,event) {
+function saveEvent(message, agendaDate, eventId) {
+  const calendarScroll = canvas.querySelector(".calendar-main")?.scrollTop;
+  persist();
+  render();
+  const calendar = canvas.querySelector(".calendar-main");
+  if (calendar) calendar.scrollTop = calendarScroll ?? 0;
+  if (!priorFocus?.isConnected) priorFocus=calendar?.querySelector(".cal-cell.selected");
+  openDay(agendaDate,eventId);
+  notice(message);
+}
+function editEvent(agendaDate,event) {
+  const date=event?.date ?? agendaDate;
   const finish=at(date);
   const [hour,minute]=(event?.time || "09:00").split(":").map(Number);
   finish.setHours(hour+1,minute);
@@ -1786,8 +1815,22 @@ function editEvent(date,event) {
       ${field("시작 시각",`<input name="time" type="time" value="${event?.time || "09:00"}">`)}
       ${field("종료 시각",`<input name="endTime" type="time" value="${event?.endTime || defaultEndTime}">`)}
     </div>
+    <div class="event-display-settings">
+      ${check("D-Day 표시","showDDay",event?.showDDay===true)}
+      ${field("알림",'<select name="reminder"></select>')}
+      <p class="dialog-note event-alert-time" role="status" hidden></p>
+      <div class="event-alert-demo" popover="auto" role="group" aria-label="Windows 일정 알림 시연">
+        <header><img src="assets/daybox-mark.svg" width="18" height="18" alt=""><span>DayBox · 일정 알림</span>
+          <button type="button" class="icon-button event-alert-dismiss" aria-label="알림 닫기">${icon("x")}</button>
+        </header>
+        ${event ? '<button type="button" class="event-alert-body event-alert-open" aria-label="일정 열기">' : '<div class="event-alert-body" role="status">'}
+          <strong></strong><span class="event-alert-start"></span>
+        ${event ? '</button>' : '</div>'}
+      </div>
+      <button type="button" class="quiet-button event-alert-preview" hidden>알림 미리 보기</button>
+    </div>
     <div id="event-error" class="event-error" role="status"></div>
-    <div class="dialog-actions">${event ? button("삭제","event-remove","trash","danger-button leading",`data-id="${esc(event.id)}"`) : ""}${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} 저장</button></div>
+    <div class="dialog-actions">${event ? button("삭제","event-remove","trash","danger-button leading",`data-id="${esc(event.id)}" data-agenda-date="${agendaDate}"`) : ""}${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} 저장</button></div>
   </form>`,data=>{
     const title=data.get("title").trim();
     if (!title) { $("event-error").textContent="일정 내용을 입력하세요."; return; }
@@ -1797,14 +1840,55 @@ function editEvent(date,event) {
       $("event-error").textContent="종료는 시작보다 늦어야 합니다.";
       return;
     }
-    const entry={id:event?.id||id(),date:startDate,endDate,title,time,endTime,notes:"",color:color(event?.color)};
+    const entry={id:event?.id||id(),date:startDate,endDate,title,time,endTime,notes:"",color:color(event?.color),showDDay:data.has("showDDay"),reminder:Number(data.get("reminder"))};
     if (event) state.events[state.events.indexOf(event)]=entry;
     else state.events.push(entry);
-    saved(event ? "일정을 수정했습니다." : "일정을 추가했습니다.");
+    saveEvent(event ? "일정을 수정했습니다." : "일정을 추가했습니다.",agendaDate,entry.id);
+  },()=>openDay(agendaDate,event?.id));
+  const form=dialog.querySelector("form");
+  const preview=form.querySelector(".event-alert-preview");
+  const demo=form.querySelector(".event-alert-demo");
+  const summary=form.querySelector(".event-alert-time");
+  const reminder=form.elements.reminder;
+  function chooseAlert(value) {
+    const allDay=form.elements.allDay.checked;
+    reminder.replaceChildren(...alertOptions[allDay?"allDay":"timed"].map(([key,label])=>new Option(label,key)));
+    reminder.value=value;
+    if (!reminder.value) reminder.value="0";
+  }
+  function updateAlert() {
+    const when=alertPreview(form);
+    summary.textContent=when?when+"에 알려줍니다.":"";
+    summary.hidden=preview.hidden=!when;
+    if(demo.matches(":popover-open"))demo.hidePopover();
+  }
+  form.elements.allDay.addEventListener("change",()=>{
+    const allDay=form.elements.allDay.checked;
+    form.querySelector("[data-event-times]").hidden=allDay;
+    chooseAlert("0");
+    updateAlert();
   });
-  dialog.querySelector("[name=allDay]").addEventListener("change",event=>{
-    dialog.querySelector("[data-event-times]").hidden=event.target.checked;
+  form.addEventListener("change",event=>{
+    if(["reminder","startDate","time"].includes(event.target.name))updateAlert();
   });
+  preview.addEventListener("click",()=>{
+    demo.querySelector("strong").textContent=form.elements.title.value.trim().split("\n")[0]||"일정 알림";
+    const date=dateLabel(form.elements.startDate.value,false);
+    demo.querySelector(".event-alert-start").textContent=form.elements.allDay.checked
+      ? `${date} · 종일` : `${date} ${form.elements.time.value}`;
+    demo.showPopover();
+    const taskbar=stage.querySelector(".taskbar").getBoundingClientRect();
+    positionPopup(demo,taskbar.right-demo.offsetWidth-12,Math.min(taskbar.top,window.innerHeight)-demo.offsetHeight-12);
+    (demo.querySelector(".event-alert-open") ?? demo.querySelector(".event-alert-dismiss")).focus({preventScroll:true});
+  });
+  demo.querySelector(".event-alert-dismiss").addEventListener("click",()=>{demo.hidePopover();preview.focus();});
+  form.querySelector(".event-alert-open")?.addEventListener("click",()=>{
+    demo.hidePopover();
+    if (scene !== "calendar") navigate("calendar");
+    selectCalendarSearchResult(event.id);
+  });
+  chooseAlert(String(event?.reminder??0));
+  updateAlert();
 }
 function editDeckItem(item) {
   const kind=item?.kind || "app";
@@ -2110,6 +2194,8 @@ function offerRestore(data,name,transfer) {
     &&new Set(list.map(item=>item.id)).size===list.length;
   const validDate=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&keyDate(at(value))===value;
   if(!valid(data.events,item=>strings(item,["id","date","title","time","notes"])&&validDate(item.date)&&isColor(item.color)
+    && (item.showDDay===undefined || typeof item.showDDay==="boolean")
+    && (item.reminder===undefined || Number.isInteger(item.reminder) && alertOptions[item.time?"timed":"allDay"].some(([value])=>Number(value)===item.reminder))
     && (item.endDate===undefined || validDate(item.endDate)&&item.endDate>=item.date)
     && (item.endTime===undefined || item.endTime==="" || /^([01]\d|2[0-3]):[0-5]\d$/.test(item.endTime)))
     ||!Number.isFinite(Date.parse(data.savedAt))
@@ -2708,14 +2794,13 @@ const actions={
   "calendar-today":()=>{calendarCursor=demoDate;selectedDay=demoDate;render();},
   "calendar-search":searchCalendar,
   "calendar-search-select":({id})=>selectCalendarSearchResult(id),
-  "select-day":({date})=>selectDate(date),
-  "selected-list":()=>openDay(selectedDay),
-  "day-list":({date})=>openDay(date),
-  "event-new":({date})=>editEvent(date||selectedDay),
-  "event-edit":({id})=>{const event=findEvent(id);if(event)editEvent(event.date,event);},
-  "event-remove":({id})=>{const event=findEvent(id);if(event)confirmDelete("일정을 삭제할까요?",event.title,()=>{
-    state.events=state.events.filter(item=>item.id!==id);saved("일정을 삭제했습니다.");
-  });},
+  "day-list":({date})=>openDay(date,date===selectedDay ? calendarSearchMatch : null),
+  "event-new":({date})=>editEvent(date),
+  "event-edit":({id,agendaDate})=>{const event=findEvent(id);if(event)editEvent(agendaDate,event);},
+  "event-remove":({id,agendaDate})=>{const event=findEvent(id);if(event)confirmDelete("일정을 삭제할까요?",event.title,()=>{
+    state.events=state.events.filter(item=>item.id!==id);
+    saveEvent("일정을 삭제했습니다.",agendaDate);
+  },()=>editEvent(agendaDate,event));},
   launch:({id})=>launch(findDeck(id)),
   "deck-apply":()=>{state.deck=deckDraft.items;persist();navigate("deck");notice("Deck 변경을 적용했습니다.");},
   "deck-cancel":()=>{navigate("deck");notice("Deck 변경을 취소했습니다.");},
@@ -2784,7 +2869,7 @@ const actions={
     ${button("DayBox-손상된-백업.daybox","startup-recovery","info","gallery-option",'data-choice="invalid"')}
     </div><div class="dialog-actions">${button("뒤로","startup-recovery","left")}</div>`),
   "restore-undo":()=>undoRestore(),
-  "close-dialog":()=>dialog.close(),
+  "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
     state=defaults();setSmartPreview(null);restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
@@ -2818,10 +2903,6 @@ document.addEventListener("click",event=>{
   }
   if(control && Object.hasOwn(actions,control.dataset.action)){actions[control.dataset.action](control.dataset,control);return;}
   if(menu && !event.target.closest(".panel-menu")){menu="";renderHead();}
-});
-document.addEventListener("dblclick",event=>{
-  const day=event.target.closest("[data-action=select-day]");
-  if(day&&!editing)editEvent(day.dataset.date);
 });
 document.addEventListener("pointerdown",event=>{
   if(!event.target.closest("#deck-context"))closeDeckMenu();
@@ -2910,7 +2991,10 @@ head.addEventListener("submit",event=>{
   const first = $("tab-search-results").querySelector("[data-tab]");
   if(first)switchPickedTab(first.dataset.tab);
 });
-dialog.addEventListener("close",()=>{if(!dialog.open){modalSubmit=null;if(priorFocus?.isConnected)priorFocus.focus();}});
+dialog.addEventListener("cancel",event=>{
+  if(modalBack){event.preventDefault();modalBack();}
+});
+dialog.addEventListener("close",()=>{if(!dialog.open){modalSubmit=modalBack=null;if(priorFocus?.isConnected)priorFocus.focus();}});
 $("file-input").addEventListener("change",async event=>{
   const file=event.target.files?.[0];
   if(!file)return;

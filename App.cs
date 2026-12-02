@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Security;
@@ -117,6 +118,22 @@ internal sealed class App : Application
         using var trayIcon = new System.Drawing.Icon(trayIconResource);
         using var tray = new Forms.NotifyIcon { Text = "DayBox", Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
         var visibility = menu.Items.Add("패널 숨기기");
+        var pendingReminders = new Queue<Schedule>();
+        Schedule? activeReminder = null;
+        var reminderCheckedAt = DateTime.Now;
+        var notificationExpiresAt = DateTime.MinValue;
+        tray.BalloonTipClosed += (_, _) => ReleaseNotification();
+        tray.BalloonTipClicked += (_, _) =>
+        {
+            var schedule = activeReminder;
+            ReleaseNotification();
+            if (schedule is null) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (store.FindSchedule(schedule.Id) == schedule)
+                    ShowAndOpen(() => panel.OpenScheduleFromReminder(schedule.Id));
+            });
+        };
         var editPlacement = menu.Items.Add("위치 및 크기 편집", null, (_, _) => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
         var resetPlacement = menu.Items.Add("위치·크기 초기화", null, (_, _) => ShowAndOpen(panel.ResetPlacement));
         var reconnect = menu.Items.Add("바탕화면 다시 연결");
@@ -145,6 +162,9 @@ internal sealed class App : Application
         var backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
         backupTimer.Tick += (_, _) => store.CheckAutomaticBackup(DateTime.Now);
         backupTimer.Start();
+        var reminderTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+        reminderTimer.Tick += (_, _) => CheckReminders();
+        reminderTimer.Start();
         Dispatcher.BeginInvoke(() => store.CheckAutomaticBackup(DateTime.Now), DispatcherPriority.Background);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         try { Run(); }
@@ -152,9 +172,44 @@ internal sealed class App : Application
         {
             desktopTimer.Stop();
             backupTimer.Stop();
+            reminderTimer.Stop();
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         }
         store.CheckAutomaticBackup(DateTime.Now);
+
+        void CheckReminders()
+        {
+            panel.RefreshCalendarDate();
+            var now = DateTime.Now;
+            if (now <= reminderCheckedAt) return;
+            foreach (var schedule in store.ReadReminders(reminderCheckedAt, now))
+                pendingReminders.Enqueue(schedule);
+            reminderCheckedAt = now;
+
+            if (now < notificationExpiresAt) return;
+            while (pendingReminders.TryDequeue(out var schedule))
+            {
+                if (schedule.End <= now || store.FindSchedule(schedule.Id) != schedule) continue;
+
+                var title = schedule.Text.Split('\n')[0].TrimEnd();
+                var when = schedule.AllDay ? $"{schedule.Start:M월 d일} · 종일" : $"{schedule.Start:M월 d일 HH:mm}";
+                ShowNotification("DayBox 일정 알림", $"{title}\n{when}", Forms.ToolTipIcon.Info, schedule);
+                break;
+            }
+        }
+
+        void ShowNotification(string title, string message, Forms.ToolTipIcon icon, Schedule? schedule = null)
+        {
+            activeReminder = schedule;
+            notificationExpiresAt = DateTime.Now.AddSeconds(35);
+            tray.ShowBalloonTip(10000, title, message, icon);
+        }
+
+        void ReleaseNotification()
+        {
+            activeReminder = null;
+            notificationExpiresAt = DateTime.MinValue;
+        }
 
         void Reconnect(bool notify = false)
         {
@@ -167,7 +222,7 @@ internal sealed class App : Application
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             {
-                if (notify) tray.ShowBalloonTip(3000, "DayBox 바탕화면 연결", ex.Message, Forms.ToolTipIcon.Warning);
+                if (notify && activeReminder is null) ShowNotification("DayBox 바탕화면 연결", ex.Message, Forms.ToolTipIcon.Warning);
             }
             var connected = host.IsConnected;
             editPlacement.Enabled = resetPlacement.Enabled = connected;
@@ -224,7 +279,10 @@ internal sealed class App : Application
         {
             panel.RefreshBrightnessOnDisplayChanged();
             try { panel.RestorePlacement(); }
-            catch (Win32Exception ex) { tray.ShowBalloonTip(3000, "DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error); }
+            catch (Win32Exception ex)
+            {
+                if (activeReminder is null) ShowNotification("DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error);
+            }
         });
     }
 }

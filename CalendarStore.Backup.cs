@@ -8,13 +8,13 @@ namespace DayBox;
 
 internal sealed partial class CalendarStore
 {
-    private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at";
+    private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at,show_dday,reminder";
     private const string DeckColumns = "id,name,kind,target,icon,color,position,favorite";
     private const string SettingsColumns = "key,value";
     private const string BackupExtension = ".daybox";
     internal const string ScheduleTransferExtension = ".daybox-schedules";
     private const int ScheduleTransferId = 0x44415953; // DAYS
-    private const int ScheduleTransferVersion = 1;
+    private const int ScheduleTransferVersion = 2;
 
     private CalendarStore(SqliteConnection snapshot) => connection = snapshot;
 
@@ -114,12 +114,18 @@ internal sealed partial class CalendarStore
             throw new InvalidDataException($"{extension} 파일을 선택하세요.");
 
         using var input = OpenDatabase(path, SqliteOpenMode.ReadOnly);
-        using (var identity = input.CreateCommand()) VerifyIdentity(identity, schedulesOnly);
+        long version;
+        using (var identity = input.CreateCommand()) version = VerifyIdentity(identity, schedulesOnly);
 
         var snapshot = OpenDatabase(":memory:", SqliteOpenMode.Memory);
         try
         {
             input.BackupDatabase(snapshot);
+            if (version < (schedulesOnly ? ScheduleTransferVersion : SchemaVersion))
+            {
+                using var upgrade = snapshot.CreateCommand();
+                UpgradeScheduleColumns(upgrade);
+            }
             var store = new CalendarStore(snapshot);
             var time = store.VerifyBackup(schedulesOnly);
             return new BackupPreview(store, time, schedulesOnly);
@@ -206,7 +212,7 @@ internal sealed partial class CalendarStore
         }
     }
 
-    private static void VerifyIdentity(SqliteCommand command, bool schedulesOnly)
+    private static long VerifyIdentity(SqliteCommand command, bool schedulesOnly)
     {
         command.CommandText = "PRAGMA application_id";
         var expectedId = schedulesOnly ? ScheduleTransferId : ApplicationId;
@@ -216,13 +222,14 @@ internal sealed partial class CalendarStore
         var version = (long)command.ExecuteScalar()!;
         if (schedulesOnly)
         {
-            if (version != ScheduleTransferVersion) throw new InvalidDataException("지원하지 않는 DayBox 일정 파일 형식입니다.");
-            return;
+            if (version is not (1 or ScheduleTransferVersion)) throw new InvalidDataException("지원하지 않는 DayBox 일정 파일 형식입니다.");
+            return version;
         }
         if (version > SchemaVersion)
             throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
-        if (version is not (DeckSchemaVersion or SchemaVersion))
+        if (version is not (DeckSchemaVersion or PreviousSchemaVersion or SchemaVersion))
             throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
+        return version;
     }
 
     private DateTimeOffset VerifyBackup(bool schedulesOnly = false)
@@ -259,9 +266,14 @@ internal sealed partial class CalendarStore
         {
             while (rows.Read())
             {
+                if (rows.GetValue(5) is not (long and (0 or 1)) ||
+                    rows.GetValue(6) is not (long and >= 0 and <= (long)ScheduleReminder.PreviousDayAtNine))
+                    throw new InvalidDataException("백업에 잘못된 일정 표시나 알림 설정이 포함되어 있습니다.");
+
                 var item = ReadSchedule(rows);
                 if (string.IsNullOrWhiteSpace(item.Text) || item.End <= item.Start || rows.GetInt64(2) is not (0 or 1) ||
-                    (item.AllDay && (item.Start.TimeOfDay != TimeSpan.Zero || item.End.TimeOfDay != TimeSpan.Zero)))
+                    (item.AllDay && (item.Start.TimeOfDay != TimeSpan.Zero || item.End.TimeOfDay != TimeSpan.Zero)) ||
+                    (item.Reminder != ScheduleReminder.None && item.ReminderAt() is null))
                     throw new InvalidDataException("백업에 잘못된 일정이 포함되어 있습니다.");
             }
         }

@@ -138,13 +138,6 @@
                             CornerRadius="7" Padding="0,5">
                         <UniformGrid x:Name="Weekdays" Rows="1" Columns="7" />
                     </Border>
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="일정 보기" Click="ViewDay_Click" />
-                            <Button x:Name="AddScheduleButton" Style="{DynamicResource PrimaryButton}" Click="AddSchedule_Click" />
-                        </StackPanel>
-                        <TextBlock x:Name="SelectionLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    </DockPanel>
                     <ScrollViewer x:Name="CalendarScroll" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <Grid x:Name="Days" />

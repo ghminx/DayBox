@@ -7,9 +7,40 @@ using Microsoft.Data.Sqlite;
 
 namespace DayBox;
 
-internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Start, DateTime End)
+internal enum ScheduleReminder
+{
+    None, AtStart, FiveMinutes, TenMinutes, ThirtyMinutes, OneHour, SameDayAtNine, PreviousDayAtNine
+}
+
+internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Start, DateTime End,
+    bool ShowDDay = false, ScheduleReminder Reminder = ScheduleReminder.None)
 {
     public bool Overlaps(DateTime day) => Start < day.AddDays(1) && End > day;
+
+    internal string? DDay(DateTime today)
+    {
+        var days = (Start.Date - today.Date).Days;
+        return ShowDDay && days > 0 ? $"D-{days}" : null;
+    }
+
+    internal DateTime? ReminderAt()
+    {
+        if (AllDay && Reminder == ScheduleReminder.SameDayAtNine) return Start.Date.AddHours(9);
+        if (AllDay && Reminder == ScheduleReminder.PreviousDayAtNine && Start.Date > DateTime.MinValue)
+            return Start.Date.AddDays(-1).AddHours(9);
+        if (AllDay) return null;
+
+        var minutes = Reminder switch
+        {
+            ScheduleReminder.AtStart => 0,
+            ScheduleReminder.FiveMinutes => 5,
+            ScheduleReminder.TenMinutes => 10,
+            ScheduleReminder.ThirtyMinutes => 30,
+            ScheduleReminder.OneHour => 60,
+            _ => -1
+        };
+        return minutes >= 0 && Start.Ticks >= TimeSpan.FromMinutes(minutes).Ticks ? Start.AddMinutes(-minutes) : null;
+    }
 }
 
 internal sealed record CalendarOptions
@@ -44,7 +75,8 @@ internal sealed partial class CalendarStore : IDisposable
 {
     private const int ApplicationId = 0x44415942; // DAYB
     private const int DeckSchemaVersion = 2;
-    private const int SchemaVersion = 3;
+    private const int PreviousSchemaVersion = 3;
+    private const int SchemaVersion = 4;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
     private const string ScheduleSchema = """
         CREATE TABLE schedules (
@@ -52,7 +84,9 @@ internal sealed partial class CalendarStore : IDisposable
             text TEXT NOT NULL CHECK (length(trim(text)) > 0),
             all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
             starts_at TEXT NOT NULL,
-            ends_at TEXT NOT NULL CHECK (ends_at > starts_at)
+            ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+            show_dday INTEGER NOT NULL DEFAULT 0 CHECK (show_dday IN (0, 1)),
+            reminder INTEGER NOT NULL DEFAULT 0 CHECK (reminder BETWEEN 0 AND 7)
         );
         CREATE INDEX schedules_starts_at ON schedules(starts_at);
         """;
@@ -90,7 +124,7 @@ internal sealed partial class CalendarStore : IDisposable
 
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'";
         var isNew = id == 0 && version == 0 && (long)command.ExecuteScalar()! == 0;
-        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion)))
+        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion or PreviousSchemaVersion)))
             throw new InvalidDataException("현재 DayBox에서 사용할 수 없는 데이터베이스입니다.");
 
         if (!isNew)
@@ -130,6 +164,7 @@ internal sealed partial class CalendarStore : IDisposable
             """;
             command.ExecuteNonQuery();
         }
+        if (!isNew) UpgradeScheduleColumns(command);
         command.CommandText = $"PRAGMA user_version = {SchemaVersion}";
         command.ExecuteNonQuery();
         transaction.Commit();
@@ -138,8 +173,8 @@ internal sealed partial class CalendarStore : IDisposable
     public List<Schedule> ReadSchedules(DateTime start, DateTime end)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+        command.CommandText = $"""
+            SELECT {ScheduleColumns} FROM schedules
             WHERE starts_at < $end AND ends_at > $start
             ORDER BY all_day DESC, starts_at, id
             """;
@@ -155,8 +190,8 @@ internal sealed partial class CalendarStore : IDisposable
     public Schedule? ReadNextSchedule(DateTime now)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+        command.CommandText = $"""
+            SELECT {ScheduleColumns} FROM schedules
             WHERE starts_at > $now ORDER BY starts_at, id LIMIT 1
             """;
         command.Parameters.AddWithValue("$now", Format(now));
@@ -169,8 +204,8 @@ internal sealed partial class CalendarStore : IDisposable
         keyword = keyword.Trim();
         if (keyword.Length == 0) return [];
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, text, all_day, starts_at, ends_at FROM schedules
+        command.CommandText = $"""
+            SELECT {ScheduleColumns} FROM schedules
             WHERE instr(lower(text), lower($keyword)) > 0
             ORDER BY substr(starts_at, 1, 10) DESC, starts_at, id
             """;
@@ -181,24 +216,66 @@ internal sealed partial class CalendarStore : IDisposable
         return matches;
     }
 
+    internal Schedule? FindSchedule(long id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {ScheduleColumns} FROM schedules WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadSchedule(reader) : null;
+    }
+
+    internal List<Schedule> ReadReminders(DateTime after, DateTime through)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {ScheduleColumns} FROM schedules
+            WHERE reminder <> 0 AND starts_at >= $from AND starts_at < $until AND ends_at > $now
+            ORDER BY starts_at, id
+            """;
+        command.Parameters.AddWithValue("$from", Format(after.Date));
+        command.Parameters.AddWithValue("$until", Format(through.Date.AddDays(2)));
+        command.Parameters.AddWithValue("$now", Format(through));
+        using var reader = command.ExecuteReader();
+        var due = new List<Schedule>();
+        while (reader.Read())
+        {
+            var item = ReadSchedule(reader);
+            if (item.ReminderAt() is { } target && target > after && target <= through) due.Add(item);
+        }
+        return due;
+    }
+
     private static Schedule ReadSchedule(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2),
-        Parse(reader.GetString(3)), Parse(reader.GetString(4)));
+        Parse(reader.GetString(3)), Parse(reader.GetString(4)), reader.GetBoolean(5), (ScheduleReminder)reader.GetInt32(6));
+
+    private static void UpgradeScheduleColumns(SqliteCommand command)
+    {
+        command.CommandText = """
+            ALTER TABLE schedules ADD COLUMN show_dday INTEGER NOT NULL DEFAULT 0 CHECK (show_dday IN (0, 1));
+            ALTER TABLE schedules ADD COLUMN reminder INTEGER NOT NULL DEFAULT 0 CHECK (reminder BETWEEN 0 AND 7);
+            """;
+        command.ExecuteNonQuery();
+    }
 
     public void SaveSchedule(Schedule schedule)
     {
         if (string.IsNullOrWhiteSpace(schedule.Text) || schedule.Start >= schedule.End ||
-            (schedule.AllDay && (schedule.Start.TimeOfDay != TimeSpan.Zero || schedule.End.TimeOfDay != TimeSpan.Zero)))
+            (schedule.AllDay && (schedule.Start.TimeOfDay != TimeSpan.Zero || schedule.End.TimeOfDay != TimeSpan.Zero)) ||
+            (schedule.Reminder != ScheduleReminder.None && schedule.ReminderAt() is null))
             throw new ArgumentException("일정 내용과 시작·종료 시간을 확인하세요.");
 
         using var command = connection.CreateCommand();
         command.CommandText = schedule.Id == 0
-            ? "INSERT INTO schedules(text, all_day, starts_at, ends_at) VALUES ($text, $allDay, $start, $end)"
-            : "UPDATE schedules SET text=$text, all_day=$allDay, starts_at=$start, ends_at=$end WHERE id=$id";
+            ? "INSERT INTO schedules(text, all_day, starts_at, ends_at, show_dday, reminder) VALUES ($text, $allDay, $start, $end, $dday, $reminder)"
+            : "UPDATE schedules SET text=$text, all_day=$allDay, starts_at=$start, ends_at=$end, show_dday=$dday, reminder=$reminder WHERE id=$id";
         if (schedule.Id != 0) command.Parameters.AddWithValue("$id", schedule.Id);
         command.Parameters.AddWithValue("$text", schedule.Text);
         command.Parameters.AddWithValue("$allDay", schedule.AllDay);
         command.Parameters.AddWithValue("$start", Format(schedule.Start));
         command.Parameters.AddWithValue("$end", Format(schedule.End));
+        command.Parameters.AddWithValue("$dday", schedule.ShowDDay);
+        command.Parameters.AddWithValue("$reminder", (int)schedule.Reminder);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
     }
 
