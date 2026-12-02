@@ -12,8 +12,8 @@ namespace DayBox;
 
 internal partial class ProductPanel
 {
-    private readonly Dictionary<WakeTarget, (Button Button, TextBlock Status)> wakeRows = [];
-    private readonly Dictionary<WakeTarget, (string Text, string? Detail, string Brush)> wakeStatus = [];
+    private readonly Dictionary<string, (Button Button, TextBlock Status)> wakeRows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Text, string? Detail, string Brush)> wakeStatus = new(StringComparer.Ordinal);
     private readonly HashSet<string> wakingPcs = new(StringComparer.Ordinal);
 
     private Border CreateWakeCard()
@@ -54,8 +54,8 @@ internal partial class ProductPanel
                 label.Children.Add(status);
                 row.Children.Add(label);
                 items.Children.Add(row);
-                wakeRows[target] = (button, status);
-                UpdateWakeRow(target);
+                wakeRows[target.Mac] = (button, status);
+                UpdateWakeRow(target.Mac);
             }
         }
         catch (InvalidDataException ex) { items.Children.Add(Detail(ex.Message)); }
@@ -67,17 +67,21 @@ internal partial class ProductPanel
 
     private async Task WakePcAsync(WakeTarget target)
     {
-        if (!wakingPcs.Add(target.Mac)) return;
-        SetStatus("켜는 중…", null, "MutedBrush");
+        var mac = target.Mac;
+        if (!wakingPcs.Add(mac)) return;
+        wakeStatus[mac] = ("켜는 중…", null, "MutedBrush");
+        UpdateWakeRow(mac);
+        var sent = false;
         try
         {
             var networks = await Task.Run(() => WakeOnLan.Send(target));
+            sent = true;
             SetStatus("켜기 신호 보냄", "PC의 응답을 확인 중입니다.", "MutedBrush");
             var probes = await Task.Run(() => WakeOnLan.ProbeTargets(target, networks));
             for (var attempt = 0; attempt < 8 && probes.Length > 0; attempt++)
             {
                 await Task.Delay(TimeSpan.FromSeconds(3));
-                if (!await Task.Run(() => probes.Any(probe => WakeOnLan.Replies(target.Mac, probe.Network, probe.Address)))) continue;
+                if (!await Task.Run(() => probes.Any(probe => WakeOnLan.Replies(mac, probe.Network, probe.Address)))) continue;
                 SetStatus("온라인", $"{DateTime.Now:HH:mm:ss}에 유선 랜 MAC의 응답을 확인했습니다.", "SuccessBrush");
                 return;
             }
@@ -85,27 +89,27 @@ internal partial class ProductPanel
         }
         catch (Exception ex) when (ex is InvalidOperationException or NetworkInformationException or System.Net.Sockets.SocketException)
         {
-            var sent = wakeStatus[target].Text == "켜기 신호 보냄";
             SetStatus(sent ? "켜기 신호 보냄" : "신호 전송 실패", ex.Message, sent ? "MutedBrush" : "ErrorBrush");
         }
         finally
         {
-            wakingPcs.Remove(target.Mac);
-            foreach (var current in wakeRows.Keys.Where(current => current.Mac == target.Mac)) UpdateWakeRow(current);
+            wakingPcs.Remove(mac);
+            UpdateWakeRow(mac);
         }
 
         void SetStatus(string text, string? detail, string brush)
         {
-            wakeStatus[target] = (text, detail, brush);
-            UpdateWakeRow(target);
+            if (!wakeStatus.ContainsKey(mac)) return;
+            wakeStatus[mac] = (text, detail, brush);
+            UpdateWakeRow(mac);
         }
     }
 
-    private void UpdateWakeRow(WakeTarget target)
+    private void UpdateWakeRow(string mac)
     {
-        if (!wakeRows.TryGetValue(target, out var row)) return;
-        var state = wakeStatus.GetValueOrDefault(target);
-        row.Button.IsEnabled = !wakingPcs.Contains(target.Mac);
+        if (!wakeRows.TryGetValue(mac, out var row)) return;
+        var state = wakeStatus.GetValueOrDefault(mac);
+        row.Button.IsEnabled = !wakingPcs.Contains(mac);
         row.Status.Text = state.Text ?? "";
         row.Status.Visibility = state.Text is null ? Visibility.Collapsed : Visibility.Visible;
         row.Status.ToolTip = state.Detail;
@@ -207,7 +211,7 @@ internal partial class ProductPanel
                 WakeTarget[] next = index < 0 ? [.. targets, target] :
                     targets.Select((pc, i) => i == index ? target : pc).ToArray();
                 if (!CalendarDialogs.TrySave(status, () => store.SaveWakeTargets(next))) return;
-                if (current is not null) wakeStatus.Remove(current);
+                if (current is not null && current.Mac != target.Mac) wakeStatus.Remove(current.Mac);
                 targets = next;
                 changed = true;
                 dialog.DialogResult = true;

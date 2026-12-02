@@ -652,7 +652,7 @@ function editWolPc(index) {
       if(error){$("wol-error").textContent=error;$("wol-error").hidden=false;return;}
       const next={name,mac,...(pc?.mac===mac && pc?.ip ? {ip:pc.ip} : {})};
       state.prefs.wolTargets=pc ? pcs.map((current,i)=>i===index ? next : current) : [...pcs,next];
-      if(pc)wolMessages.delete(pc.mac);
+      if(pc && pc.mac!==mac)wolMessages.delete(pc.mac);
       persist();
       render();
       wolSettings();
@@ -3389,7 +3389,7 @@ const actions={
     wolMessages.set(pc.mac,"켜기 신호 보냄 · 시연");
     render();
     if(pc.mac===demoEthernet[1][1])setTimeout(()=>{
-      if(!state.prefs.wolTargets?.includes(pc))return;
+      if(!wolMessages.has(pc.mac) || !state.prefs.wolTargets?.some(target=>target.mac===pc.mac))return;
       wolMessages.set(pc.mac,"온라인 · 시연");
       if(canvas.querySelector(".wol-card"))render();
     },700);
