@@ -6,6 +6,7 @@ namespace DayBox;
 internal enum PanelTab { Calendar, Home, Deck }
 internal enum DayBoxTheme { System, Light, Dark }
 internal sealed record ThemePreference(DayBoxTheme Mode = DayBoxTheme.System);
+internal sealed record UpdatePreference(bool CheckAtStartup = true);
 
 internal sealed record PanelBounds(string Monitor, double X, double Y, double Width, double Height);
 
@@ -23,6 +24,9 @@ internal sealed partial class CalendarStore
     }
 
     public void SaveTheme(ThemePreference value) => SaveSetting("theme", value);
+
+    public UpdatePreference ReadUpdatePreference() => ReadSetting("updates", new UpdatePreference());
+    public void SaveUpdatePreference(UpdatePreference value) => SaveSetting("updates", value);
 
     public PanelAppearance ReadAppearance()
     {

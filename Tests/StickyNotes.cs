@@ -44,6 +44,7 @@ try
     BrightnessTests.RestoreSettingsAndConvertBrightness(folder);
     PeripheralBatteryTests.ValidateBatteryReportsAndLayout(folder);
     MediaProgressTests.Verify();
+    await PortableUpdateTests.VerifyAsync();
     if (OperatingSystem.IsWindows())
     {
         ProcessWidgetTests.GroupByVerifiedApp();

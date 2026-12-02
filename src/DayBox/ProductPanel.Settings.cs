@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -15,6 +14,7 @@ internal partial class ProductPanel
 {
     internal bool CanChangeLoginStartup { get; set; }
     internal bool IsLoginStartupEnabled { get; set; }
+    internal PortableUpdateController? Updates { get; init; }
     private DayBoxTheme themeMode;
 
     private void InitializeTheme()
@@ -194,7 +194,9 @@ internal partial class ProductPanel
         }
     }
 
-    private static void ShowAboutDayBox(Window owner)
+    internal void OpenAbout() => ShowAboutDayBox(null);
+
+    private void ShowAboutDayBox(Window? owner)
     {
         const string repository = "https://github.com/ghminx/DayBox";
         var body = new StackPanel { Margin = new Thickness(21, 14, 21, 16) };
@@ -203,11 +205,8 @@ internal partial class ProductPanel
             new TextBlock { Text = "Windows desktop dashboard", TextWrapping = TextWrapping.Wrap }, closeLabel: "Close");
         window.Language = System.Windows.Markup.XmlLanguage.GetLanguage("en-US");
 
-        var assembly = typeof(ProductPanel).Assembly;
-        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-            ?? assembly.GetName().Version!.ToString(3);
         var details = new StackPanel();
-        AddDetail("Version", version);
+        AddDetail("Version", PortableUpdateController.VersionText);
         AddDetail("Developer", "ghmin");
         AddDetail("App License", "MIT License");
         body.Children.Add(SettingsCard(details));
@@ -219,7 +218,70 @@ internal partial class ProductPanel
         AddLink("Third-Party Notices", Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices.txt"));
         body.Children.Add(links);
         body.Children.Add(error);
-        window.ShowDialog();
+        if (Updates is { } updates)
+        {
+            var section = new StackPanel();
+            section.Language = System.Windows.Markup.XmlLanguage.GetLanguage("ko-KR");
+            var row = new WrapPanel();
+            var autoCheck = new CheckBox
+            {
+                Content = "시작할 때 업데이트 확인", IsChecked = store.ReadUpdatePreference().CheckAtStartup,
+                Margin = new Thickness(0, 0, 12, 5), VerticalAlignment = VerticalAlignment.Center
+            };
+            autoCheck.Click += (_, _) =>
+            {
+                if (!CalendarDialogs.TrySave(error, () => store.SaveUpdatePreference(new UpdatePreference(autoCheck.IsChecked == true))))
+                    autoCheck.IsChecked = autoCheck.IsChecked != true;
+            };
+            var check = CalendarDialogs.DialogButton("업데이트 확인", async () => await updates.CheckAsync(manual: true));
+            check.Margin = new Thickness(0, 0, 0, 5);
+            row.Children.Add(autoCheck);
+            row.Children.Add(check);
+            section.Children.Add(row);
+            var status = Detail("");
+            status.TextWrapping = TextWrapping.Wrap;
+            status.Margin = new Thickness(0, 5, 0, 5);
+            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+            section.Children.Add(status);
+            var actions = new WrapPanel();
+            var releasePage = CalendarDialogs.DialogButton("릴리스 보기", () =>
+            {
+                if (updates.Release is { } release) OpenTarget("릴리스 페이지", release.Page.AbsoluteUri);
+            });
+            releasePage.Margin = new Thickness(0, 0, 5, 5);
+            var install = CalendarDialogs.DialogButton("업데이트하고 다시 시작", async () =>
+            {
+                if (editingLayout || widgetDraft is not null || deckDraft is not null || settingsSection == SettingsSection.Calendar)
+                {
+                    error.Text = "열려 있는 편집을 적용하거나 취소한 뒤 업데이트하세요.";
+                    error.Visibility = Visibility.Visible;
+                    return;
+                }
+                error.Visibility = Visibility.Collapsed;
+                await updates.InstallAsync();
+            });
+            install.SetResourceReference(StyleProperty, "PrimaryButton");
+            actions.Children.Add(releasePage);
+            actions.Children.Add(install);
+            section.Children.Add(actions);
+            body.Children.Add(SettingsCard(section));
+
+            void RefreshUpdate()
+            {
+                status.Text = updates.Status;
+                status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                check.IsEnabled = !updates.Busy;
+                actions.Visibility = updates.Release is null ? Visibility.Collapsed : Visibility.Visible;
+                install.Visibility = updates.ManualRequired ? Visibility.Collapsed : Visibility.Visible;
+                install.IsEnabled = !updates.Busy;
+            }
+            RefreshUpdate();
+            updates.Changed += RefreshUpdate;
+            window.Closing += (_, args) => args.Cancel = updates.Installing;
+            try { window.ShowDialog(); }
+            finally { updates.Changed -= RefreshUpdate; }
+        }
+        else window.ShowDialog();
 
         void AddDetail(string label, string value)
         {
@@ -233,22 +295,24 @@ internal partial class ProductPanel
 
         void AddLink(string label, string target)
         {
-            var button = CalendarDialogs.DialogButton(label, () =>
-            {
-                try
-                {
-                    using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-                    error.Visibility = Visibility.Collapsed;
-                }
-                catch (Win32Exception)
-                {
-                    error.Text = $"Could not open {label}.";
-                    error.Visibility = Visibility.Visible;
-                }
-            });
+            var button = CalendarDialogs.DialogButton(label, () => OpenTarget(label, target));
             DayBoxIcons.SetButtonLabel(button, label, DayBoxIcons.External);
             button.Margin = new Thickness(0, 0, 6, 6);
             links.Children.Add(button);
+        }
+
+        void OpenTarget(string label, string target)
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                error.Visibility = Visibility.Collapsed;
+            }
+            catch (Win32Exception)
+            {
+                error.Text = $"Could not open {label}.";
+                error.Visibility = Visibility.Visible;
+            }
         }
     }
 

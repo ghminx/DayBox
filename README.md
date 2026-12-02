@@ -26,8 +26,8 @@
 - **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
 - **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
 - 미서명 미리보기 빌드에서 SmartScreen이 첫 실행 시 경고를 표시할 수 있음. Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- 공식 릴리스의 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.1.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
-- **설정 → About DayBox**에서 실행 중인 버전, 개발자, 앱 라이선스, GitHub와 릴리스 링크, 제3자 고지를 확인할 수 있음.
+- 공식 릴리스의 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.2.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
+- **설정 → About DayBox**에서 버전·라이선스를 확인하고 업데이트를 조회할 수 있음. v0.1.0에서 v0.2.0으로 올릴 때는 기존 앱을 종료하고 새 ZIP 전체를 비어 있는 전용 `DayBox` 폴더에 풀어 한 번 수동으로 교체함. 같은 Windows 계정에서는 기존 일정과 설정을 그대로 읽음.
 
 ## 화면과 기능
 

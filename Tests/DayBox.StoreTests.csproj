@@ -16,6 +16,8 @@
     <Compile Include="../src/DayBox/WebWidgetSite.cs" />
     <Compile Include="../src/DayBox/WeatherForecast.cs" />
     <Compile Include="../src/DayBox/MediaProgress.cs" />
+    <Compile Include="../src/DayBox/PortableUpdateFeed.cs" />
+    <Compile Include="../src/DayBox/PortableUpdatePackage.cs" />
     <Compile Include="../src/DayBox/WindowsProcessSampler.cs" />
     <Compile Include="../src/DayBox/WindowsBrightness.cs" />
     <Compile Include="../src/DayBox/WindowsPeripheralBattery.cs" />

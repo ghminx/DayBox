@@ -56,15 +56,45 @@ internal sealed class App : Application
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--apply-update", var stage])
+        {
+            try { Environment.ExitCode = PortableUpdateWorker.Apply(stage); }
+            catch (Exception ex) when (PortableUpdateWorker.IsExpected(ex))
+            {
+                Environment.ExitCode = 1;
+                if (Directory.Exists(Path.Combine(stage, "previous")))
+                    MessageBox.Show(ex.Message, "DayBox 업데이트", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            return;
+        }
+        if (args is ["--write-portable-manifest"])
+        {
+            try { PortableUpdatePackage.WriteManifest(PortableUpdateWorker.InstallRoot); }
+            catch (Exception ex) when (PortableUpdateWorker.IsExpected(ex))
+            {
+                Console.Error.WriteLine(ex.Message);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
+        var supervised = args is ["--update-start", _];
         try
         {
             if (TryCaptureClaude(args)) return;
-            var isolated = args is ["--data-directory", _];
-            var directory = isolated ? args[1]
+            var update = supervised ? PortableUpdateWorker.ReadStartup(args[1]) : null;
+            var isolated = update?.Isolated ?? args is ["--data-directory", _];
+            var directory = !supervised && isolated ? args[1]
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBox");
-            var path = Path.GetFullPath(Path.Combine(directory, "daybox.db"));
+            var path = update?.Database ?? Path.GetFullPath(Path.Combine(directory, "daybox.db"));
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
-            using var singleton = new Mutex(true, $@"Local\DayBox.{key}", out var first);
+            Mutex singleton;
+            bool first;
+            using (var updateGate = supervised ? null : PortableUpdateWorker.TryEnterStartup(PortableUpdateWorker.InstallRoot, path))
+            {
+                if (!supervised && updateGate is null) return;
+                singleton = new Mutex(true, $@"Local\DayBox.{key}", out first);
+            }
+            using var appLifetime = singleton;
             if (!first) return;
             var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var fontsDirectory = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
@@ -72,12 +102,17 @@ internal sealed class App : Application
             app.Resources["DayBoxSemiBold"] = new FontFamily(fontsDirectory, "./#NanumSquare Bold");
             app.Resources["DayBoxBold"] = new FontFamily(fontsDirectory, "./#NanumSquare ExtraBold");
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
-            if (!CalendarStore.CheckStartupDatabase(path) && !StartupRecoveryDialog.Show(path)) return;
-            app.RunPanel(path, allowLoginRegistration: !isolated);
+            if (!CalendarStore.CheckStartupDatabase(path))
+            {
+                if (supervised) { Environment.ExitCode = 1; return; }
+                if (!StartupRecoveryDialog.Show(path)) return;
+            }
+            app.RunPanel(path, allowLoginRegistration: !isolated, update);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidDataException or UnauthorizedAccessException or
                                    InvalidOperationException or SqliteException or JsonException or ArgumentException)
         {
+            if (supervised) { Environment.ExitCode = 1; return; }
             if (Current?.Resources.Contains("DayBoxFont") == true) CalendarDialogs.Alert("시작 오류", ex.Message);
             else MessageBox.Show(ex.Message, "DayBox 시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -105,11 +140,13 @@ internal sealed class App : Application
         return true;
     }
 
-    private void RunPanel(string path, bool allowLoginRegistration)
+    private void RunPanel(string path, bool allowLoginRegistration, PortableUpdateWorker? startupUpdate)
     {
         using var store = new CalendarStore(path);
+        using var updates = new PortableUpdateController(path, !allowLoginRegistration, Shutdown);
+        if (startupUpdate is not null) updates.SetStartupMessage(startupUpdate.StartupMessage);
         ApplyTheme(store.ReadTheme().Mode);
-        var panel = new ProductPanel(store);
+        var panel = new ProductPanel(store) { Updates = updates };
         var appearance = store.ReadAppearance();
         using var host = new DesktopTile("DayBox.Panel", panel);
         panel.ConnectDesktop(host, appearance);
@@ -142,11 +179,24 @@ internal sealed class App : Application
         settings.DropDownItems.Add("달력 설정", null, (_, _) => ShowAndOpen(panel.OpenSettings));
         settings.DropDownItems.Add("Deck 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
         settings.DropDownItems.Add("데이터", null, (_, _) => ShowAndOpen(panel.OpenDataSettings));
+        settings.DropDownItems.Add("About DayBox", null, (_, _) => panel.OpenAbout());
         settings.DropDownItems.Add(new Forms.ToolStripSeparator());
         var startup = new Forms.ToolStripMenuItem("Windows 로그인 시 시작");
         startup.Click += (_, _) => ToggleLoginStartup();
         settings.DropDownItems.Add(startup);
         menu.Items.Add(settings);
+        var updateNotice = menu.Items.Add("DayBox 업데이트", null, (_, _) => panel.OpenAbout());
+        updateNotice.Visible = false;
+        updates.Changed += () =>
+        {
+            updateNotice.Visible = updates.Release is not null;
+            if (updates.Release is { } release) updateNotice.Text = $"DayBox {release.Version} 업데이트";
+        };
+        updates.AutomaticOffer += release =>
+        {
+            if (activeReminder is null)
+                ShowNotification("DayBox 업데이트", $"새 버전 {release.Version} · 트레이의 업데이트 메뉴에서 확인", Forms.ToolTipIcon.Info);
+        };
         menu.Items.Add("DayBox 종료", null, (_, _) => Shutdown());
         visibility.Click += (_, _) => TogglePanel();
         tray.DoubleClick += (_, _) => TogglePanel();
@@ -166,6 +216,10 @@ internal sealed class App : Application
         reminderTimer.Tick += (_, _) => CheckReminders();
         reminderTimer.Start();
         Dispatcher.BeginInvoke(() => store.CheckAutomaticBackup(DateTime.Now), DispatcherPriority.Background);
+        if (startupUpdate is not null)
+            Dispatcher.BeginInvoke(() => startupUpdate.AcknowledgeStartup(), DispatcherPriority.Send);
+        else if (store.ReadUpdatePreference().CheckAtStartup)
+            Dispatcher.BeginInvoke(new Action(() => _ = updates.CheckAsync(manual: false)), DispatcherPriority.Background);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         try { Run(); }
         finally

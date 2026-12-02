@@ -2608,10 +2608,27 @@ function showSettingsHub() {
     ${button(`${mark("info")}<span class="setting-copy"><b>About DayBox</b><small>Version, developer, and license</small></span>${icon("right")}`,"about-daybox",null,"card setting-link setting-nav-row")}</div>
     <div class="dialog-actions">${button("완료","close-dialog","check","action-button")}</div>`);
 }
+const updateDemoCases = {
+  current:"최신 버전", available:"새 버전", offline:"오프라인", corrupt:"파일 검증 실패",
+  manual:"수동 업데이트 필요", rollback:"시작 실패 후 복구"
+};
+const updateDemoInstalledVersion = "0.2.0", updateDemoOfferVersion = "0.3.0";
+let updateDemoCase = "available", updateDemoPhase = "idle", updateDemoVersion = updateDemoInstalledVersion;
+
 function showAboutDayBox() {
   const repository = "https://github.com/ghminx/DayBox";
+  const busy = ["checking","downloading","restarting"].includes(updateDemoPhase);
+  const offer = ["available","manual","corrupt"].includes(updateDemoPhase);
+  const messages = {
+    idle:"", checking:"업데이트를 확인하는 중…", current:"최신 버전을 사용하고 있습니다.",
+    available:`새 버전 ${updateDemoOfferVersion} · 프리뷰`, offline:"GitHub에 연결할 수 없습니다. 다시 시도해 주세요.",
+    downloading:"다운로드 및 SHA-256 검증 중…", restarting:"배포 폴더를 교체하고 다시 시작하는 중…",
+    corrupt:"파일을 검증하지 못했습니다. 현재 버전을 계속 사용할 수 있습니다.",
+    manual:"전용 배포 폴더가 아니거나 쓰기 권한이 없습니다. 릴리스 페이지에서 ZIP을 받아 별도 폴더에 풀어 주세요.",
+    rollback:"새 버전을 시작하지 못해 이전 버전을 복구했습니다.", applied:`${updateDemoOfferVersion} 업데이트를 완료했습니다.`
+  };
   modal("About DayBox", "Windows desktop dashboard", `<dl class="card about-details">
-    <div><dt>Version</dt><dd>0.1.0</dd></div>
+    <div><dt>Version</dt><dd>${updateDemoVersion}</dd></div>
     <div><dt>Developer</dt><dd>ghmin</dd></div>
     <div><dt>App License</dt><dd>MIT License</dd></div>
     </dl><div class="about-links">
@@ -2619,12 +2636,35 @@ function showAboutDayBox() {
     <a class="quiet-button" href="${repository}/releases" target="_blank" rel="noopener">${icon("external")}Releases</a>
     <a class="quiet-button" href="../LICENSE.txt" target="_blank" rel="noopener">${icon("external")}View License</a>
     <a class="quiet-button" href="../docs/third-party-notices.txt" target="_blank" rel="noopener">${icon("external")}Third-Party Notices</a>
-    </div>`, undefined, () => {
+    </div><section class="card about-update" lang="ko" aria-label="업데이트">
+      <div class="about-update-row"><label><input type="checkbox" id="about-auto-update" ${state.prefs.autoUpdate !== false ? "checked" : ""}> 시작할 때 업데이트 확인</label>
+      ${button("업데이트 확인","about-update-check","refresh","quiet-button",busy?"disabled":"")}</div>
+      <p role="status" ${messages[updateDemoPhase] ? "" : "hidden"}>${messages[updateDemoPhase]}</p>
+      ${offer ? `<div class="about-links"><a class="quiet-button" href="${repository}/releases" target="_blank" rel="noopener">${icon("external")}릴리스 보기</a>${updateDemoPhase!=="manual" ? button("업데이트하고 다시 시작","about-update-install",null,"action-button") : ""}</div>` : ""}
+    </section><div class="about-update-row about-update-demo" lang="ko">
+      <label class="field"><span>업데이트 시연 상태</span><select id="about-update-scenario" ${busy?"disabled":""}>${Object.entries(updateDemoCases).map(([key,label])=>`<option value="${key}" ${key===updateDemoCase?"selected":""}>${label}</option>`).join("")}</select></label>
+      ${button("앱 시작 시연","about-update-auto",null,"quiet-button",busy?"disabled":"")}</div>`, undefined, () => {
       showSettingsHub();
       dialog.querySelector('[data-action="about-daybox"]').focus();
     }, "Close");
   dialog.querySelector(".dialog-content").lang = "en";
-  dialog.querySelector('[data-action="close-dialog"]').focus();
+  const auto = dialog.querySelector("#about-auto-update");
+  auto.addEventListener("change",()=>{state.prefs.autoUpdate=auto.checked;persist();});
+  dialog.querySelector("#about-update-scenario").addEventListener("change",event=>{
+    updateDemoCase=event.target.value;updateDemoPhase="idle";updateDemoVersion=updateDemoInstalledVersion;
+    showAboutDayBox();dialog.querySelector("#about-update-scenario").focus();
+  });
+}
+function updateAboutDemo(phase) {
+  updateDemoPhase=phase;
+  if(dialog.querySelector("#about-update-scenario"))showAboutDayBox();
+}
+function checkAboutDemo(manual) {
+  if(!manual && state.prefs.autoUpdate===false){updateAboutDemo("idle");return;}
+  updateAboutDemo("checking");
+  setTimeout(()=>updateAboutDemo(updateDemoCase==="offline" ? (manual?"offline":"idle") :
+    updateDemoCase==="current" || updateDemoVersion===updateDemoOfferVersion ? "current" :
+    updateDemoCase==="manual"?"manual":"available"),280);
 }
 function setSmartPreview(value) {
   smartPreview=value;
@@ -2673,6 +2713,19 @@ const actions={
   hide:()=>{hiddenPanel=true;menu="";render();notice("패널을 숨겼습니다. 작업 표시줄의 DayBox 아이콘을 누르면 복원됩니다.");},
   settings:showSettingsHub,
   "about-daybox":showAboutDayBox,
+  "about-update-check":()=>checkAboutDemo(true),
+  "about-update-auto":()=>checkAboutDemo(false),
+  "about-update-install":()=>{
+    updateAboutDemo("downloading");
+    setTimeout(()=>{
+      if(updateDemoCase==="corrupt"){updateAboutDemo("corrupt");return;}
+      updateAboutDemo("restarting");
+      setTimeout(()=>{
+        if(updateDemoCase==="rollback"){updateAboutDemo("rollback");return;}
+        updateDemoVersion=updateDemoOfferVersion;updateAboutDemo("applied");
+      },380);
+    },380);
+  },
   "choose-theme":({themeChoice},control)=>{
     state.prefs.theme=themeChoice;
     if(prefsDraft)prefsDraft.theme=themeChoice;
@@ -2932,7 +2985,7 @@ const actions={
     if(tab==="data")navigate("data");
     else{settingsTab=tab;navigate("settings");canvas.scrollTop=0;}
   },
-  "settings-apply":()=>{state.prefs={...prefsDraft,homeWidgets:state.prefs.homeWidgets,cols:state.prefs.cols,startup:state.prefs.startup,theme:state.prefs.theme};persist();navigate("calendar");notice("표시 설정을 저장했습니다.");},
+  "settings-apply":()=>{state.prefs={...prefsDraft,homeWidgets:state.prefs.homeWidgets,cols:state.prefs.cols,startup:state.prefs.startup,theme:state.prefs.theme,autoUpdate:state.prefs.autoUpdate};persist();navigate("calendar");notice("표시 설정을 저장했습니다.");},
   "settings-cancel":()=>{navigate("calendar");notice("설정 변경을 취소했습니다.");},
   "backup-export":({full})=>exportBackup(full==="true"),
   "backup-import":({full})=>{

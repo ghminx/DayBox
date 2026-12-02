@@ -576,6 +576,12 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .about-details dd{margin:0;font-weight:700}
 .about-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .about-links a{text-decoration:none;white-space:normal}
+.about-update{padding:12px;margin-top:14px}
+.about-update-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.about-update-row label{font-size:13px}
+.about-update p{margin:9px 0 0;color:var(--soft);font-size:12px;line-height:1.45}
+.about-update-demo{margin-top:12px;align-items:flex-end}
+.about-update-demo .field{flex:1;min-width:120px}
 .theme-setting{flex-wrap:wrap}
 .theme-picker button{font-size:12px;min-height:30px}
 .settings-page{min-height:100%;display:flex;flex-direction:column;gap:10px}
