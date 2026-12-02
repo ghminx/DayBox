@@ -11,7 +11,7 @@ internal sealed partial class CalendarStore
     private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at,show_dday,reminder,repeat_monthly,repeat_until";
     private const string DeckColumns = "id,name,kind,target,icon,color,position,favorite";
     private const string SettingsColumns = "key,value";
-    private const string BackupExtension = ".daybox";
+    internal const string BackupExtension = ".daybox";
     internal const string ScheduleTransferExtension = ".daybox-schedules";
     private const int ScheduleTransferId = 0x44415953; // DAYS
     private const int ScheduleTransferReminderVersion = 2;

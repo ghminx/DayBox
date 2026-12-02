@@ -41,8 +41,7 @@ internal sealed partial class CalendarStore
             var today = Path.Combine(directory, $"{AutomaticPrefix}{day.ToString(AutomaticDateFormat, CultureInfo.InvariantCulture)}.daybox");
             if (File.Exists(today))
             {
-                using var snapshot = new CalendarStore(OpenDatabase(today, SqliteOpenMode.ReadOnly));
-                snapshot.VerifyBackup();
+                using var snapshot = ReadBackup(today);
                 foreach (var old in backups.Skip(7)) File.Delete(old);
                 AutomaticBackupStatus = $"최근 자동 백업  {Path.GetFileName(today)}";
                 lastSuccessfulDay = day;
@@ -85,18 +84,21 @@ internal sealed partial class CalendarStore
 
     private bool HasChangedSince(string backup)
     {
-        using var prior = new CalendarStore(OpenDatabase(backup, SqliteOpenMode.ReadOnly));
-        try { prior.VerifyBackup(); }
+        BackupPreview prior;
+        try { prior = ReadBackup(backup); }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or FormatException or
                                    SqliteException { SqliteErrorCode: 11 or 26 }) { return true; }
-        return !SameRows($"SELECT {ScheduleColumns} FROM schedules ORDER BY id")
-            || !SameRows($"SELECT {DeckColumns} FROM deck_entries ORDER BY id")
-            || !SameRows($"SELECT {SettingsColumns} FROM settings ORDER BY key");
+        using (prior)
+        {
+            return !SameRows($"SELECT {ScheduleColumns} FROM schedules ORDER BY id")
+                || !SameRows($"SELECT {DeckColumns} FROM deck_entries ORDER BY id")
+                || !SameRows($"SELECT {SettingsColumns} FROM settings ORDER BY key");
+        }
 
         bool SameRows(string sql)
         {
             using var currentCommand = connection.CreateCommand();
-            using var priorCommand = prior.connection.CreateCommand();
+            using var priorCommand = prior.Store.connection.CreateCommand();
             currentCommand.CommandText = priorCommand.CommandText = sql;
             using var current = currentCommand.ExecuteReader();
             using var previous = priorCommand.ExecuteReader();

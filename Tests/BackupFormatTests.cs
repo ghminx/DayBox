@@ -198,6 +198,37 @@ internal static class BackupFormatTests
         throw new InvalidOperationException("지원하지 않는 백업 형식에 업데이트 안내가 누락됨");
     }
 
+    public static void CheckLegacyAutomaticBackup(string folder, int version)
+    {
+        var profile = Path.Combine(folder, $"automatic-v{version}");
+        var automatic = Directory.CreateDirectory(Path.Combine(profile, "Backups", "Automatic")).FullName;
+        var first = new DateTime(2026, 11, 30);
+        var latest = Path.Combine(automatic, "자동-2026-11-30.daybox");
+        using var store = new CalendarStore(Path.Combine(profile, "daybox.db"));
+        store.SaveSchedule(new(0, "기존 일정", true, first, first.AddDays(1)));
+        store.ExportBackup(latest);
+        RemoveCalendarOptions(latest, version, keepReminders: version == 4);
+        var original = File.ReadAllBytes(latest);
+
+        store.CheckAutomaticBackup(first);
+        if (!store.AutomaticBackupStatus.StartsWith("최근 자동 백업", StringComparison.Ordinal))
+            throw new InvalidOperationException(store.AutomaticBackupStatus);
+        var second = first.AddDays(1);
+        store.CheckAutomaticBackup(second);
+        if (Directory.GetFiles(automatic).Length != 1 ||
+            !store.AutomaticBackupStatus.StartsWith("최근 자동 백업", StringComparison.Ordinal))
+            throw new InvalidOperationException(store.AutomaticBackupStatus);
+
+        store.SaveSchedule(new(0, "새 일정", true, second, second.AddDays(1)));
+        store.CheckAutomaticBackup(second);
+        var updated = Path.Combine(automatic, "자동-2026-12-01.daybox");
+        using var backup = store.OpenBackup(updated);
+        if (Version(updated) != 5 || backup.Store.ReadSchedules(second, second.AddDays(1)) is not [{ Text: "새 일정" }] ||
+            !File.ReadAllBytes(latest).SequenceEqual(original))
+            throw new InvalidOperationException("이전 자동 백업 보존 또는 새 자동 백업 내용이 올바르지 않음");
+        Console.WriteLine($"PASS v{version} 자동 백업을 보존하고 일정 변경 시에만 새 자동 백업을 생성함");
+    }
+
     public static void UpgradeV1WithoutLosingSchedules(string folder)
     {
         var profile = Directory.CreateDirectory(Path.Combine(folder, "legacy-calendar")).FullName;

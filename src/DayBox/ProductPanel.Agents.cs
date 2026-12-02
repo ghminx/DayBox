@@ -176,7 +176,7 @@ internal partial class ProductPanel
     private void RenderAgents()
     {
         if (agentPanel is not { } panel || agentContent is not { } content) return;
-        var sessionGroups = new System.Collections.Generic.List<(StackPanel Panel, Button[] Buttons)>();
+        var sessionGroups = new System.Collections.Generic.List<(DockPanel Provider, StackPanel Details, StackPanel List, Button[] Buttons)>();
         var useRing = agentCardWidth >= 260 && (agentAutomatic || agentCardHeight >= 168);
         var maxHeight = agentAutomatic ? 296 : agentCardHeight;
         var maxSessions = agentAutomatic && agentCardWidth < 304 ? 1 : 3;
@@ -188,16 +188,19 @@ internal partial class ProductPanel
         var contentWidth = Math.Max(0, agentCardWidth - 26);
         var measure = new Size(contentWidth, double.PositiveInfinity);
         content.Measure(measure);
-        var remainingHeight = maxHeight - content.DesiredSize.Height - 22;
+        var remainingHeight = maxHeight - 22 - content.DesiredSize.Height;
         for (var index = 0; index < maxSessions; index++)
         {
-            foreach (var (list, buttons) in sessionGroups)
+            foreach (var (provider, details, list, buttons) in sessionGroups)
             {
                 if (index >= buttons.Length || list.Children.Count != index) continue;
+                var heightBefore = provider.DesiredSize.Height;
                 list.Children.Add(buttons[index]);
-                buttons[index].Measure(measure);
-                var rowHeight = buttons[index].DesiredSize.Height;
-                if (rowHeight <= remainingHeight) remainingHeight -= rowHeight;
+                details.InvalidateMeasure();
+                provider.InvalidateMeasure();
+                provider.Measure(measure);
+                var extraHeight = provider.DesiredSize.Height - heightBefore;
+                if (extraHeight <= remainingHeight) remainingHeight -= extraHeight;
                 else list.Children.RemoveAt(index);
             }
         }
@@ -215,29 +218,28 @@ internal partial class ProductPanel
             {
                 var limit = displayed[index];
                 var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
+                if (index == 0)
+                {
+                    var heading = new DockPanel();
+                    if (limit.ResetAt is { } primaryReset)
+                    {
+                        var chip = ResetCountdown(primaryReset);
+                        DockPanel.SetDock(chip, Dock.Right);
+                        heading.Children.Add(chip);
+                    }
+                    heading.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+                    details.Children.Add(heading);
+                }
                 if (index == 0 && useRing)
                 {
                     var gauge = UsageGauge(name, period, limit.Used, 66, claude ? "SuccessBrush" : "AccentBrush");
                     if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } measured)
                         gauge.ToolTip = $"마지막 사용량 확인 {measured.ToLocalTime():M월 d일 HH:mm}";
                     gauge.Margin = new Thickness(0, 0, 9, 0);
+                    gauge.VerticalAlignment = VerticalAlignment.Top;
                     DockPanel.SetDock(gauge, Dock.Left);
                     provider.Children.Add(gauge);
-                    details.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                    if (limit.ResetAt is { } primaryReset) details.Children.Add(ResetCountdown(primaryReset));
                     continue;
-                }
-                if (index == 0)
-                {
-                    var heading = new DockPanel();
-                    if (limit.ResetAt is { } compactReset)
-                    {
-                        var chip = ResetCountdown(compactReset);
-                        DockPanel.SetDock(chip, Dock.Right);
-                        heading.Children.Add(chip);
-                    }
-                    heading.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                    details.Children.Add(heading);
                 }
                 var usage = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
                 var percent = new TextBlock { Text = $"{limit.Used:0}%", Width = 34, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.Bold };
@@ -289,8 +291,8 @@ internal partial class ProductPanel
                 .ToArray();
             if (rows.Length == 0) return;
             var list = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
-            panel.Children.Add(list);
-            sessionGroups.Add((list, rows));
+            details.Children.Add(list);
+            sessionGroups.Add((provider, details, list, rows));
 
             Button SessionButton(AgentSession session, string label, DateTimeOffset? sharedCompletion)
             {

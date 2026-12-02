@@ -200,6 +200,9 @@ internal partial class ProductPanel
             EnsureWidgetRows(rows);
         }
         renderedWidgetCells = cells;
+        var alignedHeights = cells.Select((cell, index) => (cell, index)).Where(item => item.cell.AlignRow)
+            .GroupBy(item => item.cell.Y)
+            .ToDictionary(row => row.Key, row => row.Max(item => Fit(item.index, item.cell.Width).Height));
         for (var index = 0; index < cells.Length; index++)
         {
             var cell = cells[index];
@@ -207,7 +210,8 @@ internal partial class ProductPanel
             var card = renderedWidgetCards[index];
             var cardWidth = width / WidgetGrid.Columns(wide) * cell.Width - 8;
             var gridHeight = WidgetRowHeight * cell.Height - 8;
-            var height = cell.AlignRow ? gridHeight : cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
+            var height = cell.AlignRow ? alignedHeights[cell.Y]
+                : cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
             var visibleHeight = double.IsNaN(height) ? gridHeight : height;
             var density = WidgetDensity(widget.Kind, cardWidth, visibleHeight, cell.AutoHeight, widget.AgentProviders);
             ApplyWidgetDensity(widget.Kind, density, cardWidth, render: true);

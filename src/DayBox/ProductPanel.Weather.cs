@@ -20,7 +20,7 @@ internal partial class ProductPanel
     private readonly DispatcherTimer weatherTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private StackPanel? weatherPanel;
     private WidgetSize weatherSize;
-    private bool weatherShowHourly, weatherCompactDays, weatherAllowed;
+    private bool weatherShowHourly, weatherCompactDays, weatherCompactHours, weatherAllowed;
     private int weatherHourColumns = 6, weatherHourCount = 6;
     private CancellationTokenSource? weatherLoad;
     private WeatherForecast? forecast;
@@ -43,7 +43,7 @@ internal partial class ProductPanel
         var content = new StackPanel();
         var card = new Border { Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
         card.SetResourceReference(StyleProperty, "PanelCard");
-        card.Padding = new Thickness(10, 8, 10, 8);
+        card.Padding = new Thickness(10, 7, 10, 7);
         weatherPanel = content;
         weatherSize = size;
         weatherShowHourly = size == WidgetSize.Medium;
@@ -64,13 +64,16 @@ internal partial class ProductPanel
         var daily = compact ? automatic || height >= 204 : !automatic && width >= 205 && height >= 277;
         daily &= forecast?.Daily.Length != 0;
         var hourCount = !automatic && columns == 3 && height < 218 ? 3 : 6;
-        var hourly = width >= 205 && (automatic || height >= 178) &&
+        var hourly = width >= 205 && (automatic || height >= (columns == 6 ? 152 : 178)) &&
             (!daily || !automatic && height >= (compact ? 250 : 365));
+        var compactHours = hourly && !automatic && columns == 6 && height < 185;
         var next = daily ? WidgetSize.Large : hourly ? WidgetSize.Medium : WidgetSize.Small;
-        if (next == weatherSize && hourly == weatherShowHourly && compact == weatherCompactDays && columns == weatherHourColumns && hourCount == weatherHourCount) return;
+        if (next == weatherSize && hourly == weatherShowHourly && compact == weatherCompactDays &&
+            compactHours == weatherCompactHours && columns == weatherHourColumns && hourCount == weatherHourCount) return;
         weatherSize = next;
         weatherShowHourly = hourly;
         weatherCompactDays = compact;
+        weatherCompactHours = compactHours;
         weatherHourColumns = columns;
         weatherHourCount = hourCount;
         RenderWeather();
@@ -197,7 +200,8 @@ internal partial class ProductPanel
     {
         if (weatherPanel is not { } panel) return;
         panel.Children.Clear();
-        var title = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var gap = weatherCompactHours ? 0 : 3;
+        var title = new DockPanel { Margin = new Thickness(0, 0, 0, gap) };
         var command = weatherAllowed ? "날씨 새로고침" : "현재 위치 사용";
         var refresh = CommandButton("", command, ChooseWeatherLocation);
         refresh.Content = DayBoxIcons.Draw(weatherAllowed ? DayBoxIcons.Refresh : DayBoxIcons.Locate, 14);
@@ -215,27 +219,29 @@ internal partial class ProductPanel
         var stale = WeatherStale(now) || weatherError is not null;
         if (forecast is { } reading)
         {
-            var main = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var main = new DockPanel { Margin = new Thickness(0, 0, 0, gap) };
             var icon = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(8),
                 VerticalAlignment = VerticalAlignment.Center, Child = DayBoxIcons.Draw(WeatherIcon(reading.Current.Code), 21, "SuccessBrush") };
             icon.SetResourceReference(Border.BackgroundProperty, "SuccessFill");
             main.Children.Add(icon);
-            main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 30, Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold });
+            main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 30,
+                Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(new TextBlock { Text = WeatherForecast.Condition(reading.Current.Code), FontWeight = FontWeights.Bold });
+            labels.Children.Add(new TextBlock { Text = WeatherForecast.Condition(reading.Current.Code), FontWeight = FontWeights.Bold,
+                TextTrimming = TextTrimming.CharacterEllipsis });
             if (reading.Daily.FirstOrDefault(day => day.LocalTime.Date == reading.Today(now)) is { } today &&
                 (today.High is not null || today.Low is not null))
                 labels.Children.Add(WeatherDetail($"최고 {Temperature(today.High)} · 최저 {Temperature(today.Low)}"));
             labels.Children.Add(WeatherDetail(stale ? "마지막 조회 위치" : "현재 위치"));
             main.Children.Add(labels);
             panel.Children.Add(main);
-            if (weatherShowHourly) ShowHours(panel, reading, stale, weatherHourColumns, weatherHourCount);
+            if (weatherShowHourly) ShowHours(panel, reading, stale, weatherHourColumns, weatherHourCount, weatherCompactHours);
             if (weatherSize == WidgetSize.Large) ShowDays(panel, reading, now, weatherCompactDays);
         }
 
         var status = weatherLoad is not null ? "날씨 불러오는 중" : weatherError;
         var reference = forecast is { } latest ? $"{latest.Current.LocalTime:M/d HH:mm} {(stale ? "이전 예보" : "기준")}" : null;
-        var footer = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var footer = new DockPanel { Margin = new Thickness(0, weatherCompactHours ? 0 : 2, 0, 0) };
         if (forecast is not null)
         {
             var source = CalendarDialogs.DialogButton("Open-Meteo", () =>
@@ -246,20 +252,22 @@ internal partial class ProductPanel
             source.Padding = new Thickness(3, 0, 3, 0);
             source.MinHeight = 17;
             source.FontSize = 10;
-            source.VerticalAlignment = VerticalAlignment.Top;
+            source.Margin = new Thickness(0);
+            source.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(source, Dock.Right);
             footer.Children.Add(source);
         }
         var line = WeatherDetail(status is null ? reference ?? "현재 위치를 연결해 주변 예보를 확인하세요." :
             reference is null ? status : $"{status} · {reference}");
         line.TextWrapping = TextWrapping.Wrap;
+        line.VerticalAlignment = VerticalAlignment.Center;
         line.Margin = new Thickness(0, 0, 5, 0);
         AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
         footer.Children.Add(line);
         panel.Children.Add(footer);
     }
 
-    private static void ShowHours(Panel panel, WeatherForecast reading, bool stale, int columns, int count)
+    private static void ShowHours(Panel panel, WeatherForecast reading, bool stale, int columns, int count, bool compact)
     {
         panel.Children.Add(WeatherDetail(stale ? "마지막 시간별 예보" : $"앞으로 {Math.Min(count, reading.Hourly.Length)}시간"));
         if (reading.Hourly.Length == 0) { panel.Children.Add(WeatherDetail("시간별 예보를 받을 수 없습니다.")); return; }
@@ -268,10 +276,25 @@ internal partial class ProductPanel
         {
             var piece = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             piece.Children.Add(WeatherDetail($"{hour.LocalTime:HH:mm}"));
-            piece.Children.Add(DayBoxIcons.Draw(WeatherIcon(hour.Code), 13, "SuccessBrush"));
-            piece.Children.Add(new TextBlock { Text = Temperature(hour.Temperature), FontSize = 11, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center });
-            piece.Children.Add(WeatherDetail(Chance(hour.RainChance)));
-            var tile = new Border { Child = piece, Padding = new Thickness(1, 2, 1, 2), CornerRadius = new CornerRadius(5), Margin = new Thickness(1) };
+            var condition = DayBoxIcons.Draw(WeatherIcon(hour.Code), 13, "SuccessBrush");
+            var temperature = new TextBlock { Text = Temperature(hour.Temperature), FontSize = 11, FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            if (compact)
+            {
+                var summary = new StackPanel { Orientation = Orientation.Horizontal };
+                condition.Margin = new Thickness(0, 0, 3, 0);
+                summary.Children.Add(condition);
+                summary.Children.Add(temperature);
+                piece.Children.Add(summary);
+            }
+            else
+            {
+                piece.Children.Add(condition);
+                piece.Children.Add(temperature);
+                piece.Children.Add(WeatherDetail(Chance(hour.RainChance)));
+            }
+            var tile = new Border { Child = piece, CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(1, compact ? 1 : 2, 1, compact ? 1 : 2), Margin = new Thickness(1, compact ? 0 : 1, 1, compact ? 0 : 1) };
             tile.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
             hours.Children.Add(tile);
         }

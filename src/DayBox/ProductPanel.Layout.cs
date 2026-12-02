@@ -68,6 +68,7 @@ internal partial class ProductPanel
         if (enabled) TabPicker.IsOpen = false;
         LayoutEditor.Visibility = ResizeHandles.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         PanelNavigation.IsEnabled = !enabled;
+        PanelNavigation.Opacity = enabled ? 0 : 1;
         PanelPages.IsHitTestVisible = !enabled;
         KeyboardNavigation.SetTabNavigation(PanelPages, enabled ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
         PanelFrame.BorderBrush = (Brush)FindResource(enabled ? "AccentBrush" : "OutlineBrush");

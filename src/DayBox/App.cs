@@ -192,11 +192,8 @@ internal sealed class App : Application
             updateNotice.Visible = updates.Release is not null;
             if (updates.Release is { } release) updateNotice.Text = $"DayBox {release.Version} 업데이트";
         };
-        updates.AutomaticOffer += release =>
-        {
-            if (activeReminder is null)
-                ShowNotification("DayBox 업데이트", $"새 버전 {release.Version} · 트레이의 업데이트 메뉴에서 확인", Forms.ToolTipIcon.Info);
-        };
+        updates.AutomaticOffer += _ =>
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(panel.ShowStartupUpdate));
         menu.Items.Add("DayBox 종료", null, (_, _) => Shutdown());
         visibility.Click += (_, _) => TogglePanel();
         tray.DoubleClick += (_, _) => TogglePanel();

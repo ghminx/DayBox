@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -196,6 +197,74 @@ internal partial class ProductPanel
 
     internal void OpenAbout() => ShowAboutDayBox(null);
 
+    internal void ShowStartupUpdate()
+    {
+        if (Updates is not { Release: { } release } updates) return;
+        var body = new StackPanel { Margin = new Thickness(18, 13, 18, 16) };
+        var (window, error) = CalendarDialogs.CreateWindow("업데이트가 있습니다", body, 420, null,
+            titleIcon: DayBoxIcons.Refresh);
+        var version = $"DayBox {release.Version}{(release.Preview ? " 프리뷰" : "")}";
+        var heading = new TextBlock { FontWeight = FontWeights.Bold, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        var description = Detail("");
+        description.Margin = new Thickness(0, 5, 0, 0);
+        description.TextWrapping = TextWrapping.Wrap;
+        var status = Detail("");
+        status.TextWrapping = TextWrapping.Wrap;
+        status.Margin = new Thickness(0, 7, 0, 0);
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        error.Visibility = Visibility.Collapsed;
+        error.Margin = new Thickness(0, 7, 0, 0);
+        body.Children.Add(heading);
+        body.Children.Add(description);
+        body.Children.Add(status);
+        body.Children.Add(error);
+        var divider = new Border { Height = 1, Margin = new Thickness(0, 14, 0, 9) };
+        divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+        body.Children.Add(divider);
+        var actions = CalendarDialogs.AddActions(body, window, "업데이트", async () =>
+        {
+            if (updates.ManualRequired) OpenAboutTarget(release.Page.AbsoluteUri, error, "릴리스 페이지를 열 수 없습니다.");
+            else await InstallUpdateAsync(updates, error);
+        });
+        var later = (Button)actions.Children[0];
+        var apply = (Button)actions.Children[1];
+        DayBoxIcons.SetButtonLabel(later, "나중에", DayBoxIcons.Close);
+        apply.IsDefault = false;
+        window.ContentRendered += (_, _) => later.Focus();
+        window.Closing += (_, args) => args.Cancel = updates.Installing;
+
+        var initialStatus = updates.Status;
+        void Refresh()
+        {
+            heading.Text = updates.ManualRequired ? $"새 버전 · {version}" : $"{version}로 업데이트할까요?";
+            description.Text = updates.ManualRequired ? "릴리스 페이지에서 Windows용 ZIP을 확인하세요." :
+                "업데이트가 끝나면 DayBox가 다시 시작됩니다.";
+            status.Text = updates.Status == initialStatus ? "" : updates.Status;
+            status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            DayBoxIcons.SetButtonLabel(apply, updates.ManualRequired ? "릴리스 보기" : "업데이트",
+                updates.ManualRequired ? DayBoxIcons.External : DayBoxIcons.Check);
+            apply.IsEnabled = !updates.Busy;
+            later.IsEnabled = !updates.Installing;
+        }
+
+        Refresh();
+        updates.Changed += Refresh;
+        try { window.ShowDialog(); }
+        finally { updates.Changed -= Refresh; }
+    }
+
+    private async Task InstallUpdateAsync(PortableUpdateController updates, TextBlock error)
+    {
+        if (editingLayout || widgetDraft is not null || deckDraft is not null || settingsSection == SettingsSection.Calendar)
+        {
+            error.Text = "열려 있는 편집을 적용하거나 취소한 뒤 업데이트하세요.";
+            error.Visibility = Visibility.Visible;
+            return;
+        }
+        error.Visibility = Visibility.Collapsed;
+        await updates.InstallAsync();
+    }
+
     private void ShowAboutDayBox(Window? owner)
     {
         const string repository = "https://github.com/ghminx/DayBox";
@@ -246,20 +315,11 @@ internal partial class ProductPanel
             var actions = new WrapPanel();
             var releasePage = CalendarDialogs.DialogButton("릴리스 보기", () =>
             {
-                if (updates.Release is { } release) OpenTarget("릴리스 페이지", release.Page.AbsoluteUri);
+                if (updates.Release is { } release)
+                    OpenAboutTarget(release.Page.AbsoluteUri, error, "릴리스 페이지를 열 수 없습니다.");
             });
             releasePage.Margin = new Thickness(0, 0, 5, 5);
-            var install = CalendarDialogs.DialogButton("업데이트하고 다시 시작", async () =>
-            {
-                if (editingLayout || widgetDraft is not null || deckDraft is not null || settingsSection == SettingsSection.Calendar)
-                {
-                    error.Text = "열려 있는 편집을 적용하거나 취소한 뒤 업데이트하세요.";
-                    error.Visibility = Visibility.Visible;
-                    return;
-                }
-                error.Visibility = Visibility.Collapsed;
-                await updates.InstallAsync();
-            });
+            var install = CalendarDialogs.DialogButton("업데이트하고 다시 시작", async () => await InstallUpdateAsync(updates, error));
             install.SetResourceReference(StyleProperty, "PrimaryButton");
             actions.Children.Add(releasePage);
             actions.Children.Add(install);
@@ -295,24 +355,24 @@ internal partial class ProductPanel
 
         void AddLink(string label, string target)
         {
-            var button = CalendarDialogs.DialogButton(label, () => OpenTarget(label, target));
+            var button = CalendarDialogs.DialogButton(label, () => OpenAboutTarget(target, error, $"Could not open {label}."));
             DayBoxIcons.SetButtonLabel(button, label, DayBoxIcons.External);
             button.Margin = new Thickness(0, 0, 6, 6);
             links.Children.Add(button);
         }
+    }
 
-        void OpenTarget(string label, string target)
+    private static void OpenAboutTarget(string target, TextBlock error, string failure)
+    {
+        try
         {
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-                error.Visibility = Visibility.Collapsed;
-            }
-            catch (Win32Exception)
-            {
-                error.Text = $"Could not open {label}.";
-                error.Visibility = Visibility.Visible;
-            }
+            using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            error.Visibility = Visibility.Collapsed;
+        }
+        catch (Win32Exception)
+        {
+            error.Text = failure;
+            error.Visibility = Visibility.Visible;
         }
     }
 

@@ -26,8 +26,9 @@
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - SmartScreen may warn when you first run an unsigned preview build. Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the official release's `.sha256` file with the output of `Get-FileHash -LiteralPath 'DayBox-0.2.0-win-x64.zip' -Algorithm SHA256`.
-- Open **Settings → About DayBox** to see the version and license or check for updates. To upgrade from v0.1.0 to v0.2.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
+- To verify the ZIP, compare the official release's `.sha256` file with the output of `Get-FileHash -LiteralPath 'DayBox-0.3.0-win-x64.zip' -Algorithm SHA256`.
+- From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
+- From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
 ## Tabs and features
 
@@ -56,14 +57,22 @@ If WebView2 is missing from the PC, install it from the [official Microsoft down
 
 ## Data management
 
-DayBox stores schedules and settings in `%LOCALAPPDATA%\DayBox` by default. Open **Settings → 데이터** (Data) to back up data or transfer schedules.
+Saving an event or applying a widget layout updates `%LOCALAPPDATA%\DayBox\daybox.db` immediately. When you switch to a new DayBox ZIP under the same Windows account, the app opens this existing data.
 
-| File | Contents and use |
-| --- | --- |
-| `.daybox` | Full backup of the DayBox database, including schedules, Deck, home widgets, and screen settings. Use it to restore the same PC. DayBox makes at most one automatic backup per day and keeps the seven most recent successful backups. |
-| `.daybox-schedules` | Schedule-only transfer to another PC. It includes event text, times, D-Day, reminders, and monthly recurrence. Importing replaces schedules on the receiving PC and keeps its existing Deck and screen settings. |
+### Find automatic backups
 
-DayBox saves a local backup before restoring or importing schedules. Store full backups in a trusted location because they contain schedules and settings.
+- Once you have saved data, DayBox checks whether a backup is due at startup, every minute while running, and at exit. Open **Settings → 데이터** (Data) to check immediately and see the latest file under **자동 전체 백업** (Automatic full backup).
+- Paste `%LOCALAPPDATA%\DayBox\Backups\Automatic` into the File Explorer address bar to find files named `자동-YYYY-MM-DD.daybox`. DayBox creates at most one automatic backup per day and keeps the seven most recent successful backups.
+- Changes made after the day's backup are saved to the database immediately. To capture those changes in a file now, choose **전체 내보내기** (Export all data) in Data and pick a location.
+
+### Transfer data to another PC
+
+| What to transfer | On the sending PC | On the receiving PC |
+| --- | --- | --- |
+| **Schedules only** | Open **Settings → Data** and choose **일정 내보내기** (Export schedules) to save a `.daybox-schedules` file. | In Data, choose **일정 가져오기** (Import schedules) and select the file. This replaces its schedules and keeps its Deck, widget layouts, and screen settings. |
+| **Schedules and settings** | In Data, choose **전체 내보내기** (Export all data) to save a `.daybox` file. | In Data, choose **전체 가져오기** (Import all data) and select the file. This restores schedules, Deck, custom tabs, widget layouts, sticky notes, and screen settings. Use the same option to restore the original PC. |
+
+Export opens the Windows Save dialog, and Import opens the Windows Open dialog. Move the file with a USB drive or a shared folder. You can also copy an existing automatic `.daybox` backup and select it in **Import all data** or **Import schedules**. Review the scope before confirming. DayBox saves the receiving PC's prior state to `%LOCALAPPDATA%\DayBox\Backups` and provides **가져오기 전으로 되돌리기** (Undo import).
 
 Full backups omit Windows startup registration, WebView2 sign-in sessions, and the original files that Deck shortcuts point to. When moving recurring events, use versions that support recurrence on both PCs.
 

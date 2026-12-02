@@ -6,38 +6,8 @@
     <Grid>
     <Border x:Name="PanelFrame" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="14">
         <DockPanel Margin="12" LastChildFill="True">
-            <DockPanel x:Name="LayoutEditor" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8"
-                       KeyboardNavigation.TabNavigation="Cycle">
-                <TextBlock x:Name="LayoutNotice" DockPanel.Dock="Bottom" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
-                <Border DockPanel.Dock="Bottom" Margin="2,4,0,0" HorizontalAlignment="Left" CornerRadius="9"
-                        Background="{DynamicResource CardBrush}" Padding="6,2">
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="배경 불투명도" VerticalAlignment="Center" Margin="3,0,8,0" />
-                    <Slider x:Name="PanelOpacity" Width="105" Minimum="20" Maximum="100" TickFrequency="5"
-                            IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PanelOpacity_Changed"
-                            AutomationProperties.Name="배경 불투명도" />
-                    <TextBlock Text="{Binding Value, ElementName=PanelOpacity, StringFormat={}{0:0}%}"
-                               Width="42" Margin="6,0,0,0" VerticalAlignment="Center" />
-                </WrapPanel>
-                </Border>
-                <Button x:Name="CancelLayoutButton" DockPanel.Dock="Right" Content="취소" Click="CancelLayout_Click" />
-                <Button x:Name="ApplyLayoutButton" DockPanel.Dock="Right" Content="적용" Click="ApplyLayout_Click" Style="{DynamicResource PrimaryButton}" />
-                <Thumb x:Name="MovePanel" Cursor="SizeAll" AutomationProperties.Name="패널 이동">
-                    <Thumb.Template>
-                        <ControlTemplate TargetType="Thumb">
-                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource OutlineBrush}"
-                                    BorderThickness="1" CornerRadius="9" Padding="8,0" Margin="2">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource TextBrush}"
-                                          Data="M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3" Margin="0,0,6,0"/>
-                                    <TextBlock Text="패널 이동" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
-                        </ControlTemplate>
-                    </Thumb.Template>
-                </Thumb>
-            </DockPanel>
-            <DockPanel x:Name="PanelNavigation" DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+            <DockPanel x:Name="PanelNavigation">
                 <StackPanel x:Name="PanelTools" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Content="+" AutomationProperties.Name="탭 추가" ToolTip="탭 추가" Width="34" Padding="0" Click="AddUserTab_Click" />
                     <Button ToolTip="설정" AutomationProperties.Name="설정" Click="Settings_Click" Padding="8,6" MinWidth="34">
@@ -89,10 +59,52 @@
                 </StackPanel>
                 <StackPanel x:Name="UserTabStrip" Orientation="Horizontal" ClipToBounds="True" />
             </DockPanel>
+            <Canvas x:Name="LayoutEditor" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+                <DockPanel Width="{Binding ActualWidth, ElementName=PanelNavigation}"
+                           Height="{Binding ActualHeight, ElementName=PanelNavigation}">
+                    <Button x:Name="CancelLayoutButton" DockPanel.Dock="Right" Content="취소" Click="CancelLayout_Click" />
+                    <Button x:Name="ApplyLayoutButton" DockPanel.Dock="Right" Content="적용" Click="ApplyLayout_Click" Style="{DynamicResource PrimaryButton}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
+                        <TextBlock Text="불투명도" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Slider x:Name="PanelOpacity" Width="65" Minimum="20" Maximum="100" TickFrequency="5"
+                                IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PanelOpacity_Changed"
+                                AutomationProperties.Name="배경 불투명도" />
+                        <TextBlock Text="{Binding Value, ElementName=PanelOpacity, StringFormat={}{0:0}%}"
+                                   Width="35" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Thumb x:Name="MovePanel" Cursor="SizeAll" AutomationProperties.Name="패널 이동" ToolTip="패널 이동">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource OutlineBrush}"
+                                        BorderThickness="1" CornerRadius="9" Padding="6,0" Margin="2">
+                                    <DockPanel VerticalAlignment="Center">
+                                        <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource TextBrush}"
+                                              Data="M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3" Margin="0,0,5,0"/>
+                                        <TextBlock Text="패널 이동" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </DockPanel>
+                <TextBlock x:Name="LayoutNotice" Canvas.Top="{Binding ActualHeight, ElementName=PanelNavigation}"
+                           Width="{Binding ActualWidth, ElementName=PanelNavigation}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource ErrorBrush}" Background="{DynamicResource PanelBrush}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Canvas>
+            </Grid>
             <Grid x:Name="PanelPages">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                 <StackPanel x:Name="SettingsChrome" Visibility="Collapsed" Margin="4,0,4,8">
-                    <DockPanel Margin="0,0,0,7">
+                    <DockPanel Height="44" Margin="0,0,0,7">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <ContentControl x:Name="CalendarSettingsActions"/>
                             <WrapPanel x:Name="DeckToolbar">

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 
 namespace DayBox;
 
@@ -31,8 +32,8 @@ internal partial class ProductPanel
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         columns.ColumnDefinitions.Add(new ColumnDefinition());
         form.Children.Add(columns);
-        var (localCard, local, localActions) = DataCard("이 PC 백업·복원", DayBoxIcons.Database);
-        var (transferCard, transfer, transferActions) = DataCard("다른 PC와 일정 옮기기", DayBoxIcons.Upload);
+        var (localCard, local, localActions) = DataCard("전체 데이터", DayBoxIcons.Database);
+        var (transferCard, transfer, transferActions) = DataCard("일정만", DayBoxIcons.Calendar);
         Grid.SetRow(transferCard, 1);
         columns.ColumnDefinitions[1].Width = columns.ColumnDefinitions[2].Width = new GridLength(0);
         columns.SizeChanged += (_, e) =>
@@ -49,8 +50,8 @@ internal partial class ProductPanel
         var exported = DataFact(local, "최근 전체 백업");
         exported.Text = lastExportName ?? "내보낸 파일 없음";
         var scheduleCopy = DataCopy("");
-        localActions.Children.Add(DataAction("전체 백업 저장", DayBoxIcons.Download, () => Export(full: true)));
-        localActions.Children.Add(DataAction("전체 복원", DayBoxIcons.Refresh, () => PickBackup(full: true)));
+        localActions.Children.Add(DataAction("전체 내보내기", DayBoxIcons.Download, () => Export(full: true)));
+        localActions.Children.Add(DataAction("전체 가져오기", DayBoxIcons.Upload, () => PickBackup(full: true)));
         transfer.Children.Add(scheduleCopy);
         RefreshCounts();
         transferActions.Children.Add(DataAction("일정 내보내기", DayBoxIcons.Download, () => Export(full: false), primary: true));
@@ -59,7 +60,7 @@ internal partial class ProductPanel
         scope.Children.Add(DataCopy("이 PC에 하루 최대 1회 저장하며 최근 7개를 보관합니다."));
         scope.Children.Add(DataCopy(store.AutomaticBackupStatus));
         undo.Click += (_, _) => Undo();
-        DayBoxIcons.SetButtonLabel(undo, "복원 전 상태로 되돌리기", DayBoxIcons.Refresh);
+        DayBoxIcons.SetButtonLabel(undo, "가져오기 전으로 되돌리기", DayBoxIcons.Refresh);
         undo.Visibility = restoreUndo.HasValue ? Visibility.Visible : Visibility.Collapsed;
         scopeActions.Children.Add(undo);
         form.Children.Add(scopeCard);
@@ -83,11 +84,19 @@ internal partial class ProductPanel
             try
             {
                 if (full) Directory.CreateDirectory(store.LocalBackupDirectory);
-                var file = DayBoxFilePicker.Pick(full ? "이 PC 전체 백업 저장" : "일정 내보내기", DayBoxFilePicker.Mode.SaveFile,
-                    initial: full ? store.LocalBackupDirectory : null,
-                    suggestedName: $"DayBox-{(full ? "백업" : "일정")}-{DateTime.Now:yyyyMMdd-HHmmss}",
-                    extensions: [full ? ".daybox" : CalendarStore.ScheduleTransferExtension]);
-                if (file is null) return;
+                var extension = full ? CalendarStore.BackupExtension : CalendarStore.ScheduleTransferExtension;
+                var dialog = new SaveFileDialog
+                {
+                    Title = full ? "전체 내보내기" : "일정 내보내기",
+                    InitialDirectory = full ? store.LocalBackupDirectory : "",
+                    FileName = $"DayBox-{(full ? "백업" : "일정")}-{DateTime.Now:yyyyMMdd-HHmmss}",
+                    Filter = $"DayBox 파일 (*{extension})|*{extension}",
+                    DefaultExt = extension, AddExtension = true, OverwritePrompt = true
+                };
+                if (dialog.ShowDialog() != true) return;
+                var file = dialog.FileName;
+                if (!Path.GetExtension(file).Equals(extension, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"파일 이름에 {extension} 확장자를 사용하세요.");
                 var name = Path.GetFileName(file);
                 if (full)
                 {
@@ -95,7 +104,7 @@ internal partial class ProductPanel
                     lastExportName = exported.Text = name;
                 }
                 else store.ExportSchedules(file);
-                status.Text = full ? $"전체 백업을 저장했습니다. {name}" : $"일정 파일을 저장했습니다. {name}";
+                status.Text = full ? $"전체 데이터를 내보냈습니다. {name}" : $"일정을 내보냈습니다. {name}";
             }
             catch (Exception ex) when (CalendarStore.IsBackupError(ex)) { error.Text = $"내보내지 못했습니다. {ex.Message}"; }
         }
@@ -103,19 +112,26 @@ internal partial class ProductPanel
         void PickBackup(bool full)
         {
             error.Text = status.Text = "";
-            var file = DayBoxFilePicker.Pick(full ? "전체 복원 백업 선택" : "가져올 일정 파일 선택", DayBoxFilePicker.Mode.OpenFile,
-                initial: full && Directory.Exists(store.LocalBackupDirectory) ? store.LocalBackupDirectory : null,
-                extensions: full ? [".daybox"] : [CalendarStore.ScheduleTransferExtension, ".daybox"]);
-            if (file is null) return;
-
             try
             {
+                var extension = CalendarStore.ScheduleTransferExtension;
+                var backupExtension = CalendarStore.BackupExtension;
+                var dialog = new OpenFileDialog
+                {
+                    Title = full ? "전체 가져오기" : "일정 가져오기",
+                    InitialDirectory = full && Directory.Exists(store.LocalBackupDirectory) ? store.LocalBackupDirectory : "",
+                    Filter = full ? $"DayBox 전체 백업 (*{backupExtension})|*{backupExtension}" :
+                        $"DayBox 일정 및 백업 (*{extension};*{backupExtension})|*{extension};*{backupExtension}",
+                    CheckFileExists = true
+                };
+                if (dialog.ShowDialog() != true) return;
+                var file = dialog.FileName;
                 using var backup = store.OpenBackup(file);
                 if (!ConfirmBackup(backup, Path.GetFileName(file), full)) return;
                 var safety = store.RestoreBackup(backup, full);
                 restoreUndo = (safety, full);
                 undo.Visibility = Visibility.Visible;
-                status.Text = (full ? "전체 복원이 완료되었습니다." : "일정을 가져왔습니다. 달력과 Home의 오늘 일정에 반영됩니다.") +
+                status.Text = (full ? "전체 데이터를 가져왔습니다." : "일정을 가져왔습니다. 달력과 Home의 오늘 일정에 반영됩니다.") +
                     $"\n이전 데이터는 {Path.GetFileName(safety)}에 보관했습니다.";
                 RefreshAfterRestore(full);
             }
@@ -127,8 +143,8 @@ internal partial class ProductPanel
 
         void Undo()
         {
-            if (restoreUndo is not { } previous || !CalendarDialogs.Confirm("복원 전 상태로 되돌리기",
-                previous.Full ? "일정, Deck, 화면 설정을 마지막 복원 직전의 상태로 교체합니다." :
+            if (restoreUndo is not { } previous || !CalendarDialogs.Confirm("가져오기 전으로 되돌리기",
+                previous.Full ? "일정, Deck, 화면 설정을 마지막 가져오기 직전의 상태로 교체합니다." :
                     "일정을 마지막 가져오기 직전으로 되돌립니다. Deck과 홈 설정은 유지합니다.", "되돌리기", null)) return;
             error.Text = status.Text = "";
             try
@@ -137,7 +153,7 @@ internal partial class ProductPanel
                 store.RestoreBackup(backup, previous.Full);
                 restoreUndo = null;
                 undo.Visibility = Visibility.Collapsed;
-                status.Text = "가져오기·복원 이전 상태로 되돌렸습니다.";
+                status.Text = "가져오기 이전 상태로 되돌렸습니다.";
                 RefreshAfterRestore(previous.Full);
             }
             catch (Exception ex) when (CalendarStore.IsBackupError(ex))
@@ -221,7 +237,7 @@ internal partial class ProductPanel
     {
         var current = store.DataCounts();
         var form = new StackPanel { Margin = new Thickness(20) };
-        var title = full ? "전체 복원" : "일정 가져오기";
+        var title = full ? "전체 가져오기" : "일정 가져오기";
         var (window, _) = CalendarDialogs.CreateWindow(title, form, 530, null, Detail(name));
         DataFact(form, "백업 시각").Text = backup.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
         DataFact(form, "일정").Text = $"{current.Schedules} → {backup.Counts.Schedules}건";

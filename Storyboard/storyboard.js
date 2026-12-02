@@ -103,7 +103,7 @@ const scenarios = [
   ["deck","grid","Deck","버튼 실행과 편집","‘이전 자료’ 버튼으로 경로 오류를 확인하고 ‘Deck 편집’에서 버튼을 다시 지정하세요."],
   ["settings","tune","표시 설정","달력 외형과 배치","배경·글자·간격을 바꿔 미리 보고 적용하세요."],
   ["layout","move","패널 배치","위치 이동과 크기 조절","패널 헤더를 끌어 이동하고 테두리를 끌어 크기를 조절하세요. 적용하거나 Esc로 취소할 수 있습니다."],
-  ["data","database","데이터 관리","가져오기와 전체 복원","예제 백업을 선택해 복원 범위를 비교하거나 실제 시연용 백업 파일을 내려받으세요."]
+  ["data","database","데이터 관리","내보내기와 가져오기","전체 데이터와 일정을 각각 파일로 내보내거나 가져올 수 있습니다."]
 ];
 const coreTabs = [["home","home","Home","홈"],["calendar","calendar","Calendar","달력"],["deck","grid","Deck","실행 덱"]];
 
@@ -457,13 +457,9 @@ function userTabs() {
   return state.pages.map(page=>[page.id,"grid",page.name]);
 }
 function renderHead() {
-  if (editing) {
-    head.innerHTML = `<button type="button" class="quiet-button move-grip" data-drag="move">${icon("move")} 패널 이동</button><div class="layout-tools">${button("취소","layout-cancel","x")}${button("적용","layout-apply","check","action-button")}</div>`;
-    return;
-  }
   const tabs = [...coreTabs,...userTabs()];
   const pickerOpen = menu === "tabs" || menu === "all-tabs";
-  head.innerHTML = `<div class="panel-brand"><img src="assets/daybox-mark.svg" width="28" height="28" alt=""><span>DayBox</span></div>
+  head.innerHTML = `<div class="panel-nav-preview" ${editing ? "inert" : ""}><div class="panel-brand"><img src="assets/daybox-mark.svg" width="28" height="28" alt=""><span>DayBox</span></div>
   <div class="tab-strip"><div class="panel-tabs" role="tablist" aria-label="DayBox 탭">${tabs.map(([key,,title]) =>
     `<button id="tab-${key}" class="${["home","calendar","deck"].includes(key)?"core-tab":""}" role="tab" aria-selected="${scene === key}" aria-controls="panel-canvas" data-route="${key}" title="${esc(title)}">${esc(title)}</button>`).join("")}</div>
     ${iconButton("다른 탭","tab-picker","list",`id="tab-overflow" aria-controls="tab-picker" aria-expanded="${menu === "tabs"}" hidden`)}
@@ -478,7 +474,13 @@ function renderHead() {
   <form class="tab-picker" id="tab-picker" aria-label="${menu === "all-tabs" ? "모든 탭" : "다른 탭"}"${pickerOpen ? "" : " hidden"}>
     <input type="search" id="tab-search" aria-label="탭 검색" autocomplete="off" placeholder="탭 이름 검색">
     <div class="tab-results" id="tab-search-results"></div>
-  </form>`;
+  </form></div>
+  ${editing ? `<div class="layout-tools">
+    <button type="button" class="quiet-button move-grip" data-drag="move" aria-label="패널 이동" title="패널 이동">${icon("move")}<span>패널 이동</span></button>
+    <label class="layout-opacity"><span>배경 불투명도</span><input id="layout-opacity" type="range" aria-label="배경 불투명도" min="35" max="100" value="${state.prefs.opacity}"><output id="layout-opacity-output">${state.prefs.opacity}%</output></label>
+    ${button("적용","layout-apply","check","action-button")}${button("취소","layout-cancel","x")}
+  </div>` : ""}`;
+  $("layout-opacity")?.addEventListener("input",event=>{state.prefs.opacity=Number(event.target.value);updateAppearance();});
   updateTabOverflow();
 }
 const clockFormat = new Intl.DateTimeFormat("ko-KR", {hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
@@ -1003,12 +1005,12 @@ function renderData() {
   return `<div class="panel-page settings-page data-settings">
   ${settingsHeader("data","데이터 관리")}
   <div class="data-layout">
-    <section class="card data-card">${cardHeading("이 PC 백업·복원","database")}
+    <section class="card data-card">${cardHeading("전체 데이터","database")}
       <p>일정, Deck, 홈 위젯과 화면 설정을 함께 보관합니다.</p>
       ${dataFacts([["최근 전체 백업",last]])}
-      <div class="data-card-actions button-bar">${button("전체 백업 저장","backup-export","download","", 'data-full="true"')}${button("전체 복원","backup-import","reset","",'data-full="true"')}</div>
+      <div class="data-card-actions button-bar">${button("전체 내보내기","backup-export","download","quiet-button", 'data-full="true"')}${button("전체 가져오기","backup-import","upload","quiet-button",'data-full="true"')}</div>
     </section>
-    <section class="card data-card">${cardHeading("다른 PC와 일정 옮기기","upload")}
+    <section class="card data-card">${cardHeading("일정만","calendar")}
       <p>일정 ${state.events.length}건을 전송할 수 있습니다. 받는 PC의 Deck과 홈 설정은 유지됩니다.</p>
       <div class="data-card-actions button-bar">${button("일정 내보내기","backup-export","download","action-button")}${button("일정 가져오기","backup-import","upload")}</div>
     </section>
@@ -1016,7 +1018,7 @@ function renderData() {
       <p>Windows 앱이 이 PC에 하루 최대 1회 저장하며 최근 7개를 보관합니다.</p>
       ${feedback(dataFeedback)}
       <div class="data-card-actions button-bar">
-        ${rollbackSnapshot ? button("복원 전 상태로 되돌리기","restore-undo","reset") : ""}
+        ${rollbackSnapshot ? button("가져오기 전으로 되돌리기","restore-undo","reset") : ""}
         ${button("예제 일정","sample-backup")}
         ${button("예제 전체 백업","sample-backup",null,"",'data-full="true"')}
         ${button("손상 파일 시연","bad-backup","info")}
@@ -1121,8 +1123,7 @@ function widgetLayout(widgets,band,width,markups) {
       const peers=plans.filter(plan=>plan.autoHeight && plan.saved?.alignRow && plan.saved.y===saved.y);
       if(peers.length>1 && peers.every(plan=>plan.w===plan.saved.w)){
         const h=Math.max(...peers.map(plan=>plan.size.h));
-        const gap=widgetRowGap(band);
-        const displayHeight=h*(widgetRow+gap)-gap;
+        const displayHeight=Math.max(...peers.map(plan=>plan.size.displayHeight));
         const row=peers.map(plan=>({key:plan.key,x:plan.saved.x,w:plan.w,h,displayHeight,autoHeight:true,alignRow:true}));
         const separated=row.slice(1).every((plan,i)=>row[i].x+row[i].w<=plan.x);
         if(separated){
@@ -1644,6 +1645,7 @@ function updateAppearance() {
   const sample = $("calendar-settings-preview");
   if(sample)sample.innerHTML=calendarSettingsPreview(p);
   if ($("opacity-output")) $("opacity-output").textContent = `${p.opacity}%`;
+  if ($("layout-opacity-output")) $("layout-opacity-output").textContent = `${p.opacity}%`;
 }
 
 let layoutView = "home";
@@ -1727,6 +1729,7 @@ function updateTabOverflow() {
 function navigate(target, updateHash = true) {
   if (!scenarios.some(item=>item[0]===target) && !currentPage(target)) target = "home";
   const last = scene;
+  const layoutScroll = target === "layout" || (last === "layout" && target === layoutView) ? canvas.scrollTop : null;
   if (target !== last) {
     if(target!=="layout" && !(last==="layout" && target===layoutView))widgetDraft=null;
     deckDraft=null;
@@ -1734,7 +1737,7 @@ function navigate(target, updateHash = true) {
   if (editing && target !== "layout") finishLayout(false,false);
   if (target === "layout") {
     layoutView = ["home","calendar","deck"].includes(last) || standaloneWidgets.has(last) || currentPage(last) ? last : layoutView;
-    if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode};}
+    if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode,opacity:state.prefs.opacity};}
   }
   if (target !== last && target !== "layout" && last !== "layout") pageEdit = false;
   if (target === "settings" && last !== "settings") prefsDraft = clone(state.prefs);
@@ -1746,7 +1749,7 @@ function navigate(target, updateHash = true) {
   menu = "";
   if (updateHash) history.replaceState(null,"",`#${target}`);
   render();
-  if (target !== last) canvas.scrollTop = 0;
+  if (target !== last) canvas.scrollTop = layoutScroll ?? 0;
 }
 function finishLayout(apply, withNavigation = true) {
   if (!editing) return;
@@ -1757,6 +1760,7 @@ function finishLayout(apply, withNavigation = true) {
   } else {
     rect = fitBox(beforeEdit.rect);
     presetMode = beforeEdit.mode;
+    state.prefs.opacity = beforeEdit.opacity;
     if (withNavigation) notice("배치 변경을 취소했습니다.");
   }
   editing = false;
@@ -2178,16 +2182,31 @@ function dataStatus(text,kind="ok") {dataFeedback={text,kind};render();notice(te
 function scheduleTransfer({events,savedAt}) {
   return {format:"DayBox Storyboard Schedules",version:1,savedAt,events};
 }
-function exportBackup(full) {
+async function exportBackup(full) {
   const data=full ? snapshot() : scheduleTransfer({events:state.events,savedAt:new Date().toISOString()});
   const suffix=full ? "daybox-demo" : "daybox-schedules-demo";
   const name=`DayBox-${data.savedAt.slice(0,10)}-${data.savedAt.slice(11,19).replaceAll(":","")}.${suffix}`;
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
-  const link=document.createElement("a");
-  link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  const file=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const canChooseDestination=typeof window.showSaveFilePicker==="function" && location.protocol!=="file:";
+  if(canChooseDestination){
+    try {
+      const destination=await window.showSaveFilePicker({suggestedName:name});
+      const writer=await destination.createWritable();
+      await writer.write(file);
+      await writer.close();
+    } catch(error) {
+      if(error.name!=="AbortError")dataStatus("파일을 내보내지 못했습니다.","error");
+      return;
+    }
+  }else{
+    const url=URL.createObjectURL(file);
+    const link=document.createElement("a");
+    link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
   if(full){state.backup={name,date:data.savedAt};persist();}
-  dataStatus(full?"시연용 전체 백업 저장을 요청했습니다.":"시연용 일정 파일 내보내기를 요청했습니다.");
+  const scope=full?"전체 데이터":"일정";
+  dataStatus(canChooseDestination?`시연용 ${scope} 파일을 내보냈습니다.`:`시연용 ${scope} 파일 다운로드를 시작했습니다.`);
 }
 function validPrefs(p) {
   if(!p || !Object.hasOwn(themes,p.theme) || ![p.bg,p.dateColor,p.textColor].every(value=>value===null||isColor(value)))return false;
@@ -2267,7 +2286,7 @@ function offerRestore(data,name,transfer) {
 }
 function showRestore(data,name,transfer) {
   const stamp=new Date(data.savedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
-  const title=transfer ? "일정 가져오기" : "전체 복원";
+  const title=transfer ? "일정 가져오기" : "전체 가져오기";
   modal(title,esc(name),`<form class="restore-form">
     ${dataFacts([
       ["백업 시각",esc(stamp)],["일정",`${state.events.length} → ${data.events.length}건`],
@@ -2278,7 +2297,7 @@ function showRestore(data,name,transfer) {
     <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} ${title}</button></div></form>`,()=>{
       applyDemoBackup(data,transfer);
       dialog.close();
-      dataStatus(transfer?"일정을 가져왔습니다. 달력과 Home의 오늘 일정에 반영됩니다.":"일정·덱·화면 설정의 전체 복원을 완료했습니다.");
+      dataStatus(transfer?"일정을 가져왔습니다. 달력과 Home의 오늘 일정에 반영됩니다.":"전체 데이터를 가져왔습니다.");
   });
 }
 function applyDemoBackup(data,transfer) {
@@ -2338,7 +2357,7 @@ function undoRestore() {
     Object.assign(state,{deck:saved.deck,prefs:saved.prefs,pages:saved.pages});
     restoreLayout(saved.layout);
   }
-  rollbackSnapshot=null;persist();dataStatus("가져오기·복원 이전 상태로 되돌렸습니다.");
+  rollbackSnapshot=null;persist();dataStatus("가져오기 이전 상태로 되돌렸습니다.");
 }
 function changeCalendar(direction) {
   const date=at(calendarCursor);
@@ -2657,14 +2676,43 @@ function showAboutDayBox() {
 }
 function updateAboutDemo(phase) {
   updateDemoPhase=phase;
-  if(dialog.querySelector("#about-update-scenario"))showAboutDayBox();
+  if(dialog.open && dialog.querySelector(".startup-update"))showStartupUpdate();
+  else if(dialog.open && dialog.querySelector("#about-update-scenario"))showAboutDayBox();
+}
+function showStartupUpdate() {
+  const busy=["downloading","restarting"].includes(updateDemoPhase);
+  const manual=updateDemoPhase==="manual";
+  const finished=["applied","rollback"].includes(updateDemoPhase);
+  const status={
+    downloading:"다운로드 및 SHA-256 검증 중…", restarting:"DayBox를 다시 시작하는 중…",
+    corrupt:"파일을 검증하지 못했습니다. 현재 버전을 계속 사용할 수 있습니다.",
+    rollback:"새 버전을 시작하지 못해 이전 버전을 복구했습니다.", applied:`DayBox ${updateDemoOfferVersion} 업데이트를 완료했습니다.`
+  }[updateDemoPhase];
+  const title=finished ? "업데이트 결과" : "업데이트가 있습니다";
+  const version=`DayBox ${updateDemoOfferVersion} 프리뷰`;
+  const prompt=finished ? status : manual ? `새 버전 · ${version}` : `${version}로 업데이트할까요?`;
+  modal(`${mark("refresh")}${title}`, "", `<section class="startup-update">
+    <p ${finished ? 'role="status"' : ""}><strong>${prompt}</strong></p>
+    ${finished ? "" : `<p class="dialog-note">${manual ? "릴리스 페이지에서 Windows용 ZIP을 확인하세요." : "업데이트가 끝나면 DayBox가 다시 시작됩니다."}</p>`}
+    ${status && !finished ? `<p class="dialog-note" role="status">${status}</p>` : ""}
+    <div class="dialog-actions">
+      ${button(finished?"닫기":"나중에","close-dialog",null,"quiet-button",busy?"disabled":"autofocus")}
+      ${manual ? '<a class="action-button" href="https://github.com/ghminx/DayBox/releases" target="_blank" rel="noopener">릴리스 보기</a>' :
+        finished ? "" : button("업데이트","about-update-install",null,"action-button",busy?"disabled":"")}
+    </div></section>`, undefined, busy ? ()=>{} : undefined);
+  dialog.querySelector(".dialog-head button").disabled=busy;
 }
 function checkAboutDemo(manual) {
+  if(!manual && dialog.open)dialog.close();
   if(!manual && state.prefs.autoUpdate===false){updateAboutDemo("idle");return;}
   updateAboutDemo("checking");
-  setTimeout(()=>updateAboutDemo(updateDemoCase==="offline" ? (manual?"offline":"idle") :
-    updateDemoCase==="current" || updateDemoVersion===updateDemoOfferVersion ? "current" :
-    updateDemoCase==="manual"?"manual":"available"),280);
+  setTimeout(()=>{
+    const phase=updateDemoCase==="offline" ? (manual?"offline":"idle") :
+      updateDemoCase==="current" || updateDemoVersion===updateDemoOfferVersion ? "current" :
+      updateDemoCase==="manual"?"manual":"available";
+    updateAboutDemo(phase);
+    if(!manual && !dialog.open && (phase==="available" || phase==="manual"))showStartupUpdate();
+  },280);
 }
 function setSmartPreview(value) {
   smartPreview=value;
@@ -2700,6 +2748,7 @@ const actions={
     const started=appExited;
     hiddenPanel=false;appExited=false;render();
     notice(started?"DayBox를 다시 실행했습니다 · 시연":"패널을 표시했습니다.");
+    if(started)checkAboutDemo(false);
   },
   "tray-reconnect":()=>notice("DayBox를 바탕화면에 다시 연결했습니다 · 시연"),
   "tray-settings":()=>{actions["launch-daybox"]();showSettingsHub();},
