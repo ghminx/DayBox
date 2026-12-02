@@ -5,6 +5,8 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <Authors>ghmin</Authors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/daybox.ico</ApplicationIcon>
   </PropertyGroup>
@@ -16,5 +18,7 @@
     <Content Include="Assets/Fonts/NanumSquare*.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets/daybox.ico" />
     <None Update="Assets/Fonts/NanumSquare-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/third-party-notices.txt" Link="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

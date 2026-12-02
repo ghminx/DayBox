@@ -1,0 +1,33 @@
+DayBox Third-Party Notices
+
+.NET and WPF
+Copyright (c) .NET Foundation and Contributors. MIT License.
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+https://github.com/dotnet/wpf/blob/main/LICENSE.TXT
+The portable package provides the applicable runtime notices in the licenses folder.
+
+Microsoft.Data.Sqlite
+Copyright (c) .NET Foundation and Contributors. MIT License.
+https://github.com/dotnet/efcore/blob/main/LICENSE.txt
+
+SQLitePCLRaw
+Copyright (c) SourceGear, LLC. Apache License, Version 2.0.
+https://github.com/ericsink/SQLitePCL.raw
+https://www.apache.org/licenses/LICENSE-2.0
+
+SQLite
+Public domain.
+https://sqlite.org/copyright.html
+
+Microsoft Edge WebView2 SDK
+Copyright (C) Microsoft Corporation. All rights reserved.
+The portable package provides the SDK redistribution terms and notices in the licenses folder.
+https://www.nuget.org/packages/Microsoft.Web.WebView2
+
+Microsoft Windows SDK for .NET
+The portable package provides the SDK license terms in the licenses folder.
+https://aka.ms/WinSDKLicenseURL
+
+NanumSquare
+Copyright (c) 2016 NAVER Corporation. SIL Open Font License 1.1.
+See Assets/Fonts/NanumSquare-OFL.txt in the Windows app output.

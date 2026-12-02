@@ -387,11 +387,11 @@ function cardHeading(title, key, extra = "") {
 function pageHead(title, subtitle, actions = "") {
   return `<div class="page-top"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div><div class="button-bar">${actions}</div></div>`;
 }
-function modal(title, sub, content, submit, back) {
+function modal(title, sub, content, submit, back, closeLabel = "닫기") {
   if (!dialog.open) priorFocus = document.activeElement;
   modalSubmit = submit;
   modalBack = back;
-  dialog.innerHTML = `<div class="dialog-content"><header class="dialog-head"><div><h2 id="dialog-heading">${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${iconButton("닫기","close-dialog","x")}</header>${content}</div>`;
+  dialog.innerHTML = `<div class="dialog-content"><header class="dialog-head"><div><h2 id="dialog-heading">${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${iconButton(closeLabel,"close-dialog","x")}</header>${content}</div>`;
   if (!dialog.open) dialog.showModal();
   const initial = dialog.querySelector("[autofocus]") || dialog.querySelector("input:not([type=hidden]),select,textarea");
   initial?.focus();
@@ -2604,8 +2604,27 @@ function showSettingsHub() {
     button(`${mark(glyph)}<span class="setting-copy"><b>${title}</b><small>${detail}</small></span>${icon("right")}`,"hub-section",null,"card setting-link setting-nav-row",`data-tab="${tab}"`)).join("")}
     ${button(`${mark("sun")}<span class="setting-copy"><b>밝기 단축키</b><small>대상 화면과 올리기·내리기 키 설정</small></span>${icon("right")}`,"brightness-shortcuts",null,"card setting-link setting-nav-row")}
     <div class="card setting-link">${mark("monitor")}<div><b>Windows 로그인 시 시작</b><small>로그인 후 DayBox 자동 실행 · 시연</small></div>
-    ${button('<span aria-hidden="true"></span>',"startup-demo",null,"setting-switch",`role="switch" aria-checked="${!!state.prefs.startup}" aria-label="Windows 로그인 시 시작"`)}</div></div>
+    ${button('<span aria-hidden="true"></span>',"startup-demo",null,"setting-switch",`role="switch" aria-checked="${!!state.prefs.startup}" aria-label="Windows 로그인 시 시작"`)}</div>
+    ${button(`${mark("info")}<span class="setting-copy"><b>About DayBox</b><small>Version, developer, and license</small></span>${icon("right")}`,"about-daybox",null,"card setting-link setting-nav-row")}</div>
     <div class="dialog-actions">${button("완료","close-dialog","check","action-button")}</div>`);
+}
+function showAboutDayBox() {
+  const repository = "https://github.com/ghminx/DayBox";
+  modal("About DayBox", "Windows desktop dashboard", `<dl class="card about-details">
+    <div><dt>Version</dt><dd>0.1.0</dd></div>
+    <div><dt>Developer</dt><dd>ghmin</dd></div>
+    <div><dt>App License</dt><dd>MIT License</dd></div>
+    </dl><div class="about-links">
+    <a class="quiet-button" href="${repository}" target="_blank" rel="noopener">${icon("external")}GitHub</a>
+    <a class="quiet-button" href="${repository}/releases" target="_blank" rel="noopener">${icon("external")}Releases</a>
+    <a class="quiet-button" href="../LICENSE.txt" target="_blank" rel="noopener">${icon("external")}View License</a>
+    <a class="quiet-button" href="../docs/third-party-notices.txt" target="_blank" rel="noopener">${icon("external")}Third-Party Notices</a>
+    </div>`, undefined, () => {
+      showSettingsHub();
+      dialog.querySelector('[data-action="about-daybox"]').focus();
+    }, "Close");
+  dialog.querySelector(".dialog-content").lang = "en";
+  dialog.querySelector('[data-action="close-dialog"]').focus();
 }
 function setSmartPreview(value) {
   smartPreview=value;
@@ -2653,6 +2672,7 @@ const actions={
   },
   hide:()=>{hiddenPanel=true;menu="";render();notice("패널을 숨겼습니다. 작업 표시줄의 DayBox 아이콘을 누르면 복원됩니다.");},
   settings:showSettingsHub,
+  "about-daybox":showAboutDayBox,
   "choose-theme":({themeChoice},control)=>{
     state.prefs.theme=themeChoice;
     if(prefsDraft)prefsDraft.theme=themeChoice;

@@ -570,6 +570,12 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .setting-nav-row{width:100%;color:var(--text);text-align:left}
 .setting-nav-row:hover{border-color:var(--accent-border);background:var(--raised)}
 .setting-nav-row>svg{color:var(--soft);width:15px;height:15px}
+.about-details{display:grid;gap:8px;margin:0;padding:12px}
+.about-details>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.about-details dt{color:var(--soft);font-size:12px}
+.about-details dd{margin:0;font-weight:700}
+.about-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.about-links a{text-decoration:none;white-space:normal}
 .theme-setting{flex-wrap:wrap}
 .theme-picker button{font-size:12px;min-height:30px}
 .settings-page{min-height:100%;display:flex;flex-direction:column;gap:10px}

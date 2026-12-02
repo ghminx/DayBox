@@ -25,6 +25,7 @@
 - **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
 - **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
 - 릴리스에 동봉된 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.1.0-win-x64.zip' -Algorithm SHA256` 결과를 대조할 수 있음. 서명되지 않은 미리보기 빌드는 Windows 보안 정책에 따라 실행이 제한될 수 있음.
+- **설정 → About DayBox**에서 실행 중인 버전, 개발자, 앱 라이선스, GitHub와 릴리스 링크, 제3자 고지를 확인할 수 있음.
 
 ## 화면과 기능
 
@@ -83,3 +84,7 @@ dotnet run --project src/DayBox/DayBox.csproj
 
 - 대시보드와 실행 타일의 구성은 [PhoneBox](https://github.com/ersinkoc/phonebox), 달력의 날짜 중심 흐름은 CalendarTask를 참고함. [PhoneBox 원본 고지](docs/phonebox-v0.9.32/LICENSE.txt)
 - DayBox의 화면에 사용된 나눔스퀘어는 [폰트 라이선스](src/DayBox/Assets/Fonts/NanumSquare-OFL.txt)로 확인 가능함.
+
+## 라이선스
+
+DayBox는 [MIT License](LICENSE.txt)로 배포함. 포함된 라이브러리, 글꼴, 참고 이미지에는 각 원본 라이선스가 적용됨. [제3자 고지](docs/third-party-notices.txt) · [PhoneBox 참고 이미지 고지](docs/phonebox-v0.9.32/LICENSE.txt)

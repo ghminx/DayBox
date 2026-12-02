@@ -1,4 +1,8 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -166,6 +170,16 @@ internal partial class ProductPanel
         startup.Click += (_, _) => { LoginStartupRequested?.Invoke(); startup.IsChecked = IsLoginStartupEnabled; };
         AutomationProperties.SetName(startup, "Windows 로그인 시 시작");
         content.Children.Add(SettingsCard(SettingsRow("Windows 로그인 시 시작", "로그인 후 DayBox 자동 실행", DayBoxIcons.Monitor, startup)));
+        var about = new Button
+        {
+            Content = SettingsRow("About DayBox", "Version, developer, and license", DayBoxIcons.Info,
+                DayBoxIcons.Draw(DayBoxIcons.Right, 12, "MutedBrush")),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 9, 11, 9),
+            Margin = new Thickness(0, 0, 0, 7)
+        };
+        AutomationProperties.SetName(about, "About DayBox");
+        about.Click += (_, _) => ShowAboutDayBox(window);
+        content.Children.Add(about);
         content.Children.Add(error);
         var done = CalendarDialogs.DialogButton("완료", window.Close);
         DayBoxIcons.SetButtonLabel(done, "완료", DayBoxIcons.Check);
@@ -177,6 +191,64 @@ internal partial class ProductPanel
         {
             if (settingsSection == target) return;
             OpenSettingsSection(target);
+        }
+    }
+
+    private static void ShowAboutDayBox(Window owner)
+    {
+        const string repository = "https://github.com/ghminx/DayBox";
+        var body = new StackPanel { Margin = new Thickness(21, 14, 21, 16) };
+        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var (window, error) = CalendarDialogs.CreateWindow("About DayBox", scroll, 470, owner,
+            new TextBlock { Text = "Windows desktop dashboard", TextWrapping = TextWrapping.Wrap }, closeLabel: "Close");
+        window.Language = System.Windows.Markup.XmlLanguage.GetLanguage("en-US");
+
+        var assembly = typeof(ProductPanel).Assembly;
+        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+            ?? assembly.GetName().Version!.ToString(3);
+        var details = new StackPanel();
+        AddDetail("Version", version);
+        AddDetail("Developer", "ghmin");
+        AddDetail("App License", "MIT License");
+        body.Children.Add(SettingsCard(details));
+
+        var links = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+        AddLink("GitHub", repository);
+        AddLink("Releases", repository + "/releases");
+        AddLink("View License", Path.Combine(AppContext.BaseDirectory, "LICENSE.txt"));
+        AddLink("Third-Party Notices", Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices.txt"));
+        body.Children.Add(links);
+        body.Children.Add(error);
+        window.ShowDialog();
+
+        void AddDetail(string label, string value)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var valueText = new TextBlock { Text = value, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0) };
+            DockPanel.SetDock(valueText, Dock.Right);
+            row.Children.Add(valueText);
+            row.Children.Add(Detail(label));
+            details.Children.Add(row);
+        }
+
+        void AddLink(string label, string target)
+        {
+            var button = CalendarDialogs.DialogButton(label, () =>
+            {
+                try
+                {
+                    using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                    error.Visibility = Visibility.Collapsed;
+                }
+                catch (Win32Exception)
+                {
+                    error.Text = $"Could not open {label}.";
+                    error.Visibility = Visibility.Visible;
+                }
+            });
+            DayBoxIcons.SetButtonLabel(button, label, DayBoxIcons.External);
+            button.Margin = new Thickness(0, 0, 6, 6);
+            links.Children.Add(button);
         }
     }
 

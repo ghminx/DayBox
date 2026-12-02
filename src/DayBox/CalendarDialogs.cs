@@ -611,7 +611,7 @@ internal static class CalendarDialogs
     }
 
     internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner,
-        TextBlock? subtitle = null, int height = 0, int minWidth = 0, int minHeight = 0)
+        TextBlock? subtitle = null, int height = 0, int minWidth = 0, int minHeight = 0, string closeLabel = "닫기")
     {
         var resizable = height > 0;
         var window = new Window
@@ -643,8 +643,8 @@ internal static class CalendarDialogs
         DockPanel.SetDock(header, Dock.Top);
         body.Children.Add(header);
         var close = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Close, 12), Width = 33, Height = 33, Padding = new Thickness(0), IsCancel = true };
-        AutomationProperties.SetName(close, "닫기");
-        close.ToolTip = "닫기";
+        AutomationProperties.SetName(close, closeLabel);
+        close.ToolTip = closeLabel;
         close.Click += (_, _) => window.Close();
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
