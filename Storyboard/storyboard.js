@@ -202,7 +202,10 @@ const legacyHomeSlots = {
   clock:[0,0,2,4,0,3], agenda:[2,0,2,4,3,4], "weather-summary":[4,0,2,4,7,4],
   ai:[0,4,3,5,11,5], system:[3,4,3,5,16,5], favorites:[0,9,3,4,21,5], note:[3,9,3,4,26,4]
 };
-const tileColors = {"#bfa9ff":"라벤더","#9edcf5":"하늘","#b8f2d4":"민트","#ffd9ae":"살구","#ffbdcb":"로즈","#cbd0db":"실버","#8faefb":"블루","#dbc67d":"골드"};
+const tileColors = {
+  "#bfa9ff":"라벤더","#9edcf5":"하늘","#b8f2d4":"민트","#73c5bd":"청록","#ffd9ae":"살구",
+  "#ffbdcb":"로즈","#cbd0db":"실버","#8faefb":"블루","#dbc67d":"골드","#ee9e87":"코랄"
+};
 const systemPresets = {
   "메모장":["notepad.exe","notepad"],"계산기":["calc.exe","calculator"],"작업 관리자":["Taskmgr.exe","metrics"],"Windows Terminal":["wt.exe","terminal"]
 };
@@ -282,7 +285,7 @@ function defaults() {
   return {
     events:demoEvents.map(([id,date,title,time,notes,color])=>({id,date,title,time,notes,color,...(id==="e8"?{showDDay:true,reminder:3}:{})})),
     deck:demoDeck.map(([id,name,kind,icon,color,target,favorite,missing])=>({id,name,kind,icon,color,target,favorite,missing:!!missing})),
-    prefs:{theme:"system",opacity:100,bg:null,dateColor:null,textColor:null,font:"nanumsquare",dateSize:14,textSize:12,gap:4,weekStart:0,weeks:5,pastWeeks:1,today:true,weekend:true,view:"rolling",cols:4,homeWidgets:homeWidgets()},
+    prefs:{theme:"system",opacity:100,bg:null,dateColor:null,textColor:null,font:"nanumsquare",dateSize:14,textSize:12,gap:4,weekStart:0,weeks:5,pastWeeks:1,today:true,weekend:true,view:"rolling",cols:0,homeWidgets:homeWidgets()},
     pages:[], layout:null, backup:null
   };
 }
@@ -834,11 +837,15 @@ function audioCard() {
 }
 
 function renderDeckSettings() {
+  const columns = [["0","자동","columns"],...Array.from({length:6},(_,index)=>[String(index+1),`${index+1}열`,"columns"])];
   const editRows=deckDraft.items.map(item=>
     `<div class="deck-edit-cell" data-deck-id="${esc(item.id)}">${renderLaunchTile(item,"deck-item")}</div>`).join("");
   return `<div class="panel-page settings-page">
     ${settingsHeader("deck","Deck 설정",button("취소","deck-cancel","x")+button("적용","deck-apply","check","action-button"))}
-    <p class="deck-settings-help" id="deck-edit-help">파일·폴더·링크를 놓아 추가 · 타일을 끌어 순서 변경</p>
+    <div class="deck-settings-bar">
+      <p class="deck-settings-help" id="deck-edit-help">파일·폴더·링크를 놓아 추가 · 타일을 끌어 순서 변경</p>
+      ${choiceField("deck-cols","열 수",columns,String(deckDraft.cols))}
+    </div>
     <div class="deck-grid deck-board" id="deck-grid">${editRows}
       ${button("버튼 추가","deck-new","plus","deck-add-tile")}
     </div></div>`;
@@ -848,8 +855,11 @@ function settingsChoice(key,label,values,value,glyph) {
   return choiceField(`calendar-${key}`,label,Object.entries(values).map(([entry,text])=>[entry,text,glyph]),String(value),key);
 }
 function colorField(label,name,value) {
-  return `<label class="field hex-field"><span>${label}</span><span class="hex-control"><i class="hex-swatch" aria-hidden="true" style="background:${value}"></i>
-    <input type="text" name="${name}" value="${value}" inputmode="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required data-hex-color spellcheck="false"></span></label>`;
+  const key=`hex-${name}`;
+  return `<div class="field hex-field"><label for="${key}"><span>${label}</span></label><div class="hex-control">
+    <input type="color" class="hex-swatch" value="${value}" aria-label="${label} 팔레트">
+    <input type="text" id="${key}" name="${name}" value="${value}" inputmode="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required data-hex-color spellcheck="false">
+  </div></div>`;
 }
 function choiceField(key,label,items,value,name) {
   const [selected,text,glyph]=items.find(([entry])=>entry===value) || items[0];
@@ -1644,7 +1654,9 @@ function updateGeometry() {
   document.querySelectorAll("[data-action=preset]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.mode===presetMode)));
   const grid = $("deck-grid");
   if(grid){
-    const cols=deckColumnCount(canvas.clientWidth);
+    const capacity=deckColumnCount(canvas.clientWidth);
+    const preferred=deckDraft?.cols ?? state.prefs.cols;
+    const cols=preferred ? Math.min(preferred,capacity) : capacity;
     grid.style.setProperty("--cols",String(cols));
     if(deckDraft)grid.style.setProperty("--deck-add-span",String(cols-deckDraft.items.length%cols));
   }
@@ -1709,7 +1721,7 @@ function navigate(target, updateHash = true) {
   if (target === "settings" && last !== "settings") prefsDraft = clone(state.prefs);
   if (target !== "settings") prefsDraft = null;
   scene = target;
-  if(scene==="settings" && settingsTab==="deck" && !deckDraft)deckDraft={items:clone(state.deck)};
+  if(scene==="settings" && settingsTab==="deck" && !deckDraft)deckDraft={items:clone(state.deck),cols:state.prefs.cols};
   hiddenPanel = false;
   appExited = false;
   menu = "";
@@ -2046,10 +2058,9 @@ function updateTilePreview() {
   programOptions.querySelector("button").setAttribute("aria-pressed",String(automatic));
   $("program-icon-status").textContent=automatic ? (programIcon(target) ? "선택한 프로그램의 아이콘 · 시연" :
     target.trim() ? "아이콘을 읽을 수 없어 DayBox 기본 아이콘을 표시합니다 · 시연" : "프로그램을 고르면 아이콘을 미리 볼 수 있습니다.") : "";
-  if(isColor(color.value))color.closest(".hex-control").querySelector(".hex-swatch").style.backgroundColor=color.value;
   $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,target,icon:icon.value,color:color.value,image:image.value,autoIcon:automatic},"tile-preview");
   form.querySelectorAll("[data-action=choose-icon]").forEach(option=>option.setAttribute("aria-pressed",String(!automatic&&!image.value&&option.dataset.choice===icon.value)));
-  form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice===color.value)));
+  form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice.toLowerCase()===color.value.toLowerCase())));
 }
 function updateDeckKind(value) {
   const form=$("deck-form");
@@ -2076,6 +2087,9 @@ function applyChoice(field,value) {
       deckTargetDrafts.set(previous,{target:$("deck-target-value").value,name:name.dataset.suggested});
     }
     updateDeckKind(value);
+  }else if(input.id==="deck-cols"){
+    deckDraft.cols=Number(value);
+    updateGeometry();
   }else if(Object.hasOwn(audioDevices,input.id)){
     state.prefs[input.id]=value;
     persist();
@@ -2136,7 +2150,7 @@ function exportBackup(full) {
 }
 function validPrefs(p) {
   if(!p || !Object.hasOwn(themes,p.theme) || ![p.bg,p.dateColor,p.textColor].every(value=>value===null||isColor(value)))return false;
-  const bounds={opacity:[35,100],dateSize:[9,24],textSize:[9,22],gap:[0,9],weekStart:[0,1],weeks:[3,6],pastWeeks:[0,2],cols:[1,6]};
+  const bounds={opacity:[35,100],dateSize:[9,24],textSize:[9,22],gap:[0,9],weekStart:[0,1],weeks:[3,6],pastWeeks:[0,2],cols:[0,6]};
   return Object.entries(bounds).every(([key,[a,b]])=>Number.isInteger(p[key])&&p[key]>=a&&p[key]<=b)
     && ["nanumsquare","system","serif","mono"].includes(p.font) && ["rolling","month"].includes(p.view)
     && validWidgets(p.homeWidgets);
@@ -2802,7 +2816,7 @@ const actions={
     saveEvent("일정을 삭제했습니다.",agendaDate);
   },()=>editEvent(agendaDate,event));},
   launch:({id})=>launch(findDeck(id)),
-  "deck-apply":()=>{state.deck=deckDraft.items;persist();navigate("deck");notice("Deck 변경을 적용했습니다.");},
+  "deck-apply":()=>{state.deck=deckDraft.items;state.prefs.cols=deckDraft.cols;persist();navigate("deck");notice("Deck 변경을 적용했습니다.");},
   "deck-cancel":()=>{navigate("deck");notice("Deck 변경을 취소했습니다.");},
   "deck-new":()=>editDeckItem(),
   "deck-item":({id})=>editDeckItem(findDeck(id)),
@@ -2822,7 +2836,11 @@ const actions={
   "browse-deck-app":()=>$("deck-native-app").click(),
   "choose-icon":({choice})=>{const form=$("deck-form");form.elements.icon.value=choice;form.elements.autoIcon.value="false";delete form.elements.icon.dataset.suggested;form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
   "program-icon-auto":()=>{const form=$("deck-form");form.elements.autoIcon.value="true";form.elements.icon.value=deckKinds.app[1];form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
-  "choose-color":({choice})=>{$("deck-form").elements.color.value=choice;updateTilePreview();},
+  "choose-color":({choice})=>{
+    const hex=$("deck-form").elements.color;
+    hex.value=choice;
+    hex.dispatchEvent(new Event("input",{bubbles:true}));
+  },
   "clear-icon-image":()=>{$("deck-form").elements.image.value="";$("deck-image").value="";updateTilePreview();},
   "target-add":()=>{const rows=$("target-rows");if(rows.children.length<50)rows.insertAdjacentHTML("beforeend",projectRow());},
   "target-up":(_,control)=>{const row=control.closest(".project-row");row.previousElementSibling?.before(row);},
@@ -2925,9 +2943,15 @@ document.addEventListener("input",event=>{
     event.target.closest(".brightness-display").querySelector("output").textContent=`${display.level}%`;
   }
   if(event.target.id==="tab-search")renderPickerResults(event.target.value);
+  if(event.target.matches(".hex-swatch")){
+    const hex=event.target.nextElementSibling;
+    hex.value=event.target.value;
+    hex.dispatchEvent(new Event("input",{bubbles:true}));
+    return;
+  }
   if(event.target.matches("[data-hex-color]")){
     if(!isColor(event.target.value))return;
-    event.target.closest(".hex-control").querySelector(".hex-swatch").style.backgroundColor=event.target.value;
+    event.target.previousElementSibling.value=event.target.value;
   }
   if(scene==="settings"&&canvas.contains(event.target))updatePrefs(event.target);
   if(event.target.closest("#deck-form")&&["name","color"].includes(event.target.name))updateTilePreview();

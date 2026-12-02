@@ -41,6 +41,7 @@ internal sealed partial class CalendarStore
             if (!Equals(command.ExecuteScalar(), 3L)) return false;
             store.ReadPanelConfiguration();
             store.ReadHomeWidgets();
+            store.ReadDeckPreferences();
             store.ReadDeck();
             return true;
         }

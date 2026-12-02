@@ -418,23 +418,32 @@ static void DeckLayoutSavesAsOneTransaction(string folder)
 {
     var path = Path.Combine(folder, "deck-layout.db");
     using var store = new CalendarStore(path);
+    Check(store.ReadDeckPreferences().Columns == 0, "열 수가 저장되지 않은 덱은 자동 배치");
     var tile = new DeckEntry(0, "A", DeckAction.Url, "https://example.com/", "calendar", "#C8B8FF", true);
-    store.SaveDeckLayout([tile, tile with { Name = "B", Icon = "mail" }, tile with { Name = "C" }]);
+    store.SaveDeckLayout([tile, tile with { Name = "B", Icon = "mail" }, tile with { Name = "C" }], new(3));
     var original = store.ReadDeck();
     try
     {
-        store.SaveDeckLayout([original[1] with { Name = "임시 변경" }, original[0] with { Id = long.MaxValue }]);
+        store.SaveDeckLayout([original[1] with { Name = "임시 변경" }, original[0] with { Id = long.MaxValue }], new(6));
         throw new Exception("실행 버튼 저장 오류가 발생해야 함");
     }
     catch (InvalidOperationException) { }
-    Check(store.ReadDeck().SequenceEqual(original), "덱 일괄 저장 실패 시 편집과 삭제를 모두 롤백함");
-    store.SaveDeckLayout([original[1], original[0] with { Icon = "mic" }, tile with { Icon = "monitor", Name = "D" }]);
+    Check(store.ReadDeck().SequenceEqual(original) && store.ReadDeckPreferences().Columns == 3,
+        "덱 일괄 저장 실패 시 편집·삭제·열 수를 모두 유지함");
+    var backupPath = Path.Combine(folder, "deck-layout.daybox");
+    store.ExportBackup(backupPath);
+    store.SaveDeckLayout([original[1], original[0] with { Icon = "mic" }, tile with { Icon = "monitor", Name = "D" }], new(0));
     using var reopened = new CalendarStore(path);
     var saved = reopened.ReadDeck();
     Check(saved.Select(item => item.Name).SequenceEqual(["B", "A", "D"]) &&
           saved.Select(item => item.Icon).SequenceEqual(["mail", "mic", "monitor"]) &&
-          saved[0].Id == original[1].Id && saved[1].Id == original[0].Id,
-        "덱 버튼 추가·편집·삭제·재정렬과 아이콘이 한 번에 저장됨");
+          saved[0].Id == original[1].Id && saved[1].Id == original[0].Id && reopened.ReadDeckPreferences().Columns == 0,
+        "덱 버튼 추가·편집·삭제·재정렬·아이콘·자동 열 수가 한 번에 저장됨");
+    using var backup = reopened.OpenBackup(backupPath);
+    reopened.RestoreBackup(backup, full: false);
+    Check(reopened.ReadDeckPreferences().Columns == 0, "일정만 가져올 때 현재 덱 열 수 유지");
+    reopened.RestoreBackup(backup, full: true);
+    Check(reopened.ReadDeckPreferences().Columns == 3, "전체 백업에서 덱 열 수 복원");
 }
 
 static void Check(bool passed, string name)

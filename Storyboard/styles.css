@@ -437,6 +437,9 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .widget-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-bottom:10px;flex-wrap:wrap}
 .deck-board{padding:9px;border:1px dashed var(--outline);border-radius:12px;background:var(--ink)}
 .deck-settings-help{margin:0;color:var(--soft);font-size:11px}
+.deck-settings-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px}
+.deck-settings-bar .choice-field{flex:0 0 112px}
+.deck-settings-bar .choice-label{display:none}
 .deck-add-tile{grid-column:span var(--deck-add-span,1);align-self:stretch;min-height:52px;display:flex;align-items:center;justify-content:center;gap:7px;
   border:1px dashed var(--accent-border);border-radius:13px;background:var(--raised);color:var(--accent-ink);font-size:13px;font-weight:700}
 .deck-add-tile:hover{background:var(--accent-bg);border-color:var(--focus)}
@@ -537,12 +540,12 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .deck-icon-fields{display:flex;flex-direction:column}
 .icon-picker{display:grid;grid-template-columns:repeat(auto-fill,32px);gap:9px 5px;margin-block:auto;padding-block:6px}
 .icon-picker .icon-button{width:32px;height:32px}
-.swatch-picker{display:grid;grid-template-columns:repeat(4,25px);gap:5px;margin-bottom:6px}
+.swatch-picker{display:grid;grid-template-columns:repeat(5,22px);gap:5px;margin-bottom:6px}
 .deck-color-fields .hex-field{width:100%;min-width:0}
 .image-tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .image-tools{margin-top:7px}
 .icon-picker .icon-button[aria-pressed=true],.swatch[aria-pressed=true]{outline:2px solid var(--focus);outline-offset:1px}
-.swatch{width:25px;height:25px;border-radius:6px;border:1px solid var(--outline);background:var(--swatch)}
+.swatch{width:22px;height:22px;border-radius:5px;border:1px solid var(--outline);background:var(--swatch)}
 .upload-label{font-size:12px;display:grid;gap:4px;max-width:100%}
 .upload-label input{width:100%;min-width:0;color:var(--soft);font-size:12px;cursor:pointer}
 .upload-label input::file-selector-button{
@@ -1079,8 +1082,9 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .weather-footer a{white-space:nowrap;color:var(--accent-ink);text-decoration:underline}
 .hex-field{min-width:0}
 .hex-control{position:relative;display:block}
-.hex-control .hex-swatch{position:absolute;inset:50% auto auto 8px;width:16px;height:16px;transform:translateY(-50%);border:1px solid var(--outline);border-radius:4px}
-.hex-control input[data-hex-color]{padding-inline-start:31px;max-width:100%}
+.hex-control input.hex-swatch{position:absolute;inset:50% auto auto 3px;width:28px;height:29px;min-height:0;padding:5px;transform:translateY(-50%);border:0;background:transparent}
+.hex-control input.hex-swatch:hover{background:var(--accent-bg)}
+.hex-control input[data-hex-color]{padding-inline-start:35px;max-width:100%}
 .hex-control input[data-hex-color]:invalid{border-color:var(--rose)}
 
 @container widget (max-width:275px){

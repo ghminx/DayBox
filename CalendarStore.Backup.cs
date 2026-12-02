@@ -288,9 +288,9 @@ internal sealed partial class CalendarStore
         if (calendar.Weeks is < 2 or > 8 || calendar.PastWeeks < 0 || calendar.PastWeeks >= calendar.Weeks ||
             calendar.Gap is < 0 or > 10 || calendar.DateSize is < 9 or > 24 || calendar.EventSize is < 9 or > 22 ||
             !Enum.IsDefined(calendar.WeekStart) || string.IsNullOrWhiteSpace(calendar.Font) ||
-            !CalendarOptions.IsColor(calendar.DateColor) || !CalendarOptions.IsColor(calendar.EventColor) || !CalendarOptions.IsColor(calendar.CellColor) ||
-            ReadDeckPreferences().Columns is < 1 or > 6)
+            !CalendarOptions.IsColor(calendar.DateColor) || !CalendarOptions.IsColor(calendar.EventColor) || !CalendarOptions.IsColor(calendar.CellColor))
             throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
+        ReadDeckPreferences();
         ReadHomeWidgets();
         ReadTheme();
         ReadBrightnessShortcuts();

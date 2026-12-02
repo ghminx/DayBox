@@ -12,12 +12,16 @@ internal enum DeckAction { App, File, Folder, Url, Volume, Mute, Media, Project 
 internal sealed record DeckEntry(long Id, string Name, DeckAction Action, string Target, string Icon, string Color, bool Favorite,
     DeckTarget[]? LaunchTargets = null);
 
-internal sealed record DeckPreferences(int Columns = 4);
+internal sealed record DeckPreferences(int Columns = 0);
 
 internal sealed partial class CalendarStore
 {
-    public DeckPreferences ReadDeckPreferences() => ReadSetting("deck", new DeckPreferences());
-    public void SaveDeckPreferences(DeckPreferences value) => SaveSetting("deck", value);
+    public DeckPreferences ReadDeckPreferences()
+    {
+        var preferences = ReadSetting("deck", new DeckPreferences());
+        if (preferences.Columns is < 0 or > 6) throw new InvalidDataException("덱 열 수가 올바르지 않습니다.");
+        return preferences;
+    }
 
     public List<DeckEntry> ReadDeck()
     {
@@ -38,8 +42,9 @@ internal sealed partial class CalendarStore
 
     public void SaveDeckEntry(DeckEntry entry) => SaveDeckEntry(entry, null, null);
 
-    public void SaveDeckLayout(IReadOnlyList<DeckEntry> entries)
+    public void SaveDeckLayout(IReadOnlyList<DeckEntry> entries, DeckPreferences? preferences = null)
     {
+        if (preferences?.Columns is < 0 or > 6) throw new InvalidOperationException("덱 열 수가 올바르지 않습니다.");
         var editedIds = entries.Where(entry => entry.Id != 0).Select(entry => entry.Id).ToArray();
         if (editedIds.Distinct().Count() != editedIds.Length)
             throw new InvalidOperationException("중복된 실행 버튼을 저장할 수 없습니다.");
@@ -56,6 +61,7 @@ internal sealed partial class CalendarStore
             }
         foreach (var id in removed) DeleteDeckEntry(id, transaction);
         for (var index = 0; index < entries.Count; index++) SaveDeckEntry(entries[index], transaction, index);
+        if (preferences is not null) SaveSetting("deck", preferences, transaction);
         transaction.Commit();
     }
 

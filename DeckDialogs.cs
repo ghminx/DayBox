@@ -64,9 +64,8 @@ internal static class DeckDialogs
     ];
     private static readonly ColorChoice[] Colors =
     [
-        new("#BFA9FF", "라벤더"), new("#9EDCF5", "하늘"), new("#B8F2D4", "민트"),
-        new("#FFD9AE", "살구"), new("#FFBDCB", "로즈"), new("#CBD0DB", "실버"),
-        new("#8FAEFB", "블루"), new("#DBC67D", "골드")
+        new("#BFA9FF", "라벤더"), new("#9EDCF5", "하늘"), new("#B8F2D4", "민트"), new("#73C5BD", "청록"), new("#FFD9AE", "살구"),
+        new("#FFBDCB", "로즈"), new("#CBD0DB", "실버"), new("#8FAEFB", "블루"), new("#DBC67D", "골드"), new("#EE9E87", "코랄")
     ];
 
     private static readonly WindowsTool[] WindowsTools =
@@ -284,13 +283,14 @@ internal static class DeckDialogs
         DockPanel.SetDock(imageControls, Dock.Bottom);
         iconField.Children.Add(imageControls);
         iconField.Children.Add(iconGrid);
-        var colorGrid = new UniformGrid { Columns = 4, Width = 120, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5) };
+        var colorGrid = new UniformGrid { Columns = 5, Width = 130, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5) };
         AutomationProperties.SetName(colorGrid, "타일 색상 표");
         foreach (var option in Colors)
         {
-            var swatch = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(5), Background = ProductPanel.BrushFrom(option.Value) };
+            var swatch = new Border { Width = 19, Height = 19, CornerRadius = new CornerRadius(4), Background = ProductPanel.BrushFrom(option.Value) };
             var button = AppearanceButton(option.Label, swatch, () => { selectedColor = option.Value; RefreshAppearance(); });
-            button.MinWidth = button.MinHeight = button.Width = button.Height = 25;
+            button.MinWidth = button.MinHeight = button.Width = button.Height = 22;
+            button.Margin = new Thickness(0, 0, 0, 4);
             colorButtons.Add(option.Value, button);
             colorGrid.Children.Add(button);
         }

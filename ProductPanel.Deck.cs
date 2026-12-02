@@ -15,6 +15,7 @@ namespace DayBox;
 internal partial class ProductPanel
 {
     private List<DeckEntry>? deckDraft;
+    private int deckColumns;
     private int? draggingDeckTile;
     private int? droppingDeckTile;
     private readonly DispatcherTimer homeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -28,6 +29,8 @@ internal partial class ProductPanel
     private void InitializeDeckAndHome()
     {
         homeWidgets = store.ReadHomeWidgets();
+        DeckColumnPicker.ItemsSource = new[] { "자동", "1열", "2열", "3열", "4열", "5열", "6열" };
+        DeckColumnPicker.SelectionChanged += (_, _) => { if (manageDeck) UpdateDeckAndHomeLayout(); };
         DeckTiles.PreviewDragOver += DeckExternalDragOver;
         DeckTiles.PreviewDragLeave += (_, _) => DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
         DeckTiles.PreviewDrop += DeckExternalDrop;
@@ -104,7 +107,9 @@ internal partial class ProductPanel
 
     private void UpdateDeckAndHomeLayout()
     {
-        var columns = Math.Max(1, (int)((ActualWidth - 44) / 136));
+        var capacity = Math.Max(1, (int)((ActualWidth - 44) / 136));
+        var preferred = manageDeck ? DeckColumnPicker.SelectedIndex : deckColumns;
+        var columns = preferred > 0 ? Math.Min(preferred, capacity) : capacity;
         if (DeckTiles.ColumnDefinitions.Count != columns) ArrangeDeckTiles(columns);
     }
 
@@ -205,13 +210,14 @@ internal partial class ProductPanel
 
     private void RenderDeck()
     {
+        if (!manageDeck) deckColumns = store.ReadDeckPreferences().Columns;
         UpdateDeckAndHomeLayout();
         var entries = deckDraft ?? store.ReadDeck();
         EmptyDeck.Visibility = entries.Count == 0 && !manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTitle.Text = manageDeck ? "Deck 설정" : "Deck";
         DeckTitle.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckSettingsButton.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
-        DeckEditHint.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
+        DeckEditToolbar.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckHeader.Visibility = manageDeck ? Visibility.Collapsed : Visibility.Visible;
         DeckBoardOutline.Visibility = manageDeck ? Visibility.Visible : Visibility.Collapsed;
         DeckTiles.AllowDrop = manageDeck;
@@ -474,7 +480,8 @@ internal partial class ProductPanel
     {
         DeckNotice.Text = "";
         DeckNotice.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
-        if (deckDraft is { } entries && CalendarDialogs.TrySave(DeckNotice, () => store.SaveDeckLayout(entries)))
+        if (deckDraft is { } entries && CalendarDialogs.TrySave(DeckNotice,
+                () => store.SaveDeckLayout(entries, new DeckPreferences(DeckColumnPicker.SelectedIndex))))
             SelectPanelTab(PanelTab.Deck);
     }
 
@@ -482,7 +489,11 @@ internal partial class ProductPanel
 
     internal void OpenDeckSettings()
     {
-        deckDraft ??= store.ReadDeck();
+        if (deckDraft is null)
+        {
+            deckDraft = store.ReadDeck();
+            DeckColumnPicker.SelectedIndex = store.ReadDeckPreferences().Columns;
+        }
         manageDeck = true;
         ShowPage(DeckPage, SettingsSection.Deck);
     }
