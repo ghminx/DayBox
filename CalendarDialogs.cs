@@ -21,7 +21,8 @@ internal static class CalendarDialogs
     {
         var form = new StackPanel { Margin = new Thickness(18) };
         var dateLabel = new TextBlock { Text = day.ToString("M월 d일 dddd", Korean) };
-        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", form, 470, owner, dateLabel);
+        var content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var (window, error) = CreateWindow(item is null ? "일정 추가" : "일정 수정", content, 470, owner, dateLabel);
         var allDay = new CheckBox { Content = "종일", IsChecked = item?.AllDay ?? true, Margin = new Thickness(0, 6, 0, 8) };
         var start = item?.Start ?? day;
         var end = item?.End ?? day.AddDays(1);
@@ -44,6 +45,27 @@ internal static class CalendarDialogs
         times.Container.Visibility = allDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         allDay.Checked += (_, _) => times.Container.Visibility = Visibility.Collapsed;
         allDay.Unchecked += (_, _) => times.Container.Visibility = Visibility.Visible;
+        var monthly = new CheckBox { Content = "매달 같은 날짜에 반복", IsChecked = item?.RepeatMonthly == true, Margin = new Thickness(0, 6, 0, 4) };
+        form.Children.Add(monthly);
+        var repeatOptions = new StackPanel();
+        var repeatUntil = new DatePicker { SelectedDate = item?.RepeatUntil, Language = XmlLanguage.GetLanguage("ko-KR") };
+        AddField(repeatOptions, "반복 종료일 (선택)", repeatUntil);
+        var repeatHint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        repeatHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        repeatOptions.Children.Add(repeatHint);
+        form.Children.Add(repeatOptions);
+        monthly.Checked += (_, _) => UpdateRepeat();
+        monthly.Unchecked += (_, _) => UpdateRepeat();
+        startDate.SelectedDateChanged += (_, _) => UpdateRepeat();
+        UpdateRepeat();
+
+        void UpdateRepeat()
+        {
+            repeatOptions.Visibility = monthly.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            var frequency = startDate.SelectedDate is { } date ? $"매달 {date.Day}일에 표시합니다. " : "";
+            repeatHint.Text = frequency + "해당 날짜가 없는 달은 말일에 표시합니다. 수정·삭제는 반복 일정 전체에 적용됩니다.";
+        }
+
         var dday = new CheckBox { Content = "D-Day 표시", IsChecked = item?.ShowDDay == true, Margin = new Thickness(0, 8, 0, 4) };
         form.Children.Add(dday);
         var reminder = new ComboBox();
@@ -125,14 +147,21 @@ internal static class CalendarDialogs
                 endsAt += to.ToTimeSpan();
             }
             if (endsAt <= startsAt) { error.Text = "종료는 시작보다 늦어야 합니다."; return; }
-            if (TrySave(error, () => store.SaveSchedule(new Schedule(item?.Id ?? 0, title, allDay.IsChecked == true, startsAt, endsAt, dday.IsChecked == true, SelectedReminder()))))
+            var last = monthly.IsChecked == true ? repeatUntil.SelectedDate : null;
+            if (last is { } date && date < startsAt.Date)
+            {
+                error.Text = "반복 종료일은 시작일 이후로 선택하세요.";
+                return;
+            }
+            if (TrySave(error, () => store.SaveSchedule(new Schedule(item?.Id ?? 0, title, allDay.IsChecked == true,
+                    startsAt, endsAt, dday.IsChecked == true, SelectedReminder(), monthly.IsChecked == true, last))))
                 window.DialogResult = true;
         });
         if (item is not null)
         {
             var delete = DialogButton("삭제", () =>
             {
-                if (Confirm("일정 삭제", "이 일정을 삭제할까요?", "삭제", window) &&
+                if (Confirm("일정 삭제", item.RepeatMonthly ? "반복 일정 전체를 삭제할까요?" : "이 일정을 삭제할까요?", "삭제", window) &&
                     TrySave(error, () => store.DeleteSchedule(item.Id))) window.DialogResult = true;
             });
             delete.SetResourceReference(Control.ForegroundProperty, "ErrorBrush");
@@ -269,6 +298,7 @@ internal static class CalendarDialogs
                 }
                 var period = item.AllDay ? item.End > item.Start.AddDays(1) ? $"{item.Start:M/d}–{item.End.AddDays(-1):M/d}" : "" :
                     $"{item.Start:M/d HH:mm} – {item.End:M/d HH:mm}";
+                if (item.RepeatMonthly) period = period.Length == 0 ? "매달 반복" : $"{period} · 매달 반복";
                 if (period.Length != 0)
                 {
                     var detail = new TextBlock { Text = period, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
@@ -285,7 +315,10 @@ internal static class CalendarDialogs
                     button.SetResourceReference(Control.BorderBrushProperty, "FocusBrush");
                     button.Loaded += (_, _) => { button.BringIntoView(); Keyboard.Focus(button); };
                 }
-                button.Click += (_, _) => { if (Edit(store, day, item, window)) Refresh(); };
+                button.Click += (_, _) =>
+                {
+                    if (store.FindSchedule(item.Id) is { } saved && Edit(store, day, saved, window)) Refresh();
+                };
                 list.Children.Add(button);
             }
         }

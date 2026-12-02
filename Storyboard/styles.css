@@ -1121,6 +1121,8 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .cal-event-dday{flex:none;white-space:pre;color:var(--accent-ink);font-weight:700}
 .event-display-settings{display:grid;gap:8px;margin-top:11px;padding-top:11px;border-top:1px solid var(--outline)}
 .event-alert-time{margin:0}
+.event-repeat-options{display:grid;gap:4px}
+.event-repeat-hint{margin:0}
 .event-alert-preview{justify-self:start}
 .event-alert-demo{position:fixed;inset:auto;margin:0;width:min(320px,calc(100vw - 24px));padding:10px 12px;
   border:1px solid var(--outline);border-radius:12px;background:var(--raised);color:var(--text);box-shadow:0 12px 36px var(--shadow)}

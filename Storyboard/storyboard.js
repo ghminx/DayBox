@@ -417,8 +417,27 @@ function dateLabel(key, withDay = true) {
   const date = at(key);
   return `${date.getMonth()+1}월 ${date.getDate()}일${withDay ? ` ${days[date.getDay()]}` : ""}`;
 }
+function monthlyDates(event, from, through) {
+  if(event.repeatUntil && event.repeatUntil<through)through=event.repeatUntil;
+  const month=at(from<event.date ? event.date : from);
+  month.setDate(1);
+  const day=at(event.date).getDate();
+  const dates=[];
+  for(;month.getFullYear()<=9999 && keyDate(month)<=through;month.setMonth(month.getMonth()+1)){
+    const lastDay=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+    const occurrence=plusDays(month,Math.min(day,lastDay)-1);
+    const key=keyDate(occurrence);
+    if(key>=from && key>=event.date && key<=through)dates.push(key);
+  }
+  return dates;
+}
 function eventsFor(key) {
-  return state.events.filter(event=>event.date<=key && (event.endDate||event.date)>=key &&
+  return state.events.flatMap(event=>{
+    if(!event.repeatMonthly)return [event];
+    const days=(Date.parse(event.endDate||event.date)-Date.parse(event.date))/86400000;
+    return monthlyDates(event,keyDate(plusDays(at(key),-days)),key).map(date=>
+      ({...event,date,endDate:keyDate(plusDays(at(date),days))}));
+  }).filter(event=>event.date<=key && (event.endDate||event.date)>=key &&
     !(event.date!==key && event.endDate===key && event.endTime==="00:00"))
     .sort((a,b)=>(a.time || "00:00").localeCompare(b.time || "00:00"));
 }
@@ -755,10 +774,10 @@ function calendarEventLabel(event) {
   return countdown ? `<span class="cal-event-line"><span class="cal-event-title">${esc(event.title)}</span><span class="cal-event-dday"> - ${countdown}</span></span>` : esc(event.title);
 }
 
-function alertPreview(form) {
+function alertPreview(form,date) {
   const choice=form.elements.reminder.value;
   const daily=form.elements.allDay.checked;
-  const date=form.elements.startDate.value, time=daily?"09:00":form.elements.time.value;
+  const time=daily?"09:00":form.elements.time.value;
   if(choice==="0" || !date || !time) return "";
   const offset = choice==="7" ? 1440 : ({2:5,3:10,4:30,5:60}[choice] ?? 0);
   const stamp=Date.parse(date+"T"+time+":00Z") - offset*60000;
@@ -1754,7 +1773,7 @@ function openDay(date,matchId=null) {
   });
   const list = eventsFor(date);
   modal(dateLabel(date),`일정 ${list.length}건`,`
-    <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
+    <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}${event.repeatMonthly ? "<small>매달 반복</small>" : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
     <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`);
   (dialog.querySelector(".search-match") || dialog.querySelector(".day-agenda-row, [data-action=event-new]")).focus();
 }
@@ -1767,7 +1786,8 @@ function searchCalendar() {
     const keyword=String(data.get("keyword")).trim();
     const matches=keyword ? state.events.map(event=>{
       const text=[event.title,event.notes].filter(Boolean).join(" ");
-      return {event,text,index:text.toLowerCase().indexOf(keyword.toLowerCase())};
+      const upcoming=event.repeatMonthly ? monthlyDates(event,demoDate,keyDate(plusDays(at(demoDate),92)))[0] : null;
+      return {event:upcoming?{...event,date:upcoming}:event,text,index:text.toLowerCase().indexOf(keyword.toLowerCase())};
     }).filter(match=>match.index!==-1).sort((a,b)=>b.event.date.localeCompare(a.event.date) ||
       (a.event.time??"").localeCompare(b.event.time??"")) : [];
     dialog.querySelector("[data-search-count]").textContent=!keyword ? "검색어를 입력하세요." : matches.length ?
@@ -1775,24 +1795,25 @@ function searchCalendar() {
     dialog.querySelector(".calendar-search-results").innerHTML=matches.map(({event,text,index})=>{
       const end=index+keyword.length;
       const snippet=`${index>30?"…":""}${esc(text.slice(Math.max(0,index-30),index))}<mark>${esc(text.slice(index,end))}</mark>${esc(text.slice(end,end+60))}${end+60<text.length?"…":""}`;
-      return `<button type="button" class="quiet-button calendar-search-result" data-action="calendar-search-select" data-id="${esc(event.id)}">
+      return `<button type="button" class="quiet-button calendar-search-result" data-action="calendar-search-select" data-id="${esc(event.id)}" data-date="${event.date}">
         <small>${esc(event.date)} · ${esc(event.time || "종일")}</small><span>${snippet}</span></button>`;
     }).join("");
   });
 }
 
-function selectCalendarSearchResult(id) {
+function selectCalendarSearchResult(id,date) {
   const event=findEvent(id);
   if(!event)return;
+  date ??=event.date;
   calendarSearchMatch=id;
-  calendarCursor=selectedDay=event.date;
+  calendarCursor=selectedDay=date;
   dialog.close();
   render();
   const cell=canvas.querySelector(".cal-cell.selected");
   cell?.scrollIntoView({block:"nearest"});
   const result=cell?.querySelector(".cal-event.search-match");
   if(result?.getClientRects().length)cell.focus({preventScroll:true});
-  else openDay(event.date,id);
+  else openDay(date,id);
 }
 function confirmDelete(title,name,remove,back) {
   modal(title,esc(name),`<form><div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="danger-button">삭제</button></div></form>`,remove,back);
@@ -1812,6 +1833,7 @@ function saveEvent(message, agendaDate, eventId) {
 }
 function editEvent(agendaDate,event) {
   const date=event?.date ?? agendaDate;
+  const occurrence=event?.repeatMonthly ? eventsFor(agendaDate).find(item=>item.id===event.id) : null;
   const reminderChoice=(allDay,value)=>choiceField("event-reminder","알림",
     alertOptions[allDay?"allDay":"timed"].map(([key,label])=>[key,label,"clock"]),value,"reminder");
   const finish=at(date);
@@ -1828,6 +1850,11 @@ function editEvent(agendaDate,event) {
     <div class="form-grid" data-event-times ${event?.time?"":"hidden"}>
       ${field("시작 시각",`<input name="time" type="time" value="${event?.time || "09:00"}">`)}
       ${field("종료 시각",`<input name="endTime" type="time" value="${event?.endTime || defaultEndTime}">`)}
+    </div>
+    ${check("매달 같은 날짜에 반복","repeatMonthly",event?.repeatMonthly)}
+    <div class="event-repeat-options" ${event?.repeatMonthly?"":"hidden"}>
+      ${field("반복 종료일 (선택)",`<input name="repeatUntil" type="date" value="${esc(event?.repeatUntil)}">`)}
+      <p class="dialog-note event-repeat-hint"></p>
     </div>
     <div class="event-display-settings">
       ${check("D-Day 표시","showDDay",event?.showDDay===true)}
@@ -1854,7 +1881,9 @@ function editEvent(agendaDate,event) {
       $("event-error").textContent="종료는 시작보다 늦어야 합니다.";
       return;
     }
-    const entry={id:event?.id||id(),date:startDate,endDate,title,time,endTime,notes:"",color:color(event?.color),showDDay:data.has("showDDay"),reminder:Number(data.get("reminder"))};
+    const repeatMonthly=data.has("repeatMonthly"), repeatUntil=repeatMonthly?data.get("repeatUntil")||null:null;
+    if(repeatUntil && repeatUntil<startDate){$("event-error").textContent="반복 종료일은 시작일 이후로 선택하세요.";return;}
+    const entry={id:event?.id||id(),date:startDate,endDate,title,time,endTime,notes:"",color:color(event?.color),showDDay:data.has("showDDay"),reminder:Number(data.get("reminder")),repeatMonthly,repeatUntil};
     if (event) state.events[state.events.indexOf(event)]=entry;
     else state.events.push(entry);
     saveEvent(event ? "일정을 수정했습니다." : "일정을 추가했습니다.",agendaDate,entry.id);
@@ -1863,8 +1892,20 @@ function editEvent(agendaDate,event) {
   const preview=form.querySelector(".event-alert-preview");
   const demo=form.querySelector(".event-alert-demo");
   const summary=form.querySelector(".event-alert-time");
+  const repeat=form.querySelector(".event-repeat-options");
+  const repeatHint=form.querySelector(".event-repeat-hint");
+  function previewDate(){
+    const start=form.elements.startDate.value;
+    return occurrence && start===event.date && form.elements.repeatMonthly.checked ? occurrence.date : start;
+  }
+  function updateRepeat(){
+    repeat.hidden=!form.elements.repeatMonthly.checked;
+    const date=form.elements.startDate.value;
+    const day=date ? at(date).getDate() : "";
+    repeatHint.textContent=(day?`매달 ${day}일에 표시합니다. `:"")+"해당 날짜가 없는 달은 말일에 표시합니다. 수정·삭제는 반복 일정 전체에 적용됩니다.";
+  }
   function updateAlert() {
-    const when=alertPreview(form);
+    const when=alertPreview(form,previewDate());
     summary.textContent=when?when+"에 알려줍니다.":"";
     summary.hidden=preview.hidden=!when;
     if(demo.matches(":popover-open"))demo.hidePopover();
@@ -1876,11 +1917,14 @@ function editEvent(agendaDate,event) {
     updateAlert();
   });
   form.addEventListener("change",event=>{
-    if(["reminder","startDate","time"].includes(event.target.name))updateAlert();
+    if(["reminder","repeatMonthly","startDate","time"].includes(event.target.name))updateAlert();
+    if(["repeatMonthly","startDate"].includes(event.target.name))updateRepeat();
+    if(["repeatMonthly","repeatUntil","startDate"].includes(event.target.name))
+      form.querySelector(".event-error").textContent="";
   });
   preview.addEventListener("click",()=>{
     demo.querySelector("strong").textContent=form.elements.title.value.trim().split("\n")[0]||"일정 알림";
-    const date=dateLabel(form.elements.startDate.value,false);
+    const date=dateLabel(previewDate(),false);
     demo.querySelector(".event-alert-start").textContent=form.elements.allDay.checked
       ? `${date} · 종일` : `${date} ${form.elements.time.value}`;
     demo.showPopover();
@@ -1892,9 +1936,10 @@ function editEvent(agendaDate,event) {
   form.querySelector(".event-alert-open")?.addEventListener("click",()=>{
     demo.hidePopover();
     if (scene !== "calendar") navigate("calendar");
-    selectCalendarSearchResult(event.id);
+    selectCalendarSearchResult(event.id,occurrence?.date);
   });
   updateAlert();
+  updateRepeat();
 }
 function editDeckItem(item) {
   const kind=item?.kind || "app";
@@ -2205,6 +2250,8 @@ function offerRestore(data,name,transfer) {
   const validDate=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&keyDate(at(value))===value;
   if(!valid(data.events,item=>strings(item,["id","date","title","time","notes"])&&validDate(item.date)&&isColor(item.color)
     && (item.showDDay===undefined || typeof item.showDDay==="boolean")
+    && (item.repeatMonthly===undefined || typeof item.repeatMonthly==="boolean")
+    && (item.repeatUntil==null || item.repeatMonthly===true && validDate(item.repeatUntil) && item.repeatUntil>=item.date)
     && (item.reminder===undefined || Number.isInteger(item.reminder) && alertOptions[item.time?"timed":"allDay"].some(([value])=>Number(value)===item.reminder))
     && (item.endDate===undefined || validDate(item.endDate)&&item.endDate>=item.date)
     && (item.endTime===undefined || item.endTime==="" || /^([01]\d|2[0-3]):[0-5]\d$/.test(item.endTime)))
@@ -2803,11 +2850,11 @@ const actions={
   "calendar-next":()=>changeCalendar(1),
   "calendar-today":()=>{calendarCursor=demoDate;selectedDay=demoDate;render();},
   "calendar-search":searchCalendar,
-  "calendar-search-select":({id})=>selectCalendarSearchResult(id),
+  "calendar-search-select":({id,date})=>selectCalendarSearchResult(id,date),
   "day-list":({date})=>openDay(date,date===selectedDay ? calendarSearchMatch : null),
   "event-new":({date})=>editEvent(date),
   "event-edit":({id,agendaDate})=>{const event=findEvent(id);if(event)editEvent(agendaDate,event);},
-  "event-remove":({id,agendaDate})=>{const event=findEvent(id);if(event)confirmDelete("일정을 삭제할까요?",event.title,()=>{
+  "event-remove":({id,agendaDate})=>{const event=findEvent(id);if(event)confirmDelete(event.repeatMonthly?"반복 일정 전체를 삭제할까요?":"일정을 삭제할까요?",event.title,()=>{
     state.events=state.events.filter(item=>item.id!==id);
     saveEvent("일정을 삭제했습니다.",agendaDate);
   },()=>editEvent(agendaDate,event));},

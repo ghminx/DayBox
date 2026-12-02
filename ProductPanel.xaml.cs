@@ -245,9 +245,9 @@ internal partial class ProductPanel : UserControl
         if (CalendarDialogs.Search(store, Window.GetWindow(this)) is { } item) FocusSchedule(item);
     }
 
-    internal void OpenScheduleFromReminder(long scheduleId)
+    internal void OpenScheduleFromReminder(long scheduleId, DateTime occurrenceStart)
     {
-        if (store.FindSchedule(scheduleId) is not { } item) return;
+        if (store.FindSchedule(scheduleId)?.OccurrenceAt(occurrenceStart) is not { } item) return;
         SelectPanelTab(PanelTab.Calendar);
         if (CalendarPage.Visibility == Visibility.Visible) FocusSchedule(item, focusEntry: false);
     }

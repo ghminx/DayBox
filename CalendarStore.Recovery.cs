@@ -33,7 +33,7 @@ internal sealed partial class CalendarStore
             command.CommandText = "PRAGMA application_id";
             if (!Equals(command.ExecuteScalar(), (long)ApplicationId)) return true;
             command.CommandText = "PRAGMA user_version";
-            if (command.ExecuteScalar() is not (long and (DeckSchemaVersion or PreviousSchemaVersion or SchemaVersion))) return true;
+            if (command.ExecuteScalar() is not (long and (DeckSchemaVersion or PreviousSchemaVersion or ReminderSchemaVersion or SchemaVersion))) return true;
             command.CommandText = """
                 SELECT count(*) FROM pragma_table_list
                 WHERE schema='main' AND type='table' AND name IN ('schedules','settings','deck_entries')

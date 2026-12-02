@@ -23,7 +23,8 @@ internal static class BackupFormatTests
         using var source = new CalendarStore(sourcePath);
         source.SaveSchedule(new(0, "이틀 일정", true, today.AddDays(-1), today.AddDays(1)));
         source.SaveSchedule(new(0, "오늘 회의", false, today.AddHours(9), today.AddHours(10), Reminder: ScheduleReminder.TenMinutes));
-        source.SaveSchedule(new(0, "내일 일정", true, today.AddDays(1), today.AddDays(2), true, ScheduleReminder.PreviousDayAtNine));
+        var lastRepeat = today.AddDays(1).AddMonths(2);
+        source.SaveSchedule(new(0, "내일 일정", true, today.AddDays(1), today.AddDays(2), true, ScheduleReminder.PreviousDayAtNine, true, lastRepeat));
         source.SaveDeckEntry(new(0, privateText, DeckAction.Url, "https://example.com/source", "link", "#C8B8FF", false));
         source.SaveHomeWidgets([new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: privateText)]);
         source.ExportSchedules(transferFile);
@@ -51,7 +52,7 @@ internal static class BackupFormatTests
         var undoFile = target.RestoreBackup(transfer, full: false);
         using var reopened = new CalendarStore(targetPath);
         if (reopened.ReadSchedules(today, today.AddDays(1)) is not [{ Text: "이틀 일정", AllDay: true }, { Text: "오늘 회의", AllDay: false, Reminder: ScheduleReminder.TenMinutes }] ||
-            reopened.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ Text: "내일 일정", ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine }])
+            reopened.ReadSchedules(lastRepeat, lastRepeat.AddDays(1)) is not [{ Text: "내일 일정", ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine, RepeatMonthly: true }])
             throw new InvalidOperationException("받은 오늘 일정·종일 경계·미래 일정이 올바르게 복원되지 않음");
         CheckLocalSettings(reopened);
 
@@ -65,7 +66,7 @@ internal static class BackupFormatTests
         CheckLocalSettings(target);
         target.RestoreBackup(full, full: true);
         if (target.ReadDeck() is not [{ Name: privateText }] || target.ReadHomeWidgets() is not [{ NoteText: privateText }] ||
-            target.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not [{ ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine }])
+            target.ReadSchedules(lastRepeat, lastRepeat.AddDays(1)) is not [{ ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine, RepeatMonthly: true }])
             throw new InvalidOperationException("전체 백업에서 Deck과 홈 설정 복원 실패");
         Console.WriteLine("PASS 일정 전용 파일과 오늘 일정, 로컬 설정 보존, 되돌리기 및 전체 복원 분리");
 
@@ -95,6 +96,25 @@ internal static class BackupFormatTests
             Version(legacy) != 1)
             throw new InvalidOperationException("이전 일정 파일을 기본값으로 가져오거나 원본을 보존하지 못함");
         Console.WriteLine("PASS v1 일정 전용 파일은 기존 일정을 보존하고 새 옵션을 끈 상태로 가져옴");
+
+        var oldReminderFile = Path.Combine(folder, "v2-transfer" + CalendarStore.ScheduleTransferExtension);
+        File.Copy(transferFile, oldReminderFile);
+        RemoveCalendarOptions(oldReminderFile, 2, keepReminders: true);
+        using var oldReminderTransfer = target.OpenBackup(oldReminderFile);
+        target.RestoreBackup(oldReminderTransfer, full: false);
+        if (target.ReadSchedules(today.AddDays(1), today.AddDays(2)) is not
+            [{ Text: "내일 일정", ShowDDay: true, Reminder: ScheduleReminder.PreviousDayAtNine, RepeatMonthly: false }])
+            throw new InvalidOperationException("v2 일정 전송에서 기존 알림 옵션 유지 실패");
+        Console.WriteLine("PASS v2 일정 파일의 D-Day·알림을 보존하고 반복은 기본값으로 가져옴");
+
+        var invalidRepeat = Path.Combine(folder, "invalid-repeat" + CalendarStore.ScheduleTransferExtension);
+        File.Copy(transferFile, invalidRepeat);
+        ReadValue(invalidRepeat, "UPDATE schedules SET repeat_until='2026-11-01T00:00:00' WHERE repeat_monthly=1");
+        var invalidRepeatRejected = false;
+        try { using var rejected = target.OpenBackup(invalidRepeat); }
+        catch (InvalidDataException) { invalidRepeatRejected = true; }
+        if (!invalidRepeatRejected) throw new InvalidOperationException("잘못된 월간 반복 종료일을 가진 백업을 승인함");
+        Console.WriteLine("PASS 유효하지 않은 반복 종료일을 가진 일정 파일 거부");
 
         static void CheckLocalSettings(CalendarStore store)
         {
@@ -151,10 +171,10 @@ internal static class BackupFormatTests
             original.SaveHomeWidgets([new(HomeWidgetKind.Clock)]);
             original.ExportBackup(oldBackup);
         }
-        RemoveCalendarOptions(path, legacyVersion);
-        RemoveCalendarOptions(oldBackup, legacyVersion);
+        RemoveCalendarOptions(path, legacyVersion, keepReminders: legacyVersion == 4);
+        RemoveCalendarOptions(oldBackup, legacyVersion, keepReminders: legacyVersion == 4);
         using var store = new CalendarStore(path);
-        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v4-*.db").SingleOrDefault();
+        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v5-*.db").SingleOrDefault();
         if (preserved is null || Version(preserved) != legacyVersion ||
             ReadValue(preserved, "SELECT name FROM deck_entries") is not "기존 버튼" ||
             !Equals(ReadValue(preserved, "SELECT value FROM settings WHERE key='home-widgets'"),
@@ -163,12 +183,12 @@ internal static class BackupFormatTests
         using var backup = store.OpenBackup(oldBackup);
         store.RestoreBackup(backup, full: true);
         store.ExportBackup(newBackup);
-        if (Version(path) != 4 || Version(newBackup) != 4 || Version(oldBackup) != legacyVersion ||
+        if (Version(path) != 5 || Version(newBackup) != 5 || Version(oldBackup) != legacyVersion ||
             store.ReadDeck() is not [{ Name: "기존 버튼", Favorite: true }] || store.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Clock }])
             throw new InvalidOperationException("이전 백업의 데이터나 새 형식 번호가 올바르지 않음");
-        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v4로 내보냄");
+        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v5로 내보냄");
 
-        Stamp(newBackup, 5);
+        Stamp(newBackup, 6);
         try { using var unsupported = store.OpenBackup(newBackup); }
         catch (InvalidDataException ex) when (ex.Message.Contains("최신 DayBox", StringComparison.Ordinal))
         {
@@ -191,7 +211,7 @@ internal static class BackupFormatTests
         using var store = new CalendarStore(path);
         var preserved = Directory.EnumerateFiles(profile, "daybox-before-v2-*.db").Single();
         if (Version(preserved) != 1 || ReadValue(preserved, "SELECT text FROM schedules") is not "기존 일정" ||
-            Version(path) != 4 || store.ReadDeck().Count != 0 ||
+            Version(path) != 5 || store.ReadDeck().Count != 0 ||
             store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "기존 일정", ShowDDay: false, Reminder: ScheduleReminder.None }])
             throw new InvalidOperationException("v1 달력 이전에서 원본이나 기존 일정이 누락됨");
         Console.WriteLine("PASS v1 운영 DB의 원본과 일정을 보존하고 실행 덱 테이블을 생성함");
@@ -201,8 +221,12 @@ internal static class BackupFormatTests
 
     private static void Stamp(string path, int version) => ReadValue(path, $"PRAGMA user_version = {version}");
 
-    private static void RemoveCalendarOptions(string path, int version) =>
-        ReadValue(path, $"ALTER TABLE schedules DROP COLUMN show_dday; ALTER TABLE schedules DROP COLUMN reminder; PRAGMA user_version = {version}");
+    private static void RemoveCalendarOptions(string path, int version, bool keepReminders = false)
+    {
+        ReadValue(path, "ALTER TABLE schedules DROP COLUMN repeat_monthly; ALTER TABLE schedules DROP COLUMN repeat_until");
+        if (!keepReminders) ReadValue(path, "ALTER TABLE schedules DROP COLUMN show_dday; ALTER TABLE schedules DROP COLUMN reminder");
+        Stamp(path, version);
+    }
 
     private static object? ReadValue(string path, string sql)
     {

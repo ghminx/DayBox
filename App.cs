@@ -130,8 +130,8 @@ internal sealed class App : Application
             if (schedule is null) return;
             Dispatcher.BeginInvoke(() =>
             {
-                if (store.FindSchedule(schedule.Id) == schedule)
-                    ShowAndOpen(() => panel.OpenScheduleFromReminder(schedule.Id));
+                if (store.FindSchedule(schedule.Id)?.OccurrenceAt(schedule.Start) == schedule)
+                    ShowAndOpen(() => panel.OpenScheduleFromReminder(schedule.Id, schedule.Start));
             });
         };
         var editPlacement = menu.Items.Add("위치 및 크기 편집", null, (_, _) => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
@@ -189,7 +189,7 @@ internal sealed class App : Application
             if (now < notificationExpiresAt) return;
             while (pendingReminders.TryDequeue(out var schedule))
             {
-                if (schedule.End <= now || store.FindSchedule(schedule.Id) != schedule) continue;
+                if (schedule.End <= now || store.FindSchedule(schedule.Id)?.OccurrenceAt(schedule.Start) != schedule) continue;
 
                 var title = schedule.Text.Split('\n')[0].TrimEnd();
                 var when = schedule.AllDay ? $"{schedule.Start:M월 d일} · 종일" : $"{schedule.Start:M월 d일 HH:mm}";

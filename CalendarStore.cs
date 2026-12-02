@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -13,9 +14,54 @@ internal enum ScheduleReminder
 }
 
 internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Start, DateTime End,
-    bool ShowDDay = false, ScheduleReminder Reminder = ScheduleReminder.None)
+    bool ShowDDay = false, ScheduleReminder Reminder = ScheduleReminder.None,
+    bool RepeatMonthly = false, DateTime? RepeatUntil = null)
 {
     public bool Overlaps(DateTime day) => Start < day.AddDays(1) && End > day;
+
+    internal bool HasValidRepeat => RepeatUntil is null ||
+        RepeatMonthly && RepeatUntil.Value == RepeatUntil.Value.Date && RepeatUntil.Value >= Start.Date;
+
+    internal IEnumerable<Schedule> Occurrences(DateTime from, DateTime until)
+    {
+        if (!RepeatMonthly)
+        {
+            if (Start < until && End > from) yield return this;
+            yield break;
+        }
+
+        var duration = End - Start;
+        var overlapStart = from.Ticks >= duration.Ticks ? from - duration : DateTime.MinValue;
+        var first = overlapStart > Start ? overlapStart : Start;
+        var month = new DateTime(first.Year, first.Month, 1);
+        while (month < until && (RepeatUntil is not { } last || month <= last))
+        {
+            var start = month.AddDays(OccurrenceDay(month) - 1) + Start.TimeOfDay;
+            if (start < until && OccurrenceAt(start) is { } occurrence && occurrence.End > from)
+                yield return occurrence;
+            if (month.Year == 9999 && month.Month == 12) yield break;
+            month = month.AddMonths(1);
+        }
+    }
+
+    internal Schedule? OccurrenceAt(DateTime start)
+    {
+        if (start == Start) return this;
+        if (!RepeatMonthly || start < Start || start.Day != OccurrenceDay(start) || start.TimeOfDay != Start.TimeOfDay ||
+            RepeatUntil is { } last && start.Date > last || (DateTime.MaxValue - start) < End - Start)
+            return null;
+        return this with { Start = start, End = start + (End - Start) };
+    }
+
+    private int OccurrenceDay(DateTime month) => Math.Min(Start.Day, DateTime.DaysInMonth(month.Year, month.Month));
+
+    internal Schedule? NextOccurrence(DateTime from)
+    {
+        if (Start >= from) return this;
+        if (!RepeatMonthly || RepeatUntil is { } last && last < from.Date) return null;
+        var until = (DateTime.MaxValue - from).TotalDays > 92 ? from.AddDays(92) : DateTime.MaxValue;
+        return Occurrences(from, until).FirstOrDefault(item => item.Start >= from);
+    }
 
     internal string? DDay(DateTime today)
     {
@@ -76,7 +122,8 @@ internal sealed partial class CalendarStore : IDisposable
     private const int ApplicationId = 0x44415942; // DAYB
     private const int DeckSchemaVersion = 2;
     private const int PreviousSchemaVersion = 3;
-    private const int SchemaVersion = 4;
+    private const int ReminderSchemaVersion = 4;
+    private const int SchemaVersion = 5;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
     private const string ScheduleSchema = """
         CREATE TABLE schedules (
@@ -86,7 +133,9 @@ internal sealed partial class CalendarStore : IDisposable
             starts_at TEXT NOT NULL,
             ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
             show_dday INTEGER NOT NULL DEFAULT 0 CHECK (show_dday IN (0, 1)),
-            reminder INTEGER NOT NULL DEFAULT 0 CHECK (reminder BETWEEN 0 AND 7)
+            reminder INTEGER NOT NULL DEFAULT 0 CHECK (reminder BETWEEN 0 AND 7),
+            repeat_monthly INTEGER NOT NULL DEFAULT 0 CHECK (repeat_monthly IN (0, 1)),
+            repeat_until TEXT
         );
         CREATE INDEX schedules_starts_at ON schedules(starts_at);
         """;
@@ -124,7 +173,7 @@ internal sealed partial class CalendarStore : IDisposable
 
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'";
         var isNew = id == 0 && version == 0 && (long)command.ExecuteScalar()! == 0;
-        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion or PreviousSchemaVersion)))
+        if (!isNew && (id != ApplicationId || version is not (1 or DeckSchemaVersion or PreviousSchemaVersion or ReminderSchemaVersion)))
             throw new InvalidDataException("현재 DayBox에서 사용할 수 없는 데이터베이스입니다.");
 
         if (!isNew)
@@ -164,7 +213,11 @@ internal sealed partial class CalendarStore : IDisposable
             """;
             command.ExecuteNonQuery();
         }
-        if (!isNew) UpgradeScheduleColumns(command);
+        if (!isNew)
+        {
+            if (version < ReminderSchemaVersion) UpgradeScheduleColumns(command);
+            AddRepeatColumns(command);
+        }
         command.CommandText = $"PRAGMA user_version = {SchemaVersion}";
         command.ExecuteNonQuery();
         transaction.Commit();
@@ -175,28 +228,38 @@ internal sealed partial class CalendarStore : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {ScheduleColumns} FROM schedules
-            WHERE starts_at < $end AND ends_at > $start
-            ORDER BY all_day DESC, starts_at, id
+            WHERE starts_at < $end AND (ends_at > $start OR repeat_monthly = 1)
             """;
         command.Parameters.AddWithValue("$start", Format(start));
         command.Parameters.AddWithValue("$end", Format(end));
         using var reader = command.ExecuteReader();
         var schedules = new List<Schedule>();
         while (reader.Read())
-            schedules.Add(ReadSchedule(reader));
-        return schedules;
+            schedules.AddRange(ReadSchedule(reader).Occurrences(start, end));
+        return schedules.OrderByDescending(item => item.AllDay).ThenBy(item => item.Start).ThenBy(item => item.Id).ToList();
     }
 
     public Schedule? ReadNextSchedule(DateTime now)
     {
+        if (now == DateTime.MaxValue) return null;
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {ScheduleColumns} FROM schedules
-            WHERE starts_at > $now ORDER BY starts_at, id LIMIT 1
+            WHERE starts_at > $now OR repeat_monthly = 1
+            ORDER BY starts_at, id
             """;
         command.Parameters.AddWithValue("$now", Format(now));
         using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadSchedule(reader) : null;
+        Schedule? next = null;
+        while (reader.Read())
+        {
+            var item = ReadSchedule(reader);
+            if (next is not null && item.Start > next.Start) break;
+            if (item.NextOccurrence(now.AddTicks(1)) is { } upcoming &&
+                (next is null || upcoming.Start < next.Start || upcoming.Start == next.Start && upcoming.Id < next.Id))
+                next = upcoming;
+        }
+        return next;
     }
 
     public List<Schedule> SearchSchedules(string keyword)
@@ -207,13 +270,17 @@ internal sealed partial class CalendarStore : IDisposable
         command.CommandText = $"""
             SELECT {ScheduleColumns} FROM schedules
             WHERE instr(lower(text), lower($keyword)) > 0
-            ORDER BY substr(starts_at, 1, 10) DESC, starts_at, id
             """;
         command.Parameters.AddWithValue("$keyword", keyword);
         using var reader = command.ExecuteReader();
         var matches = new List<Schedule>();
-        while (reader.Read()) matches.Add(ReadSchedule(reader));
-        return matches;
+        var today = DateTime.Today;
+        while (reader.Read())
+        {
+            var item = ReadSchedule(reader);
+            matches.Add(item.RepeatMonthly ? item.NextOccurrence(today) ?? item : item);
+        }
+        return matches.OrderByDescending(item => item.Start.Date).ThenBy(item => item.Start).ThenBy(item => item.Id).ToList();
     }
 
     internal Schedule? FindSchedule(long id)
@@ -230,24 +297,28 @@ internal sealed partial class CalendarStore : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {ScheduleColumns} FROM schedules
-            WHERE reminder <> 0 AND starts_at >= $from AND starts_at < $until AND ends_at > $now
-            ORDER BY starts_at, id
+            WHERE reminder <> 0 AND starts_at < $until
+              AND (repeat_monthly = 1 OR (starts_at >= $from AND ends_at > $now))
             """;
-        command.Parameters.AddWithValue("$from", Format(after.Date));
-        command.Parameters.AddWithValue("$until", Format(through.Date.AddDays(2)));
+        var from = after.Date;
+        var until = through.Date.AddDays(2);
+        command.Parameters.AddWithValue("$from", Format(from));
+        command.Parameters.AddWithValue("$until", Format(until));
         command.Parameters.AddWithValue("$now", Format(through));
         using var reader = command.ExecuteReader();
         var due = new List<Schedule>();
         while (reader.Read())
         {
-            var item = ReadSchedule(reader);
-            if (item.ReminderAt() is { } target && target > after && target <= through) due.Add(item);
+            foreach (var item in ReadSchedule(reader).Occurrences(from, until))
+                if (item.Start >= from && item.End > through && item.ReminderAt() is { } target && target > after && target <= through)
+                    due.Add(item);
         }
-        return due;
+        return due.OrderBy(item => item.ReminderAt()).ThenBy(item => item.Id).ToList();
     }
 
     private static Schedule ReadSchedule(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2),
-        Parse(reader.GetString(3)), Parse(reader.GetString(4)), reader.GetBoolean(5), (ScheduleReminder)reader.GetInt32(6));
+        Parse(reader.GetString(3)), Parse(reader.GetString(4)), reader.GetBoolean(5), (ScheduleReminder)reader.GetInt32(6),
+        reader.GetBoolean(7), reader.IsDBNull(8) ? null : Parse(reader.GetString(8)));
 
     private static void UpgradeScheduleColumns(SqliteCommand command)
     {
@@ -258,17 +329,32 @@ internal sealed partial class CalendarStore : IDisposable
         command.ExecuteNonQuery();
     }
 
+    private static void AddRepeatColumns(SqliteCommand command)
+    {
+        command.CommandText = """
+            ALTER TABLE schedules ADD COLUMN repeat_monthly INTEGER NOT NULL DEFAULT 0 CHECK (repeat_monthly IN (0, 1));
+            ALTER TABLE schedules ADD COLUMN repeat_until TEXT;
+            """;
+        command.ExecuteNonQuery();
+    }
+
     public void SaveSchedule(Schedule schedule)
     {
         if (string.IsNullOrWhiteSpace(schedule.Text) || schedule.Start >= schedule.End ||
             (schedule.AllDay && (schedule.Start.TimeOfDay != TimeSpan.Zero || schedule.End.TimeOfDay != TimeSpan.Zero)) ||
-            (schedule.Reminder != ScheduleReminder.None && schedule.ReminderAt() is null))
+            (schedule.Reminder != ScheduleReminder.None && schedule.ReminderAt() is null) || !schedule.HasValidRepeat)
             throw new ArgumentException("일정 내용과 시작·종료 시간을 확인하세요.");
 
         using var command = connection.CreateCommand();
         command.CommandText = schedule.Id == 0
-            ? "INSERT INTO schedules(text, all_day, starts_at, ends_at, show_dday, reminder) VALUES ($text, $allDay, $start, $end, $dday, $reminder)"
-            : "UPDATE schedules SET text=$text, all_day=$allDay, starts_at=$start, ends_at=$end, show_dday=$dday, reminder=$reminder WHERE id=$id";
+            ? """
+                INSERT INTO schedules(text, all_day, starts_at, ends_at, show_dday, reminder, repeat_monthly, repeat_until)
+                VALUES ($text, $allDay, $start, $end, $dday, $reminder, $monthly, $repeatUntil)
+                """
+            : """
+                UPDATE schedules SET text=$text, all_day=$allDay, starts_at=$start, ends_at=$end, show_dday=$dday,
+                    reminder=$reminder, repeat_monthly=$monthly, repeat_until=$repeatUntil WHERE id=$id
+                """;
         if (schedule.Id != 0) command.Parameters.AddWithValue("$id", schedule.Id);
         command.Parameters.AddWithValue("$text", schedule.Text);
         command.Parameters.AddWithValue("$allDay", schedule.AllDay);
@@ -276,6 +362,8 @@ internal sealed partial class CalendarStore : IDisposable
         command.Parameters.AddWithValue("$end", Format(schedule.End));
         command.Parameters.AddWithValue("$dday", schedule.ShowDDay);
         command.Parameters.AddWithValue("$reminder", (int)schedule.Reminder);
+        command.Parameters.AddWithValue("$monthly", schedule.RepeatMonthly);
+        command.Parameters.AddWithValue("$repeatUntil", schedule.RepeatUntil is { } last ? Format(last) : DBNull.Value);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("일정을 찾을 수 없습니다.");
     }
 

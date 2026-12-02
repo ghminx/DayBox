@@ -8,13 +8,14 @@ namespace DayBox;
 
 internal sealed partial class CalendarStore
 {
-    private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at,show_dday,reminder";
+    private const string ScheduleColumns = "id,text,all_day,starts_at,ends_at,show_dday,reminder,repeat_monthly,repeat_until";
     private const string DeckColumns = "id,name,kind,target,icon,color,position,favorite";
     private const string SettingsColumns = "key,value";
     private const string BackupExtension = ".daybox";
     internal const string ScheduleTransferExtension = ".daybox-schedules";
     private const int ScheduleTransferId = 0x44415953; // DAYS
-    private const int ScheduleTransferVersion = 2;
+    private const int ScheduleTransferReminderVersion = 2;
+    private const int ScheduleTransferVersion = 3;
 
     private CalendarStore(SqliteConnection snapshot) => connection = snapshot;
 
@@ -124,7 +125,9 @@ internal sealed partial class CalendarStore
             if (version < (schedulesOnly ? ScheduleTransferVersion : SchemaVersion))
             {
                 using var upgrade = snapshot.CreateCommand();
-                UpgradeScheduleColumns(upgrade);
+                if (version < (schedulesOnly ? ScheduleTransferReminderVersion : ReminderSchemaVersion))
+                    UpgradeScheduleColumns(upgrade);
+                AddRepeatColumns(upgrade);
             }
             var store = new CalendarStore(snapshot);
             var time = store.VerifyBackup(schedulesOnly);
@@ -222,12 +225,13 @@ internal sealed partial class CalendarStore
         var version = (long)command.ExecuteScalar()!;
         if (schedulesOnly)
         {
-            if (version is not (1 or ScheduleTransferVersion)) throw new InvalidDataException("지원하지 않는 DayBox 일정 파일 형식입니다.");
+            if (version is not (1 or ScheduleTransferReminderVersion or ScheduleTransferVersion))
+                throw new InvalidDataException("지원하지 않는 DayBox 일정 파일 형식입니다.");
             return version;
         }
         if (version > SchemaVersion)
             throw new InvalidDataException($"DB 형식 {version}을 지원하는 최신 DayBox에서 열어 주세요.");
-        if (version is not (DeckSchemaVersion or PreviousSchemaVersion or SchemaVersion))
+        if (version is not (DeckSchemaVersion or PreviousSchemaVersion or ReminderSchemaVersion or SchemaVersion))
             throw new InvalidDataException("지원하지 않는 DayBox 백업 형식입니다.");
         return version;
     }
@@ -269,11 +273,15 @@ internal sealed partial class CalendarStore
                 if (rows.GetValue(5) is not (long and (0 or 1)) ||
                     rows.GetValue(6) is not (long and >= 0 and <= (long)ScheduleReminder.PreviousDayAtNine))
                     throw new InvalidDataException("백업에 잘못된 일정 표시나 알림 설정이 포함되어 있습니다.");
+                if (rows.GetValue(7) is not (long and (0 or 1)) ||
+                    !rows.IsDBNull(8) && (rows.GetValue(8) is not string until ||
+                        !DateTime.TryParseExact(until, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
+                    throw new InvalidDataException("백업에 잘못된 반복 일정 설정이 포함되어 있습니다.");
 
                 var item = ReadSchedule(rows);
                 if (string.IsNullOrWhiteSpace(item.Text) || item.End <= item.Start || rows.GetInt64(2) is not (0 or 1) ||
                     (item.AllDay && (item.Start.TimeOfDay != TimeSpan.Zero || item.End.TimeOfDay != TimeSpan.Zero)) ||
-                    (item.Reminder != ScheduleReminder.None && item.ReminderAt() is null))
+                    (item.Reminder != ScheduleReminder.None && item.ReminderAt() is null) || !item.HasValidRepeat)
                     throw new InvalidDataException("백업에 잘못된 일정이 포함되어 있습니다.");
             }
         }

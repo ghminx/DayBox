@@ -7,6 +7,7 @@ try
 {
     BackupFormatTests.UsePatchedSqlite();
     VerifyScheduleReminders(folder);
+    VerifyMonthlySchedules(folder);
     TwoNotesSurviveRestart(folder);
     HomeNotesSurviveRestart(folder);
     NoteFormattingSurvivesRestartAndRestore(folder);
@@ -34,6 +35,7 @@ try
     DeckLayoutSavesAsOneTransaction(folder);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 2);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 3);
+    BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 4);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
     WebWidgetBackupKeepsProfilesLocal(folder);
     WebWidgetNavigationKeepsSiteBoundaries();
@@ -93,6 +95,44 @@ static void VerifyScheduleReminders(string folder)
     if (reopened.ReadReminders(trigger.AddSeconds(-5), trigger).Count != 0)
         throw new InvalidOperationException("해제한 일정 알림이 조회됨");
     Console.WriteLine("PASS 미래 일정 D-Day, 알림 경계·종일·해제, 재실행 복원");
+}
+
+static void VerifyMonthlySchedules(string folder)
+{
+    var path = Path.Combine(folder, "monthly.db");
+    var start = new DateTime(2027, 1, 31, 14, 30, 0);
+    var final = new DateTime(2027, 5, 31);
+    var february = new DateTime(2027, 2, 28, 14, 30, 0);
+    var march = new DateTime(2027, 3, 31, 14, 30, 0);
+    var april = new DateTime(2027, 4, 30, 14, 30, 0);
+    using (var store = new CalendarStore(path))
+        store.SaveSchedule(new(0, "월말 회의", false, start, start.AddDays(1).AddHours(1), true,
+            ScheduleReminder.TenMinutes, true, final));
+
+    using var reopened = new CalendarStore(path);
+    var series = reopened.FindSchedule(1)!;
+    var occurrences = reopened.ReadSchedules(start.Date, final.AddDays(32));
+    Check(occurrences.Select(item => item.Start).SequenceEqual([start, february, march, april, final.Add(start.TimeOfDay)]),
+        "월 31일 반복은 짧은 달에 말일로 보정하고 다음 달에 원래 날짜 복귀");
+    Check(reopened.ReadNextSchedule(start)?.Start == february, "다음 일정은 말일로 보정한 반복 회차를 포함함");
+    var spanning = reopened.ReadSchedules(march.Date.AddDays(1), march.Date.AddDays(2));
+    Check(spanning is [var overlap] && overlap.End == march.AddDays(1).AddHours(1) && overlap.DDay(march.Date.AddDays(-3)) == "D-3",
+        "월간 반복은 날짜를 넘는 일정의 길이와 회차별 D-Day 유지");
+    var trigger = february.AddMinutes(-10);
+    var due = reopened.ReadReminders(trigger.AddSeconds(-5), trigger);
+    Check(due is [var alarm] && alarm == series.OccurrenceAt(february) &&
+        reopened.ReadReminders(trigger, trigger.AddSeconds(5)).Count == 0, "월간 반복 알림은 말일 회차에 한 번 조회됨");
+    Check(reopened.ReadReminders(final.AddDays(1), final.AddDays(32)).Count == 0, "종료된 시리즈 알림 없음");
+    var day30 = new Schedule(0, "월 30일", true, start.Date.AddDays(-1), start.Date, RepeatMonthly: true);
+    Check(day30.OccurrenceAt(february.Date)?.Start.Day == 28 && day30.OccurrenceAt(march.Date.AddDays(-1))?.Start.Day == 30 &&
+        day30.OccurrenceAt(march.Date) is null && series.OccurrenceAt(new DateTime(2027, 2, 27, 14, 30, 0)) is null,
+        "월 30일도 짧은 달에 말일로 보정하며 다른 날짜는 회차가 아님");
+    var leap = day30 with { Start = start.Date, End = start.Date.AddDays(1) };
+    Check(leap.Occurrences(new DateTime(2028, 2, 1), new DateTime(2028, 3, 1)).Single().Start.Day == 29, "월 31일을 윤년 2월 29일로 보정");
+    reopened.SaveSchedule(series with { Text = "수정된 시리즈" });
+    Check(reopened.ReadSchedules(march.Date, march.Date.AddDays(1)) is [{ Text: "수정된 시리즈" }], "월간 규칙 수정 시 후속 회차 반영");
+    reopened.DeleteSchedule(series.Id);
+    Check(reopened.ReadSchedules(start.Date, final.AddDays(1)).Count == 0, "반복 일정 전체 삭제");
 }
 
 static void SearchSavedSchedules(string folder)
