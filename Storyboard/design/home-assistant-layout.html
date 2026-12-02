@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DayBox · Home Assistant 배치 시안</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    body {
+      min-height: 100dvh;
+      padding: clamp(12px, 5vw, 72px) clamp(9px, 5vw, 48px);
+      background: linear-gradient(145deg, #101318ed 25%, #1b233ed4), url("../assets/alpine-dusk.jpg") center / cover fixed;
+    }
+    .layout-window {
+      max-width: 870px;
+      margin: auto;
+      padding: clamp(12px, 3vw, 28px);
+      border: 1px solid var(--outline);
+      border-radius: 21px;
+      background: var(--ink);
+      box-shadow: 0 20px 70px #0006;
+    }
+    .layout-brand, .layout-toolbar, .layout-actions, .device-heading, .device-item, .layout-box-mark, .layout-button {
+      display: flex; align-items: center;
+    }
+    .layout-brand { gap: 10px; font-size: 19px; font-weight: 700; margin-bottom: 20px; }
+    .layout-brand img { width: 32px; height: 32px; }
+    .layout-widget { container: layout / inline-size; border: 1px solid var(--outline); background: var(--card); border-radius: 15px; }
+    .layout-widget.is-editing { border-color: var(--accent-border); }
+    .layout-toolbar { justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px; }
+    .layout-box-mark { gap: 9px; min-width: 0; }
+    .layout-box-mark i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-bg); color: var(--accent-ink); }
+    .layout-box-mark h1 { margin: 0; font-size: 17px; }
+    .layout-actions { gap: 6px; flex-wrap: wrap; }
+    .layout-button {
+      justify-content: center; gap: 6px; min-height: 36px; padding: 5px 10px; color: var(--text);
+      border: 1px solid var(--outline); border-radius: 8px; background: var(--card); font-weight: 600;
+    }
+    .layout-button:hover { background: var(--subtle); }
+    .layout-button.primary { background: var(--lav); color: var(--on-lav); border-color: var(--lav); }
+    .layout-button.primary:hover { filter: brightness(1.08); }
+    .layout-button svg { width: 16px; height: 16px; }
+    .layout-help { margin: 0 14px 10px; padding: 9px 11px; color: var(--panel-muted); background: var(--ink); border-radius: 7px; line-height: 1.45; word-break: keep-all; }
+    .device-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; padding: 0 14px 14px; }
+    .device-card { position: relative; min-width: 0; container: device / inline-size; border: 1px solid var(--outline); border-radius: 12px; background: var(--raised); padding: 10px; }
+    .device-card[data-wide="true"] { grid-column: 1 / -1; }
+    .device-grid.compact-layout { display: block; position: relative; }
+    .compact-layout > :is(.device-card, .new-slot) {
+      position: absolute;
+      inset: var(--card-top) auto auto var(--card-left);
+      width: var(--card-width);
+    }
+    .device-card[data-tall] { display: flex; flex-direction: column; min-height: var(--card-height); }
+    .device-card[data-tall] .device-items { flex: 1; grid-auto-rows: minmax(min-content, 1fr); position: relative; }
+    .device-card[data-tall] .device-cell > .device-item { height: 100%; }
+    .device-card[data-tall] .device-heading { flex: none; }
+    .device-card[data-tall][data-power-only]:not(:has(.device-items)) { justify-content: center; }
+    .device-card[data-tall] .device-reading { align-self: stretch; }
+    .device-card[data-tall] .device-item select, .device-card[data-tall] .device-step .layout-button {
+      min-height: clamp(31px, calc(var(--card-height) * .16), 62px);
+    }
+    .device-card[data-tall] .device-heading .device-power {
+      --power-size: clamp(39px, calc(var(--card-height) * .14), 48px);
+      width: var(--power-size); min-height: var(--power-size);
+    }
+    .device-heading { gap: 8px; min-height: 38px; padding: 1px 2px; }
+    .device-heading h2 { flex: 1; min-width: 0; font-size: 16px; margin: 0; line-height: 1.25; }
+    .device-heading i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--accent-ink); background: var(--accent-bg); flex: none; }
+    .device-heading i svg { width: 15px; height: 15px; }
+    .device-grip { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0; border: 1px solid var(--outline); border-radius: 7px; background: var(--card); color: var(--panel-muted); cursor: grab; touch-action: none; }
+    .device-grip:hover, .device-grip:focus-visible { background: var(--accent-bg); color: var(--accent-ink); }
+    .device-grip svg { width: 14px; height: 14px; }
+    .device-heading .device-grip { flex: 1; height: auto; min-height: 36px; gap: 8px; display: flex; padding: 1px 0; justify-content: flex-start; border: 0; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; text-align: left; }
+    .device-heading .device-grip:hover, .device-heading .device-grip:focus-visible { background: var(--accent-bg); }
+    .device-name { line-height: 1.25; overflow-wrap: anywhere; }
+    .device-name small { display: block; color: var(--panel-muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
+    .device-heading-power { position: relative; }
+    .device-heading-power .device-item { padding: 0; gap: 4px; background: transparent; }
+    .device-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 8px; }
+    .device-cell { position: relative; min-width: 0; grid-column: 1 / -1; }
+    .device-item { min-width: 0; gap: 5px; min-height: 41px; justify-content: space-between; border-radius: 8px; padding: 4px 7px; background: var(--card); }
+    .device-item > .item-label { flex: 1; min-width: 0; color: var(--panel-muted); font-size: 12px; word-break: keep-all; }
+    .item-origin { display: block; font-size: 11px; font-weight: 400; color: var(--panel-muted); margin-top: 2px; }
+    .device-item select { min-width: 0; min-height: 31px; max-width: 65%; padding: 3px 5px; border-radius: 7px; color: var(--text); border: 1px solid var(--outline); background: var(--raised); font-size: 13px; }
+    .device-item select:disabled, .device-item button:disabled { opacity: .68; }
+    .device-item .layout-button { min-height: 29px; padding: 1px 7px; }
+    .device-item .device-power { width: 39px; min-height: 36px; padding: 2px; }
+    .device-power[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-bg); border-color: var(--accent-border); }
+    .device-step { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: center; }
+    .device-step small, .reading-cell small { display: block; color: var(--panel-muted); font-size: 11px; }
+    .device-step b, .reading-cell b { display: block; font-size: 15px; margin-top: 2px; }
+    .device-item[data-kind="readings"] { background: transparent; padding: 0; }
+    .device-reading { display: grid; flex: 1; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .reading-cell { display: flex; align-items: center; gap: 6px; min-height: 50px; padding: 5px 7px; border-radius: 8px; background: var(--card); }
+    .reading-cell svg { width: 17px; height: 17px; flex: none; color: var(--warm); }
+    .reading-cell[data-metric="humidity"] svg { color: var(--sky); }
+    .device-item .readout { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .device-item .item-grip { min-width: 20px; height: 29px; border-color: transparent; background: transparent; }
+    .device-item .item-grip:hover, .device-item .item-grip:focus-visible { color: var(--accent-ink); background: var(--accent-bg); }
+    .width-grip, .height-grip { position: absolute; border: 1px solid var(--accent-border); border-radius: 5px; background: var(--accent-bg); touch-action: none; padding: 0; z-index: 1; }
+    .width-grip { top: 46%; right: -5px; width: 9px; height: 26px; cursor: ew-resize; }
+    .width-grip[data-side="left"] { right: auto; left: -5px; }
+    .height-grip { left: 50%; bottom: -5px; width: 30px; height: 9px; translate: -50% 0; cursor: ns-resize; }
+    .width-grip:hover, .width-grip:focus-visible, .height-grip:hover, .height-grip:focus-visible { background: var(--lav); }
+    .slot { display: none; padding: 0; border: 1px dashed transparent; border-radius: 6px; background: transparent; color: var(--panel-muted); }
+    .is-moving-item .item-slot, .is-moving-card .card-slot { display: block; width: 100%; min-height: 13px; margin: 2px 0; }
+    .is-moving-item .item-slot:hover, .is-moving-item .item-slot:focus-visible, .slot.is-target { border-color: var(--lav); background: var(--accent-bg); }
+    .is-moving-item .device-cell .item-slot, .is-moving-item .device-heading-power .item-slot { position: absolute; z-index: 2; top: -6px; left: 0; min-height: 7px; margin: 0; }
+    .device-trailing-slot { grid-column: 1 / -1; }
+    .device-card[data-tall] .device-trailing-slot { position: absolute; z-index: 2; left: 0; right: 0; bottom: -9px; }
+    .is-moving-item .split-slot { display: block; position: absolute; inset: 11px auto 11px -9px; width: 8px; margin: 0; z-index: 2; border-color: var(--outline); }
+    .is-moving-item .split-slot:focus-visible { width: 20px; }
+    .is-moving-item .new-slot { display: block; grid-column: 1 / -1; min-height: 36px; border-color: var(--outline); font-weight: 600; }
+    .is-moving-item :is(.width-grip, .height-grip), .is-moving-card :is(.width-grip, .height-grip) { visibility: hidden; }
+    .card-slot { margin: 0; min-height: 24px; }
+    .is-moving-card.keyboard-move .card-slot { border-color: var(--outline); }
+    .is-moving-card.keyboard-move .card-slot:hover, .is-moving-card.keyboard-move .card-slot:focus-visible { border-color: var(--lav); background: var(--accent-bg); }
+    .device-card.is-source { background: var(--ink); border: 1px dashed var(--lav); }
+    .device-card.is-source > *, .device-item.is-source > * { opacity: .29; }
+    .device-item.is-source { outline: 1px dashed var(--lav); outline-offset: -1px; }
+    .drag-copy { position: fixed; z-index: 12; pointer-events: none; margin: 0 !important; opacity: .97; border: 1px solid var(--lav); box-shadow: 0 8px 26px #0008; transform-origin: top left; transform: scale(1.025); }
+    .layout-widget.is-editing { user-select: none; }
+    .layout-status { position: fixed; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .item-dialog { width: min(390px, calc(100% - 24px)); padding: 14px; border: 1px solid var(--outline); border-radius: 12px; background: var(--ink); color: var(--text); }
+    .item-dialog::backdrop { background: var(--backdrop); }
+    .item-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .item-dialog h2 { font-size: 17px; margin: 0; }
+    .available-items { display: grid; gap: 6px; }
+    .available-items button { justify-content: space-between; text-align: left; }
+    @container device (min-width: 315px) {
+      .device-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .device-cell[data-compact] { grid-column: auto; }
+    }
+    @container device (max-width: 245px) {
+      .reading-cell { gap: 4px; padding-inline: 5px; }
+      .reading-cell svg { width: 14px; height: 14px; }
+    }
+    @container layout (max-width: 510px) {
+      .device-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 9px; }
+      .width-grip { display: none; }
+    }
+    @media (max-width: 420px) {
+      .layout-toolbar { padding-inline: 9px; }
+      .layout-help { margin-inline: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="layout-window">
+    <header class="layout-brand"><img src="../assets/daybox-mark.svg" alt="">DayBox</header>
+    <section class="layout-widget" aria-labelledby="ha-title">
+      <header class="layout-toolbar">
+        <div class="layout-box-mark">
+          <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 10.5 12 3l9 7.5V21H3zM9 21v-7h6v7"/></svg></i>
+          <h1 id="ha-title">Home Assistant</h1>
+        </div>
+        <div class="layout-actions"></div>
+      </header>
+      <p class="layout-help" hidden>카드 제목이나 항목의 손잡이를 끌어 옮기세요. 카드 가장자리에서 크기를 조절할 수 있습니다.</p>
+      <div class="device-grid"></div>
+      <p class="layout-status" role="status"></p>
+    </section>
+  </main>
+  <dialog class="item-dialog" aria-labelledby="item-dialog-title">
+    <header><h2 id="item-dialog-title">항목 추가</h2><button type="button" class="layout-button" data-command="close-items">닫기</button></header>
+    <div class="available-items"></div>
+  </dialog>
+  <script src="./home-assistant-layout.js"></script>
+</body>
+</html>

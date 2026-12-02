@@ -56,6 +56,10 @@ const glyphs = {
   previousTrack:"<path d='M5 5v14m14-14L8 12l11 7z'/>",
   nextTrack:"<path d='M19 5v14M5 5l11 7-11 7z'/>",
   bolt:"<path d='m13 2-9 12h7l-1 8 10-12h-7z'/>",
+  power:"<path d='M12 3v9m6-6a9 9 0 1 1-12 0'/>",
+  thermometer:"<path d='M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 11v6'/>",
+  droplet:"<path d='M12 3c3 4 6 7.4 6 11a6 6 0 0 1-12 0c0-3.6 3-7 6-11z'/>",
+  bulb:"<path d='M9 18v-2c0-2-3-3-3-7a6 6 0 1 1 12 0c0 4-3 5-3 7v2zM10 21h4'/>",
   activity:"<path d='M2 12h5l3-7 4 14 3-7h5'/>",
   plus:"<path d='M12 5v14M5 12h14'/>",
   minus:"<path d='M5 12h14'/>",
@@ -127,7 +131,7 @@ const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","�
   media:["headphones","미디어"],
   audio:["headphones","기본 오디오 장치"],
   "weather-summary":["sun","날씨"],
-  map:["globe","네이버 지도"],smart:["home","SmartThings"]};
+  map:["globe","네이버 지도"],smart:["home","SmartThings"],"home-assistant":["home","Home Assistant"]};
 const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM·드라이브",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
@@ -136,7 +140,7 @@ const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites
   media:"재생 상태와 YouTube 바로가기",
   audio:"기본 스피커와 마이크 선택",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
-  map:"장소 검색과 길찾기",smart:"기기 상태와 제어"};
+  map:"장소 검색과 길찾기",smart:"기기 상태와 제어","home-assistant":"연결된 조명·가전·센서 상태와 제어"};
 const widgetOptions = {
   ai:{key:"providers", title:"AI Usage 제공자", choices:[[1,"Codex"],[2,"Claude Code"]], defaultMask:1},
   system:{key:"metrics", title:"PC Status 설정", choices:[[1,"CPU"],[2,"RAM"],[4,"GPU"],[8,"VRAM"],[16,"드라이브"]], defaultMask:31}
@@ -155,6 +159,32 @@ const weatherSource = dayboxWeather.create({
   onChange: () => updateWeatherCard(canvas.querySelector(".weather-card"))
 });
 const webWidgets = new Set(["map","smart"]);
+const haDemoDevices = [
+  {id:"room-temperature", name:"거실 온도", source:"센서", kind:"reading", icon:"sun", value:"24.0 °C"},
+  {id:"room-humidity", name:"거실 습도", source:"센서", kind:"reading", icon:"weather-cloud", value:"42.9%"},
+  {id:"air-conditioner", group:"거실 에어컨", name:"거실 에어컨", source:"LG ThinQ", kind:"climate", icon:"sun", value:24, temperature:"23 °C", on:true, mode:"cool", fan:"auto"},
+  {id:"ac-readings", climateId:"air-conditioner", name:"거실 에어컨 온습도", kind:"climate-readings"},
+  {id:"ac-humidity", group:"거실 에어컨", name:"에어컨 습도", source:"LG ThinQ", kind:"reading", icon:"cloud", value:"58%"},
+  {id:"ac-display", group:"거실 에어컨", name:"에어컨 표시등", source:"LG ThinQ", kind:"switch", icon:"bolt", value:false},
+  {id:"purifier-power", group:"공기청정기", name:"공기청정기 파워", source:"LG ThinQ", kind:"switch", icon:"power", value:true},
+  {id:"purifier-mode", group:"공기청정기", name:"공기청정기 운전 모드", source:"LG ThinQ", kind:"select", icon:"gear", value:"clean", options:[["clean","단일"],["sleep","취침"]]},
+  {id:"purifier-speed", group:"공기청정기", name:"공기청정기 속도", source:"LG ThinQ", kind:"select", icon:"gear", value:"auto", options:[["off","꺼짐"],["low","약"],["mid","중"],["high","강"],["power","터보"],["auto","자동"]]},
+  {id:"kitchen", name:"주방 조명", source:"Philips Hue", kind:"light", icon:"sun", value:72, on:true},
+  {id:"entry-light", name:"현관 조명", source:"미니빅 푸시미니", kind:"switch", icon:"bolt", isLight:true, value:false},
+  {id:"minibig-push-mini", name:"거실 전원", source:"미니빅 푸시미니", kind:"switch", icon:"power", isLight:true, value:false},
+  {id:"minibig-room", name:"방 전원", source:"미니빅 푸시미니", kind:"switch", icon:"power", isLight:true, value:false},
+  {id:"washer", name:"세탁기 남은 시간", source:"LocalThings", kind:"reading", icon:"clock", value:"37분"},
+  {id:"ha-core", name:"Home Assistant Core", source:"Supervisor", kind:"reading", icon:"gear", value:"2026.11.3", system:true},
+  {id:"ha-backup", name:"자동 백업", source:"Backup", kind:"reading", icon:"database", value:"완료", system:true},
+  {id:"ha-minibig-update", name:"MiniBig", source:"Marketplace 업데이트", kind:"reading", icon:"download", value:"꺼짐", system:true},
+  {id:"ha-localthings-update", name:"LocalThings", source:"Marketplace 업데이트", kind:"reading", icon:"download", value:"꺼짐", system:true},
+  {id:"ha-bluetooth-proxy", name:"DayBox Windows Bluetooth", source:"Bluetooth 프록시", kind:"reading", icon:"gear", value:"연결됨", system:true},
+  {id:"ha-zone", name:"집", source:"zone.home", kind:"reading", icon:"home", value:"0", system:true},
+  {id:"ha-conversation", name:"Home Assistant", source:"conversation.home_assistant", kind:"reading", icon:"gear", value:"", system:true},
+  {id:"ha-person", name:"사용자", source:"person.demo", kind:"reading", icon:"home", value:"집", system:true}
+];
+let haDemoOffline = false;
+let haDemoOnlySystem = false;
 const processApps = [
   {icon:"chrome", name:"Google Chrome", count:14, cpu:2.4, memory:3380},
   {icon:"edge", name:"Microsoft Edge", count:8, cpu:1.1, memory:1536},
@@ -196,7 +226,7 @@ const widgetDimensions = {
   ai:[208,152,304], system:[206,152,360], note:[174,112,216],
   map:[230,232,280], smart:[216,129,176], media:[178,112,192], audio:[206,172,192],
   "weather-summary":[205,152,340], processes:[276,192,302],
-  brightness:[220,176,274], batteries:[196,152,250]
+  brightness:[220,176,274], batteries:[196,152,250], "home-assistant":[248,129,440]
 };
 const legacyHomeSlots = {
   clock:[0,0,2,4,0,3], agenda:[2,0,2,4,3,4], "weather-summary":[4,0,2,4,7,4],
@@ -354,7 +384,8 @@ let beforeEdit = null;
 let rect = null;
 let presetMode = "wide";
 let dragging = null;
-let deckDragId = null;
+let deckDrag = null;
+let suppressDeckClick = false;
 let modalSubmit = null;
 let modalBack = null;
 let deckTargetDrafts = new Map();
@@ -387,12 +418,17 @@ function cardHeading(title, key, extra = "") {
 function pageHead(title, subtitle, actions = "") {
   return `<div class="page-top"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div><div class="button-bar">${actions}</div></div>`;
 }
-function modal(title, sub, content, submit, back, closeLabel = "닫기") {
+function modal(title, sub, content, submit, back, closeLabel = "닫기", modeless = false) {
   if (!dialog.open) priorFocus = document.activeElement;
+  else if (dialog.matches(":modal") === modeless) dialog.close();
+  dialog.classList.toggle("day-list-dialog",modeless);
   modalSubmit = submit;
   modalBack = back;
   dialog.innerHTML = `<div class="dialog-content"><header class="dialog-head"><div><h2 id="dialog-heading">${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${iconButton(closeLabel,"close-dialog","x")}</header>${content}</div>`;
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    if (modeless) dialog.show();
+    else dialog.showModal();
+  }
   const initial = dialog.querySelector("[autofocus]") || dialog.querySelector("input:not([type=hidden]),select,textarea");
   initial?.focus();
 }
@@ -838,7 +874,7 @@ function renderLaunchTile(item, mode = "launch") {
     item.kind === "mute" ? (mute ? "켜짐" : "꺼짐") : deckKinds[item.kind][0]);
   const tone = status?.kind === "ok" ? "success" : status?.kind === "error" ? "fail" : "";
   return `<button type="button" class="deck-tile" style="--chip:${color(item.color)}" data-action="${mode}" data-id="${esc(item.id)}"
-    aria-label="${esc(item.name)}" title="${esc(item.name)}"${mode==="deck-item"?' draggable="true" aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
+    aria-label="${esc(item.name)}" title="${esc(item.name)}"${mode==="deck-item"?' aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
     <i class="deck-icon">${tileIcon(item.kind === "media" && playing ? {...item,icon:"pause"} : item)}</i>
     <span class="deck-label"><b>${esc(item.name)}</b><small class="${tone}">${esc(text)}</small></span></button>`;
 }
@@ -1049,7 +1085,7 @@ function overlapsWidget(a,b) {
 function widgetDefaultWidth(widget,band) {
   const cols=widgetColumns[band];
   if(band==="narrow" || widget.size==="large" || widget.span===2 || ["processes","brightness"].includes(widget.key) ||
-    webWidgets.has(widget.key))return cols;
+    webWidgets.has(widget.key) || widget.key==="home-assistant")return cols;
   return widget.size==="small" || ["clock","agenda","weather-summary"].includes(widget.key) ? 2 : 3;
 }
 
@@ -1480,6 +1516,7 @@ function widgetCard(widget) {
   if(widget.key==="agenda")return agendaCard();
   if(widget.key==="system")return pcStatusCard(widget);
   if(widget.key==="audio")return audioCard();
+  if(widget.key==="home-assistant")return homeAssistantCard(widget);
   if(widget.key==="processes")return processCard();
   if(widget.key==="brightness")return brightnessCard();
   if(widget.key==="batteries")return batteryCard();
@@ -1494,6 +1531,289 @@ function widgetCard(widget) {
   if(webWidgets.has(widget.key))return webPreviewCard(widget.key);
   return homeCards(widget)[widget.key];
 }
+function homeAssistantCard(widget) {
+  const connected = state.prefs.haDemoConnected === true;
+  const devices = (widget.haDevices || []).map(id=>haDemoDevices.find(device=>device.id===id)).filter(Boolean);
+  const controls = iconButton("연결 설정","ha-connect","gear") + (devices.length ? iconButton("타일 배치","ha-tile-layout","move") : "") +
+    (connected ? iconButton("기기 추가","ha-device-add","plus") : "");
+  return `<section class="card ha-card">${cardHeading("Home Assistant","home",`<div class="ha-actions">${controls}</div>`)}
+    ${!connected ? `<p class="muted">Home Assistant를 연결해 기기를 추가하세요.</p>${button("연결","ha-connect",null,"action-button")}` : ""}
+    ${connected && haDemoOffline ? '<p class="inline-status error" role="status">Home Assistant에 연결할 수 없습니다.</p>' : ""}
+    ${connected && !devices.length && !haDemoOffline ? '<p class="muted">위젯에 표시할 기기를 추가하세요.</p>' : ""}
+    ${connected && devices.length ? homeAssistantDashboard(devices,widget.haTileSpans || {},widget.haRowStarts || [],widget.haClimateDisplay || {},widget.haSeparateChoices || []) : ""}</section>`;
+}
+
+function haMetric(iconKey,label,value) {
+  return `<div class="ha-summary ha-metric-${iconKey}">${mark(iconKey)}<span>${label}</span><b>${value}</b></div>`;
+}
+
+function haClimateReadings(device) {
+  const humidity = haDemoDevices.find(item=>item.group===device.group && item.id==="ac-humidity")?.value;
+  return `<div class="ha-summary-grid">${haMetric("thermometer","현재 온도",haDemoOffline ? "—" : device.temperature)}${haMetric("droplet","현재 습도",haDemoOffline ? "—" : humidity || "—")}</div>`;
+}
+
+function homeAssistantDashboard(devices,spans,rowStarts,climateDisplay,separateChoices,editing = false) {
+  const climate = devices.find(device=>device.kind==="climate");
+  const sensors = devices.filter(device=>["room-temperature","room-humidity"].includes(device.id) && spans[device.id]!==2 && !rowStarts.includes(device.id));
+  const lights = devices.filter(device=>device.kind==="light" || device.kind==="switch" && device.isLight);
+  const summary = [
+    ...sensors.map(device=>[device.id==="room-temperature" ? "thermometer" : "droplet",device.name.replace("거실 ",""),device.value]),
+    ...(lights.length ? [["bulb","조명",`${lights.filter(device=>device.kind==="light" ? device.on : device.value).length}개 켜짐`]] : [])
+  ];
+  const overview = sensors.length || lights.length && climate ? `<div class="ha-overview ha-tile"><div class="ha-overview-title">한눈에 보기</div><div class="ha-summary-grid">${summary.map(([symbol,label,value])=>
+    haMetric(symbol,label,haDemoOffline ? "—" : value)).join("")}</div></div>` : "";
+  let shownOverview = false;
+  const choices = new Map();
+  for(const device of devices.filter(item=>item.kind==="select" && !separateChoices.includes(item.id) && item.group)) {
+    const anchors = devices.filter(item=>item.group===device.group && ["climate","switch","light"].includes(item.kind));
+    if(anchors.length===1) choices.set(anchors[0], [...(choices.get(anchors[0]) || []),device]);
+  }
+  const merged = new Set([...choices.values()].flat());
+  const tiles = devices.map(device=>{
+    if(merged.has(device)) return "";
+    if(climate?.group===device.group && device.id==="ac-humidity" && spans[device.id]!==2 && !rowStarts.includes(device.id)) return "";
+    if(!sensors.includes(device)) return homeAssistantTile(device,spans[device.id],rowStarts.includes(device.id),editing,climateDisplay[device.id],choices.get(device));
+    if(shownOverview) return "";
+    shownOverview = true;
+    return overview;
+  }).join("");
+  return `<div class="ha-dashboard">${shownOverview ? "" : overview}${tiles}</div>`;
+}
+
+function homeAssistantTile(device,span,rowStart,editing,climateDisplay,choices = []) {
+  const {id,name,source,kind,icon:symbol,value,on} = device;
+  const placement = `data-ha-span="${span || (kind==="climate" ? 2 : 1)}" ${rowStart ? 'data-ha-row-start' : ''} ${editing ? `draggable="true" data-ha-layout="${id}"` : ''}`;
+  if(kind==="climate-readings") return `<div class="ha-tile ha-climate-readings-tile" ${placement}><b>${name}</b>${haClimateReadings(haDemoDevices.find(item=>item.id===device.climateId))}</div>`;
+  const attrs = `data-id="${id}" ${haDemoOffline ? "disabled" : ""}`;
+  const select = item=>`<select data-ha-option="${item.id}" aria-label="${item.name}" ${haDemoOffline || editing ? "disabled" : ""}>${haDemoOffline ? '<option>—</option>' :
+    item.options.map(([key,caption])=>`<option value="${key}" ${item.value===key ? "selected" : ""}>${caption}</option>`).join("")}</select>`;
+  const extra = choices.length ? `<div class="ha-climate-settings">${choices.map(item=>`<label>${item.name.slice(item.group.length).trim()}${select(item)}</label>`).join("")}</div>` : "";
+  if(kind==="select") return `<div class="ha-tile ha-select" ${placement}><b>${name}</b>${select(device)}</div>`;
+  const current = haDemoOffline ? "연결 끊김" : kind==="reading" ? value : kind==="climate" ? (on ? "켜짐" : "꺼짐") :
+    (kind==="light" ? on : value) ? "켜짐" : "꺼짐";
+  let control = "";
+  if(kind==="switch" || kind==="light") control = button(kind==="light" && on || kind==="switch" && value ? "끄기" : "켜기",
+    "ha-toggle","bolt","quiet-button ha-toggle",`${attrs} aria-label="${name} 전원" aria-pressed="${kind==="light" ? on : value}"`);
+  if(kind==="light") control += `<label class="ha-slider"><span>밝기 <output>${value}%</output></span><input type="range" min="1" max="100" value="${value}" aria-label="${name} 밝기" data-ha-brightness="${id}" ${haDemoOffline ? "disabled" : ""}></label>`;
+  if(kind==="climate") {
+    const settingAttrs = `${attrs} ${!on ? "disabled" : ""}`;
+    return `<div class="ha-tile ha-climate" ${placement}><header class="ha-climate-head"><div><b>${name}</b><span class="ha-value">${current}</span></div>${iconButton("에어컨 전원","ha-toggle","power",`${attrs} aria-pressed="${on}"`)}</header>
+      ${!climateDisplay || climateDisplay==="combined" ? haClimateReadings(device) : ""}
+      <div class="ha-climate-settings">
+        <label class="ha-climate-mode">모드<select data-ha-mode="${id}" ${settingAttrs}>${[["cool","냉방"],["heat","난방"],["dry","제습"],["fan_only","송풍"]].map(([key,label])=>`<option value="${key}" ${device.mode===key ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <div class="ha-stepper">${button("−","ha-temperature",null,"quiet-button",`${settingAttrs} data-choice="-1" aria-label="목표 온도 낮추기"`)}<div><small>설정 온도</small><b>${value} °C</b></div>${button("+","ha-temperature",null,"quiet-button",`${settingAttrs} data-choice="1" aria-label="목표 온도 높이기"`)}</div>
+        <label>바람 세기<select data-ha-fan="${id}" ${settingAttrs}>${[["auto","자동"],["low","약"],["medium","중"],["high","강"]].map(([key,label])=>`<option value="${key}" ${device.fan===key ? "selected" : ""}>${label}</option>`).join("")}</select></label></div>${extra}</div>`;
+  }
+  if(choices.length) return `<div class="ha-tile" ${placement}><header class="ha-climate-head"><div><b>${device.group}</b><span class="ha-value">${current}</span></div>
+    ${iconButton(`${device.group} 전원`,"ha-toggle","power",`${attrs} aria-pressed="${value}"`)}</header>${extra}</div>`;
+  return `<div class="ha-tile ha-${kind}" ${placement}><div class="ha-tile-title">${mark(symbol)}<div><b>${name}</b><small>${source}</small></div></div>
+    <strong class="ha-value">${current}</strong>${control}</div>`;
+}
+
+function showHaConnection() {
+  modal("Home Assistant 연결","시연용 연결",`<form>${field("서버 주소",'<input name="address" type="url" value="http://127.0.0.1:8123/" required autofocus>')}
+    <p class="ha-connection-hint">다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.</p>
+    ${field("장기 액세스 토큰",'<input name="token" type="password" value="demo-token" required autocomplete="off">')}
+    ${choiceField("ha-connection-result","연결 결과 시연",[
+      ["success","정상 연결","check"],["only-system","기본 항목만 있는 서버","info"],["unreachable","서버 응답 없음","info"],["denied","토큰 거부","info"],
+      ["offline","연결 후 서버 끊김","info"]
+    ],haDemoOffline ? "offline" : haDemoOnlySystem ? "only-system" : "success","result")}
+    <p class="ha-connection-feedback" data-ha-feedback role="status" hidden></p>
+    <div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">연결</button></div></form>`,form=>{
+    const result = form.get("result");
+    const message = dialog.querySelector("[data-ha-feedback]");
+    const connect = dialog.querySelector("button[type=submit]");
+    if(connect.disabled) return;
+    connect.disabled = true;
+    message.hidden = false;
+    message.classList.remove("error");
+    message.textContent = "연결 확인 중…";
+    setTimeout(()=>{
+      if(!dialog.open || !message.isConnected) return;
+      connect.disabled = false;
+      if(result==="unreachable" || result==="denied") {
+        message.classList.add("error");
+        message.textContent = result==="unreachable" ? "Home Assistant에 연결할 수 없습니다. 브라우저에서 서버 주소가 열리는지 확인하세요."
+          : "Home Assistant에서 토큰을 거부했습니다.";
+        return;
+      }
+      haDemoOffline = result==="offline";
+      haDemoOnlySystem = result==="only-system";
+      state.prefs.haDemoConnected = true;
+      persist();
+      dialog.close();
+      render();
+    },240);
+  });
+}
+
+let haDeviceDraft;
+function showHaDevices(selectedDevices) {
+  const widget = activeWidgetPage()?.widgets.find(item=>item.key==="home-assistant");
+  if(!widget) return;
+  const selected = selectedDevices ?? widget.haDevices ?? [];
+  const available = haDemoDevices.filter(device=>{
+    if(device.kind==="climate-readings") return false;
+    if(device.id==="washer") return state.prefs.haDemoWasher===true;
+    if(device.id==="minibig-push-mini") return state.prefs.haDemoMiniBigRegistered===true;
+    return !haDemoOnlySystem || device.system || selected.includes(device.id);
+  });
+  const groups = new Map();
+  for(const device of available) {
+    const key = device.group || device.id;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(device);
+  }
+  const option = device=>`<label class="ha-choice" data-ha-search="${esc(`${device.name} ${device.source} ${device.id}`)}" ${device.system ? "data-ha-system" : ""}><input type="checkbox" name="device" value="${device.id}" ${selected.includes(device.id) ? "checked" : ""}><span><b>${device.name}</b><small>${device.source}</small></span></label>`;
+  modal("기기 목록","Home Assistant",`<form>${field("기기 검색",'<input type="search" id="ha-device-search" placeholder="이름 또는 연동 검색" autofocus>')}
+    <div class="ha-device-toolbar"><label class="check-row"><input type="checkbox" id="ha-device-show-system"> 시스템 항목 표시</label>${button("목록 갱신","ha-device-refresh","reset")}</div>
+    <div class="ha-device-list">${[...groups.values()].map(([primary,...details])=>details.length===0 ? option(primary) :
+      `<div data-ha-device-group><div class="ha-device-group-head">${option(primary)}${iconButton(`${primary.group} 세부 항목`,"ha-device-toggle","right",'aria-expanded="false"')}</div>
+      <div class="ha-device-details" hidden>${details.map(option).join("")}</div></div>`).join("")}</div>
+    <p data-ha-device-empty class="muted" role="status" hidden></p>
+    <div class="dialog-actions">${button("기기 추가","ha-new-device","plus","quiet-button leading")}${button("취소","close-dialog","x")}<button class="action-button" type="submit">${icon("check")}적용</button></div></form>`,form=>{
+    const selected = form.getAll("device");
+    widget.haDevices = [...(widget.haDevices || []).filter(id=>selected.includes(id) ||
+      selected.includes(haDemoDevices.find(device=>device.id===id)?.climateId)),...selected.filter(id=>!widget.haDevices?.includes(id))];
+    if(widget.haClimateDisplay) widget.haClimateDisplay = Object.fromEntries(Object.entries(widget.haClimateDisplay).filter(([id])=>selected.includes(id)));
+    if(widget.haSeparateChoices) widget.haSeparateChoices = widget.haSeparateChoices.filter(id=>selected.includes(id));
+    persist();
+    dialog.close();
+    render();
+  });
+  filterHaDeviceRows();
+}
+
+function filterHaDeviceRows() {
+  const query = dialog.querySelector("#ha-device-search").value.trim().toLowerCase();
+  const showSystem = dialog.querySelector("#ha-device-show-system").checked;
+  let hasDevices = false;
+  let matches = false;
+  for(const row of dialog.querySelectorAll("[data-ha-search]")) {
+    const eligible = showSystem || !row.hasAttribute("data-ha-system");
+    row.hidden = !eligible || !row.dataset.haSearch.toLowerCase().includes(query);
+    hasDevices ||= eligible;
+    matches ||= !row.hidden;
+  }
+  for(const group of dialog.querySelectorAll("[data-ha-device-group]")) {
+    const primary = group.querySelector(".ha-device-group-head [data-ha-search]");
+    const details = group.querySelector(".ha-device-details");
+    const hasMatches = !!details.querySelector("[data-ha-search]:not([hidden])");
+    const detailsOnly = primary.hidden && hasMatches;
+    group.hidden = primary.hidden && !hasMatches;
+    primary.hidden = group.hidden;
+    const expanded = hasMatches && (group.dataset.open === "true" || (detailsOnly && group.dataset.closedFor !== query));
+    details.hidden = !expanded;
+    group.querySelector("button").setAttribute("aria-expanded",String(expanded));
+  }
+  const empty = dialog.querySelector("[data-ha-device-empty]");
+  empty.hidden = matches;
+  empty.textContent = hasDevices ? "일치하는 기기가 없습니다." : "기기가 없습니다.";
+}
+
+let haLayoutDraft;
+function showHaLayout() {
+  const widget = activeWidgetPage()?.widgets.find(item=>item.key==="home-assistant");
+  if(!widget?.haDevices?.length) return;
+  haLayoutDraft = {ids:[...widget.haDevices],spans:{...widget.haTileSpans},rowStarts:[...widget.haRowStarts || []],climateDisplay:{...widget.haClimateDisplay},separateChoices:[...widget.haSeparateChoices || []]};
+  renderHaLayout(widget);
+}
+
+function renderHaLayout(widget = haLayoutDraft.widget) {
+  haLayoutDraft.widget = widget;
+  const {ids,spans,rowStarts,climateDisplay,separateChoices} = haLayoutDraft;
+  modal("타일 배치","Home Assistant",`<form><div class="ha-device-list">${ids.map((id,index)=>{
+    const device = haDemoDevices.find(item=>item.id===id);
+    return `<div class="ha-choice ha-layout-row" draggable="true" data-ha-layout="${id}"><span><b>${device.name}</b>${device.source ? `<small>${device.source}</small>` : ""}</span>
+      ${device.kind==="climate" ? `<label class="ha-layout-readings">온습도 배치<select data-ha-climate-display="${id}" aria-label="${device.name} 온습도 배치">${[["combined","함께 표시"],["separate","별도 타일"],["hidden","숨김"]].map(([value,label])=>`<option value="${value}" ${(climateDisplay[id] || "combined")===value ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
+      ${device.kind==="select" ? `<label class="ha-new-row"><input type="checkbox" data-ha-separate-choice="${id}" ${separateChoices.includes(id) ? "checked" : ""}>별도 타일</label>` : ""}
+      <select data-ha-span-input="${id}" aria-label="${device.name} 너비"><option value="1" ${(spans[id] || (device.kind==="climate"?2:1))===1 ? "selected" : ""}>기본 폭</option><option value="2" ${(spans[id] || (device.kind==="climate"?2:1))===2 ? "selected" : ""}>넓게</option></select>
+      <label class="ha-new-row"><input type="checkbox" data-ha-row-input="${id}" ${rowStarts.includes(id) ? "checked" : ""}>새 줄</label>
+      ${button("↑","ha-layout-move",null,"quiet-button",`data-id="${id}" data-choice="-1" aria-label="${device.name} 앞으로" ${index===0 ? "disabled" : ""}`)}
+      ${button("↓","ha-layout-move",null,"quiet-button",`data-id="${id}" data-choice="1" aria-label="${device.name} 뒤로" ${index===ids.length-1 ? "disabled" : ""}`)}</div>`;
+  }).join("")}</div><div class="ha-layout-preview">${homeAssistantDashboard(ids.map(id=>haDemoDevices.find(device=>device.id===id)),spans,rowStarts,climateDisplay,separateChoices,true)}</div>
+    <div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">적용</button></div></form>`,()=>{
+    widget.haDevices = ids;
+    widget.haTileSpans = spans;
+    widget.haRowStarts = rowStarts;
+    widget.haClimateDisplay = climateDisplay;
+    widget.haSeparateChoices = separateChoices;
+    persist();
+    dialog.close();
+    render();
+  });
+  dialog.querySelectorAll(".ha-layout-preview button,.ha-layout-preview select,.ha-layout-preview input").forEach(control=>{control.disabled=true;});
+  dialog.querySelectorAll("[data-ha-layout]").forEach(row=>{
+    row.addEventListener("dragstart",event=>{event.dataTransfer.setData("text/plain",row.dataset.haLayout);event.dataTransfer.effectAllowed="move";});
+    row.addEventListener("dragover",event=>{event.preventDefault();event.dataTransfer.dropEffect="move";});
+    row.addEventListener("drop",event=>{
+      event.preventDefault();
+      const from=ids.indexOf(event.dataTransfer.getData("text/plain")), to=ids.indexOf(row.dataset.haLayout);
+      if(from<0 || from===to)return;
+      ids.splice(to,0,ids.splice(from,1)[0]);
+      renderHaLayout();
+    });
+  });
+}
+
+function showHaRegistrationOptions() {
+  modal("기기 추가","",`<div class="fields">${button("SAMSUNG 연결하기","ha-local-setup",null)}${button("미니빅 연결하기","ha-minibig-setup",null)}${button("기기 연동하기","ha-link-device","external")}</div>`,
+    undefined,()=>showHaDevices(haDeviceDraft));
+}
+
+function showHaLinkPage() {
+  modal("기기","Home Assistant 브라우저 화면 시연",`<div class="dialog-actions">${button("DayBox로 돌아가기","ha-device-return")}
+    ${button("기기 추가","ha-link-add","plus","action-button")}</div>`,undefined,()=>showHaDevices(haDeviceDraft));
+}
+
+function showHaLocalThings(message = "") {
+  modal("SAMSUNG 연결하기","",`<div class="fields">
+    <div class="ha-setup-step"><p>처음 연결할 때는 Home Assistant에 삼성 가전 연동을 설치하세요.</p>
+      ${button("설치 페이지 열기","ha-local-install","download","quiet-button")}</div>
+    <div class="ha-setup-step"><p>설치가 끝나면 삼성 가전의 내부 IP를 입력하세요.</p>
+      ${button("가전 등록 열기","ha-local-register","plus","quiet-button")}</div></div>
+    ${message ? feedback({text:message}) : ""}
+    <div class="dialog-actions">${button("취소","close-dialog","x")}${button("기기 목록 갱신","ha-device-return","reset","action-button")}</div>`,
+    undefined,showHaRegistrationOptions);
+}
+
+function showHaLocalThingsInstall() {
+  modal("삼성 가전 연동 설치","Home Assistant 화면 시연",`<p class="muted">연결된 Home Assistant의 설치 페이지를 엽니다.</p>
+    <div class="dialog-actions">${button("돌아가기","ha-local-setup")}${button("설치 완료 시연","ha-local-installed","check","action-button")}</div>`);
+}
+
+function showHaLocalThingsRegistration() {
+  if(!state.prefs.haDemoLocalThingsInstalled) { showHaLocalThings("먼저 삼성 가전 연동을 설치하세요."); return; }
+  modal("삼성 가전 등록","Home Assistant 화면 시연",`<form>${field("가전 IP 주소",'<input name="device-ip" value="192.168.0.35" required>')}
+    <div class="dialog-actions">${button("돌아가기","ha-local-setup")}<button type="submit" class="action-button">등록 완료 시연</button></div></form>`,()=>{
+    state.prefs.haDemoWasher = true;
+    persist();
+    showHaLocalThings("가전이 등록됐습니다. 기기 목록을 갱신하세요.");
+  });
+}
+
+function showHaMiniBig(message = "") {
+  modal("미니빅 연결하기","",`<div class="fields">
+    <div class="ha-setup-step"><p>Marketplace에서 MiniBig을 설치하세요. 재시작 안내가 나오면 Home Assistant를 재시작하세요.</p>
+      ${button("설치 페이지 열기","ha-minibig-install","download","quiet-button")}</div>
+    <div class="ha-setup-step"><p>Home Assistant에서 사용할 Bluetooth 어댑터 또는 프록시를 연결한 뒤, 발견된 푸시미니를 선택하세요.</p>
+      ${button("기기 등록 열기","ha-minibig-register","plus","quiet-button")}</div></div>
+    ${message ? feedback({text:message}) : ""}
+    <div class="dialog-actions">${button("취소","close-dialog","x")}${button("기기 목록 갱신","ha-device-return","reset","action-button")}</div>`,
+    undefined,showHaRegistrationOptions);
+}
+
+function showHaMiniBigInstall() {
+  modal("MiniBig 설치","Home Assistant 화면 시연",`<div class="dialog-actions">${button("돌아가기","ha-minibig-setup")}
+    ${button("설치 완료 시연","ha-minibig-installed","check","action-button")}</div>`,undefined,showHaMiniBig);
+}
+
+function showHaMiniBigRegistration() {
+  if(!state.prefs.haDemoMiniBigInstalled) { showHaMiniBig("먼저 MiniBig을 설치하세요."); return; }
+  modal("MiniBig 기기 등록","Home Assistant 화면 시연",`<div class="fields">${button("거실 푸시미니 등록","ha-minibig-registered","plus","action-button")}</div>`,
+    undefined,showHaMiniBig);
+}
+
 function webPreviewCard(key) {
   const map=key==="map", attrs=`data-id="${key}"`;
   const href=map ? "https://map.naver.com/p/" : "https://my.smartthings.com/";
@@ -1611,7 +1931,7 @@ function renderUserPage(page) {
 }
 function render() {
   widgetGesture=null;
-  deckDragId=null;
+  clearDeckDrag();
   closeDeckMenu();
   closeProcessMenu();
   closeChoices();
@@ -1731,6 +2051,7 @@ function navigate(target, updateHash = true) {
   const last = scene;
   const layoutScroll = target === "layout" || (last === "layout" && target === layoutView) ? canvas.scrollTop : null;
   if (target !== last) {
+    if(dialog.open && dialog.classList.contains("day-list-dialog"))dialog.close();
     if(target!=="layout" && !(last==="layout" && target===layoutView))widgetDraft=null;
     deckDraft=null;
   }
@@ -1778,7 +2099,8 @@ function openDay(date,matchId=null) {
   const list = eventsFor(date);
   modal(dateLabel(date),`일정 ${list.length}건`,`
     <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}${event.repeatMonthly ? "<small>매달 반복</small>" : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
-    <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`);
+    <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`,undefined,undefined,"닫기",true);
+  priorFocus=canvas.querySelector(".cal-cell.selected") ?? priorFocus;
   (dialog.querySelector(".search-match") || dialog.querySelector(".day-agenda-row, [data-action=event-new]")).focus();
 }
 
@@ -1898,6 +2220,23 @@ function editEvent(agendaDate,event) {
   const summary=form.querySelector(".event-alert-time");
   const repeat=form.querySelector(".event-repeat-options");
   const repeatHint=form.querySelector(".event-repeat-hint");
+  let followStartTime=!event, followStartDate=!event;
+  function updateDefaultEnd() {
+    if (event) return;
+    const {startDate,endDate,time,endTime,allDay}=form.elements;
+    if (allDay.checked) {
+      if (followStartDate && startDate.value) endDate.value=startDate.value;
+      return;
+    }
+    if (!followStartTime || !time.value) return;
+    const [hours,minutes]=time.value.split(":").map(Number);
+    endTime.value=`${pad((hours+1)%24)}:${pad(minutes)}`;
+    if (followStartDate && startDate.value)
+      endDate.value=keyDate(plusDays(at(startDate.value),hours===23?1:0));
+  }
+  form.elements.endTime.addEventListener("input",()=>{followStartTime=false;});
+  form.elements.endDate.addEventListener("input",()=>{followStartDate=false;});
+  form.elements.time.addEventListener("input",updateDefaultEnd);
   function previewDate(){
     const start=form.elements.startDate.value;
     return occurrence && start===event.date && form.elements.repeatMonthly.checked ? occurrence.date : start;
@@ -1917,10 +2256,12 @@ function editEvent(agendaDate,event) {
   form.elements.allDay.addEventListener("change",()=>{
     const allDay=form.elements.allDay.checked;
     form.querySelector("[data-event-times]").hidden=allDay;
+    updateDefaultEnd();
     form.querySelector(".event-reminder-choice").innerHTML=reminderChoice(allDay,"0");
     updateAlert();
   });
   form.addEventListener("change",event=>{
+    if(event.target.name==="startDate")updateDefaultEnd();
     if(["reminder","repeatMonthly","startDate","time"].includes(event.target.name))updateAlert();
     if(["repeatMonthly","startDate"].includes(event.target.name))updateRepeat();
     if(["repeatMonthly","repeatUntil","startDate"].includes(event.target.name))
@@ -2222,7 +2563,20 @@ function validWidgets(widgets) {
     (widget.metrics===undefined || widget.key==="system" && Number.isInteger(widget.metrics) && widget.metrics>=1 && widget.metrics<=31) &&
     (widget.pcExample===undefined || widget.key==="system" && typeof widget.pcExample==="string" &&
       Object.hasOwn(pcExamples,widget.pcExample)) &&
-    validWidgetSlots(widget) &&
+    (widget.haDevices===undefined || widget.key==="home-assistant" && Array.isArray(widget.haDevices) &&
+      widget.haDevices.length<=haDemoDevices.length && new Set(widget.haDevices).size===widget.haDevices.length &&
+      widget.haDevices.every(id=>haDemoDevices.some(device=>device.id===id && (!device.climateId ||
+        (widget.haDevices.includes(device.climateId) && widget.haClimateDisplay?.[device.climateId]==="separate"))))) &&
+    (widget.haTileSpans===undefined || widget.key==="home-assistant" && widget.haTileSpans &&
+      Object.entries(widget.haTileSpans).every(([id,span])=>[1,2].includes(span) && haDemoDevices.some(device=>device.id===id))) &&
+    (widget.haRowStarts===undefined || widget.key==="home-assistant" && Array.isArray(widget.haRowStarts) &&
+      widget.haRowStarts.every(id=>haDemoDevices.some(device=>device.id===id))) &&
+    (widget.haSeparateChoices===undefined || widget.key==="home-assistant" && Array.isArray(widget.haSeparateChoices) &&
+      widget.haSeparateChoices.every(id=>widget.haDevices?.includes(id) && haDemoDevices.some(device=>device.id===id && device.kind==="select"))) &&
+    (widget.haClimateDisplay===undefined || widget.key==="home-assistant" && widget.haClimateDisplay &&
+      Object.entries(widget.haClimateDisplay).every(([id,mode])=>["combined","separate","hidden"].includes(mode) &&
+        widget.haDevices?.includes(id) && haDemoDevices.some(device=>device.id===id && device.kind==="climate") &&
+        (mode!=="separate" || haDemoDevices.some(device=>device.climateId===id && widget.haDevices.includes(device.id))))) && validWidgetSlots(widget) &&
     (widget.key==="note"
       ? typeof widget.id==="string" && /^[\w-]{1,100}$/.test(widget.id) &&
         (widget.text===undefined || typeof widget.text==="string" && widget.text.length<=500) &&
@@ -2397,13 +2751,88 @@ function showDeckMenu(tile,x,y) {
   positionPopup(deckContext,x,y);
   deckContext.firstElementChild.focus();
 }
-function moveDeckTile(id,to) {
-  const items=deckDraft.items, from=items.findIndex(item=>item.id===id);
-  if(from===to || from<0 || to<0 || to>=items.length)return;
+function reorderDeckDraft(from,to) {
+  const items=deckDraft.items;
+  if(from===to || from<0 || to<0 || to>=items.length)return false;
   const [item]=items.splice(from,1);
   items.splice(to,0,item);
+  return true;
+}
+function moveDeckTile(id,to) {
+  if(!reorderDeckDraft(deckDraft.items.findIndex(item=>item.id===id),to))return;
   render();
   focusDeckTile(id);
+}
+
+function clearDeckDrag() {
+  if (!deckDrag) return;
+  const drag=deckDrag;
+  deckDrag=null;
+  cancelAnimationFrame(drag.frame);
+  clearTimeout(drag.settle);
+  drag.ghost?.remove();
+  drag.cells.forEach(cell=>{cell.style.removeProperty("transform");cell.classList.remove("is-grabbed");});
+  if(canvas.hasPointerCapture(drag.pointer))canvas.releasePointerCapture(drag.pointer);
+}
+function previewDeckSlot(drag,to) {
+  if(to===drag.to)return;
+  drag.to=to;
+  drag.cells.forEach((cell,index)=>{
+    const target=index===drag.from?to:
+      drag.from<index && index<=to?index-1:to<=index && index<drag.from?index+1:index;
+    const origin=drag.slots[index], slot=drag.slots[target];
+    cell.style.transform=`translate(${slot.x-origin.x}px,${slot.y-origin.y}px)`;
+  });
+}
+function deckSlotAt(drag) {
+  const board=drag.board.getBoundingClientRect(), viewport=canvas.getBoundingClientRect();
+  const x=drag.x-board.left, y=drag.y-board.top;
+  if(drag.x<Math.max(board.left,viewport.left)||drag.x>=Math.min(board.right,viewport.right)||
+    drag.y<viewport.top||drag.y>=viewport.bottom||y<drag.slots[0].y||y>=drag.slots.at(-1).bottom)return -1;
+  const distance=slot=>Math.hypot(x-slot.cx,y-slot.cy);
+  const candidate=drag.slots.reduce((best,slot,i)=>distance(slot)<distance(drag.slots[best])?i:best,drag.to);
+  const current=drag.slots[drag.to], next=drag.slots[candidate];
+  const buffer=Math.min(18,Math.hypot(next.cx-current.cx,next.cy-current.cy)*.12);
+  return distance(current)-distance(next)>buffer ? candidate : drag.to;
+}
+function stepDeckDrag(drag,now) {
+  const viewport=canvas.getBoundingClientRect(), board=drag.board.getBoundingClientRect();
+  const elapsed=Math.min(32,now-(drag.lastFrame??now));
+  drag.lastFrame=now;
+  const edge=Math.min(48,viewport.height/3);
+  if(drag.x>=board.left&&drag.x<board.right&&drag.y>=viewport.top&&drag.y<viewport.bottom){
+    const rate=clamp((drag.y-(viewport.bottom-edge))/edge,0,1)-clamp(((viewport.top+edge)-drag.y)/edge,0,1);
+    canvas.scrollTop+=rate*elapsed*.55;
+  }
+  drag.ghost.style.transform=`translate3d(${drag.x-drag.offsetX}px,${drag.y-drag.offsetY}px,0)`;
+  const slot=deckSlotAt(drag);
+  if(slot>=0)previewDeckSlot(drag,slot);
+  drag.frame=requestAnimationFrame(next=>stepDeckDrag(drag,next));
+}
+function finishDeckDrag(drag,drop) {
+  if(drag.finishing)return;
+  if(!drag.ghost){clearDeckDrag();return;}
+  suppressDeckClick=true;
+  drag.finishing=true;
+  cancelAnimationFrame(drag.frame);
+  const candidate=drop?deckSlotAt(drag):-1;
+  const target=candidate<0?drag.from:candidate;
+  previewDeckSlot(drag,target);
+  const moved=candidate>=0 && reorderDeckDraft(drag.from,target);
+  const board=drag.board.getBoundingClientRect(), slot=drag.slots[target];
+  drag.ghost.classList.add("is-settling");
+  drag.ghost.style.transform=`translate3d(${board.left+slot.x}px,${board.top+slot.y}px,0)`;
+  const finalize=()=>{
+    if(deckDrag!==drag)return;
+    const scroll=canvas.scrollTop;
+    clearDeckDrag();
+    if(moved){render();canvas.scrollTop=scroll;}
+    focusDeckTile(drag.id);
+  };
+  drag.ghost.addEventListener("transitionend",event=>{
+    if(event.target===drag.ghost && event.propertyName==="transform")finalize();
+  });
+  drag.settle=setTimeout(finalize,matchMedia("(prefers-reduced-motion: reduce)").matches?0:220);
 }
 function editTab(page) {
   modal(page ? "탭 이름 변경" : "새 탭",page ? "" : "위젯을 담을 새 화면에 이름을 붙이세요.",`<form>
@@ -2454,9 +2883,8 @@ function switchPickedTab(tab) {
 }
 function showGallery(page) {
   const present = new Set(page.widgets.map(widget=>widget.key));
-  const custom=Boolean(currentPage());
   modal("위젯 추가",esc(page.name),`${field("위젯 검색",'<input type="search" id="gallery-search" autofocus placeholder="이름 또는 기능 검색">')}
-    <div class="gallery-grid" id="gallery-options">${Object.entries(galleryWidgets).filter(([key])=>custom||key!=="smart").map(([key,[symbol,label]])=>
+    <div class="gallery-grid" id="gallery-options">${Object.entries(galleryWidgets).map(([key,[symbol,label]])=>
     button(`<span>${label}<small>${present.has(key)&&key!=="note" ? "추가됨" : widgetDescriptions[key]}</small></span>`,"widget-add",symbol,"gallery-option",
       `data-id="${key}" ${present.has(key)&&key!=="note" ? "disabled" : ""}`)).join("")}</div><p class="muted" id="gallery-empty" hidden>일치하는 위젯이 없습니다.</p>
     <div class="dialog-actions">${button("닫기","close-dialog")}</div>`);
@@ -2739,6 +3167,63 @@ function showWebWidget(key, phase="") {
     `<p class="dialog-note">Windows 앱에서는 삼성 계정으로 로그인한 뒤 연결된 기기를 표시합니다.</p><div class="dialog-actions">${button("연결 시연","smart-connect","external","action-button")}</div>`);
 }
 const actions={
+  "ha-connect":showHaConnection,
+  "ha-device-add":()=>showHaDevices(),
+  "ha-device-refresh":()=>showHaDevices(new FormData(dialog.querySelector("form")).getAll("device")),
+  "ha-new-device":()=>{
+    haDeviceDraft = new FormData(dialog.querySelector("form")).getAll("device");
+    showHaRegistrationOptions();
+  },
+  "ha-device-return":()=>showHaDevices(haDeviceDraft),
+  "ha-device-toggle":(_,control)=>{
+    const group = control.closest("[data-ha-device-group]");
+    const expanded = control.getAttribute("aria-expanded") === "true";
+    group.dataset.open = String(!expanded);
+    group.dataset.closedFor = expanded ? dialog.querySelector("#ha-device-search").value.trim().toLowerCase() : "";
+    filterHaDeviceRows();
+  },
+  "ha-tile-layout":showHaLayout,
+  "ha-layout-move":({id,choice})=>{
+    const ids=haLayoutDraft.ids, from=ids.indexOf(id), to=from+Number(choice);
+    if(from<0 || to<0 || to>=ids.length)return;
+    ids.splice(to,0,ids.splice(from,1)[0]);
+    renderHaLayout();
+  },
+  "ha-link-device":showHaLinkPage,
+  "ha-link-add":()=>modal("기기 추가","Home Assistant 브라우저 화면 시연",`<p class="muted">Home Assistant에서 제조사나 연결 방식을 검색해 기기를 등록하세요.</p>
+    <div class="dialog-actions">${button("DayBox로 돌아가기","ha-device-return")}</div>`,undefined,()=>showHaDevices(haDeviceDraft)),
+  "ha-local-setup":()=>showHaLocalThings(),
+  "ha-local-install":showHaLocalThingsInstall,
+  "ha-local-installed":()=>{
+    state.prefs.haDemoLocalThingsInstalled = true;
+    persist();
+    showHaLocalThings("설치가 완료됐습니다. 가전 등록을 진행하세요.");
+  },
+  "ha-local-register":showHaLocalThingsRegistration,
+  "ha-minibig-setup":()=>showHaMiniBig(),
+  "ha-minibig-install":showHaMiniBigInstall,
+  "ha-minibig-installed":()=>{
+    state.prefs.haDemoMiniBigInstalled = true;
+    persist();
+    showHaMiniBig("설치가 완료됐습니다. 기기 등록을 진행하세요.");
+  },
+  "ha-minibig-register":showHaMiniBigRegistration,
+  "ha-minibig-registered":()=>{
+    state.prefs.haDemoMiniBigRegistered = true;
+    persist();
+    showHaMiniBig("푸시미니가 등록됐습니다. 기기 목록을 갱신하세요.");
+  },
+  "ha-toggle":({id})=>{
+    const device = haDemoDevices.find(item=>item.id===id);
+    if(device.kind==="light" || device.kind==="climate") device.on = !device.on;
+    else device.value = !device.value;
+    render();
+  },
+  "ha-temperature":({id,choice})=>{
+    const device = haDemoDevices.find(item=>item.id===id);
+    device.value = clamp(device.value+Number(choice),16,30);
+    render();
+  },
   preset:({mode})=>{presetMode=mode;rect=preset(mode);updateGeometry();notice(mode==="wide"?"넓은 패널로 전환했습니다.":"좁은 패널로 전환했습니다.");},
   "desktop-icon":({name},element)=>{stage.querySelectorAll(".desktop-shortcuts button").forEach(button=>button.classList.toggle("selected",button===element));$("stage-status").textContent=`${name} 선택 · 바탕화면 시연`;},
   menu:()=>{menu=menu?"":"panel";renderHead();},
@@ -3096,6 +3581,59 @@ document.addEventListener("focusin",event=>{
   if(!event.target.closest("#deck-context"))closeDeckMenu();
 });
 document.addEventListener("input",event=>{
+  if(event.target.dataset.haOption){
+    haDemoDevices.find(item=>item.id===event.target.dataset.haOption).value = event.target.value;
+    return;
+  }
+  if(event.target.dataset.haSeparateChoice){
+    const id = event.target.dataset.haSeparateChoice;
+    haLayoutDraft.separateChoices = haLayoutDraft.separateChoices.filter(item=>item!==id);
+    if(event.target.checked) haLayoutDraft.separateChoices.push(id);
+    renderHaLayout();
+    dialog.querySelector(`[data-ha-separate-choice="${id}"]`).focus();
+    return;
+  }
+  if(event.target.dataset.haRowInput){
+    const id=event.target.dataset.haRowInput;
+    haLayoutDraft.rowStarts=haLayoutDraft.rowStarts.filter(item=>item!==id);
+    if(event.target.checked)haLayoutDraft.rowStarts.push(id);
+    renderHaLayout();
+    return;
+  }
+  if(event.target.dataset.haSpanInput){
+    haLayoutDraft.spans[event.target.dataset.haSpanInput]=Number(event.target.value);
+    renderHaLayout();
+    return;
+  }
+  if(event.target.dataset.haClimateDisplay){
+    const id = event.target.dataset.haClimateDisplay;
+    const {ids,climateDisplay} = haLayoutDraft;
+    const value = event.target.value;
+    const readings = haDemoDevices.find(device=>device.climateId===id).id;
+    const index = ids.indexOf(readings);
+    climateDisplay[id] = value;
+    if(value==="separate" && index<0) ids.splice(ids.indexOf(id)+1,0,readings);
+    else if(value!=="separate" && index>=0) ids.splice(index,1);
+    renderHaLayout();
+    dialog.querySelector(`[data-ha-climate-display="${id}"]`).focus();
+    return;
+  }
+  if(event.target.dataset.haMode || event.target.dataset.haFan){
+    const id = event.target.dataset.haMode || event.target.dataset.haFan;
+    const device = haDemoDevices.find(item=>item.id===id);
+    device[event.target.dataset.haMode ? "mode" : "fan"] = event.target.value;
+    return;
+  }
+  if(event.target.id==="ha-device-search" || event.target.id==="ha-device-show-system"){
+    filterHaDeviceRows();
+    return;
+  }
+  if(event.target.dataset.haBrightness){
+    const device = haDemoDevices.find(item=>item.id===event.target.dataset.haBrightness);
+    device.value = Number(event.target.value);
+    event.target.closest("label").querySelector("output").textContent = `${device.value}%`;
+    return;
+  }
   if(event.target.matches(".media-seek")){
     const text=mediaTimestamp(Number(event.target.value));
     event.target.setAttribute("aria-valuetext",text);
@@ -3246,6 +3784,17 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"]){
   });
 }
 document.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && deckDrag?.ghost && !deckDrag.finishing){
+    finishDeckDrag(deckDrag,false);
+    event.preventDefault();
+    return;
+  }
+  if(event.key==="Escape" && !event.defaultPrevented && dialog.open && dialog.classList.contains("day-list-dialog") &&
+      !document.querySelector(":popover-open")){
+    dialog.close();
+    event.preventDefault();
+    return;
+  }
   if(event.key==="Escape" && widgetGesture){
     const gesture=widgetGesture;
     widgetGesture=null;
@@ -3332,33 +3881,77 @@ document.addEventListener("keydown",event=>{
     presetMode="custom";updateGeometry();
   }
 });
-canvas.addEventListener("dragstart",event=>{
-  const from=event.target.closest("[data-deck-id]");
-  if(!deckDraft || !from)return;
-  closeDeckMenu();
-  deckDragId=from.dataset.deckId;
-  event.dataTransfer.setData("text/plain",deckDragId);
-  event.dataTransfer.effectAllowed="move";
+canvas.addEventListener("click",event=>{
+  if((event.detail && suppressDeckClick)||deckDrag?.ghost){
+    event.preventDefault();
+    event.stopPropagation();
+  }
+},true);
+canvas.addEventListener("pointerdown",event=>{
+  if(deckDrag?.finishing){event.preventDefault();return;}
+  if(event.button!==0||!event.isPrimary)return;
+  suppressDeckClick=false;
+  const tile=event.target.closest('[data-action="deck-item"]');
+  if(!deckDraft||!tile)return;
+  const cell=tile.parentElement, board=cell.parentElement, rect=cell.getBoundingClientRect();
+  const cells=[...board.querySelectorAll(".deck-edit-cell")];
+  const from=cells.indexOf(cell);
+  deckDrag={pointer:event.pointerId, id:cell.dataset.deckId, tile, cell, board, cells, from, to:from,
+    startX:event.clientX, startY:event.clientY, offsetX:event.clientX-rect.left, offsetY:event.clientY-rect.top};
 });
+window.addEventListener("pointermove",event=>{
+  const drag=deckDrag;
+  if(!drag||drag.finishing||event.pointerId!==drag.pointer)return;
+  drag.x=event.clientX;
+  drag.y=event.clientY;
+  if(drag.ghost)return;
+  if(Math.hypot(drag.x-drag.startX,drag.y-drag.startY)<6)return;
+  closeDeckMenu();
+  canvas.setPointerCapture(drag.pointer);
+  suppressDeckClick=true;
+  const board=drag.board.getBoundingClientRect();
+  drag.slots=drag.cells.map(cell=>{
+    const rect=cell.getBoundingClientRect(), x=rect.left-board.left, y=rect.top-board.top;
+    return {x,y,cx:x+rect.width/2,cy:y+rect.height/2,bottom:y+rect.height};
+  });
+  const size=drag.cell.getBoundingClientRect();
+  const ghost=document.createElement("div");
+  ghost.className="deck-drag-ghost";
+  ghost.setAttribute("aria-hidden","true");
+  ghost.inert=true;
+  ghost.style.width=`${size.width}px`;
+  ghost.style.height=`${size.height}px`;
+  ghost.style.setProperty("--grab-origin",`${drag.offsetX}px ${drag.offsetY}px`);
+  ghost.append(drag.tile.cloneNode(true));
+  document.body.append(ghost);
+  drag.ghost=ghost;
+  drag.cell.classList.add("is-grabbed");
+  stepDeckDrag(drag,performance.now());
+});
+window.addEventListener("pointerup",event=>{
+  const drag=deckDrag;
+  if(!drag||event.pointerId!==drag.pointer)return;
+  drag.x=event.clientX;
+  drag.y=event.clientY;
+  finishDeckDrag(drag,true);
+});
+canvas.addEventListener("lostpointercapture",event=>{
+  if(event.target===canvas&&deckDrag?.pointer===event.pointerId)finishDeckDrag(deckDrag,false);
+});
+window.addEventListener("pointercancel",event=>{if(deckDrag?.pointer===event.pointerId)finishDeckDrag(deckDrag,false);});
+window.addEventListener("blur",()=>{if(deckDrag)finishDeckDrag(deckDrag,false);});
+canvas.addEventListener("dragstart",event=>{if(event.target.closest(".deck-edit-cell"))event.preventDefault();});
 canvas.addEventListener("dragover",event=>{
   const board=event.target.closest(".deck-board");
-  if(deckDraft && board && !deckDragId && event.dataTransfer.types.some(type=>["Files","text/uri-list","text/plain"].includes(type))){
+  if(deckDraft && board && !deckDrag?.ghost && event.dataTransfer.types.some(type=>["Files","text/uri-list","text/plain"].includes(type))){
     event.preventDefault();
     event.dataTransfer.dropEffect="copy";
     board.classList.add("is-external-drop");
-    return;
   }
-  if(!deckDragId)return;
-  const target=event.target.closest("[data-deck-id]");
-  canvas.querySelector(".is-deck-drop")?.classList.remove("is-deck-drop");
-  if(!target || target.dataset.deckId===deckDragId)return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect="move";
-  target.classList.add("is-deck-drop");
 });
 canvas.addEventListener("drop",event=>{
   const board=event.target.closest(".deck-board");
-  if(deckDraft && board && !deckDragId){
+  if(deckDraft && board && !deckDrag?.ghost){
     event.preventDefault();
     board.classList.remove("is-external-drop");
     const data=event.dataTransfer, added=[];
@@ -3388,16 +3981,6 @@ canvas.addEventListener("drop",event=>{
       "파일·폴더·HTTP(S) 웹 주소를 놓아 주세요.",added.length?"ok":"error");
     return;
   }
-  const row=event.target.closest("[data-deck-id]");
-  if(!deckDraft||!row||!deckDragId||row.dataset.deckId===deckDragId)return;
-  event.preventDefault();
-  const movedId=deckDragId;
-  deckDragId=null;
-  moveDeckTile(movedId,deckDraft.items.findIndex(item=>item.id===row.dataset.deckId));
-});
-canvas.addEventListener("dragend",()=>{
-  deckDragId=null;
-  canvas.querySelector(".is-deck-drop")?.classList.remove("is-deck-drop");
 });
 canvas.addEventListener("dragleave",event=>{
   const board=event.target.closest(".deck-board");
@@ -3411,7 +3994,11 @@ canvas.addEventListener("contextmenu",event=>{
 });
 canvas.addEventListener("scroll",()=>{closeChoices();closeDeckMenu();closeProcessMenu();},{passive:true});
 dialog.addEventListener("scroll",()=>closeChoices(),{passive:true});
-window.addEventListener("resize",()=>{closeChoices();closeDeckMenu();closeProcessMenu();});
+window.addEventListener("resize",()=>{
+  if(deckDrag?.finishing)render();
+  else clearDeckDrag();
+  closeChoices();closeDeckMenu();closeProcessMenu();
+});
 $("tray-menu").addEventListener("toggle",event=>$("tray-trigger").setAttribute("aria-expanded",String(event.newState==="open")));
 document.querySelectorAll("i[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 panel.querySelector(".resize-handles").innerHTML=["n","s","w","e","nw","ne","sw","se"].map(edge=>`<span class="resize-handle ${edge}" data-drag="${edge}"></span>`).join("");

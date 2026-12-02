@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DayBox 설치 시안</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#232629;color:#242430;font:16px/1.5 "Malgun Gothic",sans-serif;min-height:100vh;display:grid;place-content:center}
+main{background:#fafafa;max-width:560px;width:95vw;border-radius:10px;overflow:hidden}header,section,footer{padding:18px 24px}header{display:flex;align-items:center;gap:12px;background:#252438;color:white}img{width:40px}section{min-height:190px}h1{font-size:22px;margin:0}p{margin:.7em 0}input:not([type=checkbox]),progress{width:100%}footer{display:flex;gap:8px;justify-content:end;border-top:1px solid #ddd}button,input{font:inherit;padding:6px 10px}button{cursor:pointer}nav{margin:12px auto}label{display:block}
+</style>
+<main><header><img src="../assets/daybox-mark.svg" alt=""><strong>DayBox</strong></header><section aria-live="polite"></section><footer></footer></main>
+<nav><button id="install">설치 시연</button> <button id="remove">제거 시연</button></nav>
+<script>
+const pages=[
+ ['DayBox 설치','일정과 위젯, 실행 덱을 현재 Windows 계정에 설치합니다.','다음'],
+ ['설치 위치','<label>설치 폴더<input value="%LOCALAPPDATA%\\Programs\\DayBox"></label>','설치'],
+ ['설치 중','<progress></progress>',''],
+ ['설치 완료','<label><input type="checkbox" checked> DayBox 실행</label>','마침'],
+ ['DayBox 제거','프로그램 파일과 시작 메뉴 바로가기를 제거합니다. 일정, Deck, 설정과 백업은 이 PC에 보관됩니다.','제거'],
+ ['제거 완료','일정과 설정은 같은 Windows 계정에서 다시 설치하면 사용할 수 있습니다.','마침']
+];
+let pending;
+function show(i){
+ clearTimeout(pending);
+ const [title,body,action]=pages[i];
+ document.querySelector('section').innerHTML='<h1>'+title+'</h1><p>'+body+'</p>';
+ const footer=document.querySelector('footer');footer.replaceChildren();
+ function button(label,next){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(next);footer.append(b)}
+ if(i===1)button('이전',0);
+ if(action)button(action,[1,2,3,0,5,0][i]);else pending=setTimeout(()=>show(3),350);
+}
+document.querySelector('#install').onclick=()=>show(0);document.querySelector('#remove').onclick=()=>show(4);show(0);
+</script></html>
