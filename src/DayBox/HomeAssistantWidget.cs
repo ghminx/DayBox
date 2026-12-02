@@ -53,7 +53,7 @@ internal sealed partial class HomeAssistantWidget : Border
     private bool active;
     private bool wide;
     private string? renderedState;
-    private static string HouseIcon => WebWidgetSite.For(HomeWidgetKind.SmartThings).Symbol;
+    private const string HouseIcon = DayBoxIcons.House;
     public event Action? ContentChanged;
 
     internal HomeAssistantWidget(string path)

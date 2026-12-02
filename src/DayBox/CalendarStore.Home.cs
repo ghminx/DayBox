@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -102,6 +102,9 @@ internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 internal sealed partial class CalendarStore
 {
     private const HomeWidgetKind RemovedPreviewWidget = (HomeWidgetKind)8;
+    private const HomeWidgetKind RemovedSmartThingsWidget = (HomeWidgetKind)7;
+
+    private static bool RemovedWidget(HomeWidget? widget) => widget?.Kind is RemovedSmartThingsWidget or RemovedPreviewWidget;
 
     internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
     internal string WeatherLocationPreference => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "weather-location.enabled");
@@ -121,7 +124,7 @@ internal sealed partial class CalendarStore
             new(HomeWidgetKind.Note, NoteId: new("3b5e7abc-bc6e-4f94-9947-1571fe593ee4"), NoteText: "",
                 WideCell: new(3, 9, 3, 4, true), NarrowCell: new(0, 26, 3, 4, true))
         ];
-        var widgets = ReadSetting("home-widgets", defaults);
+        var widgets = ReadSetting("home-widgets", defaults).Where(widget => !RemovedWidget(widget)).ToArray();
         if (!ValidWidgets(widgets))
             throw new InvalidDataException("홈 위젯 구성을 읽을 수 없습니다.");
         return widgets;
@@ -164,8 +167,8 @@ internal sealed partial class CalendarStore
         for (var index = 0; index < tabs.Length; index++)
         {
             var tab = tabs[index];
-            if (tab?.Widgets is { } widgets && widgets.Any(widget => widget?.Kind == RemovedPreviewWidget))
-                tabs[index] = tab with { Widgets = widgets.Where(widget => widget?.Kind != RemovedPreviewWidget).ToArray() };
+            if (tab?.Widgets is { } widgets && widgets.Any(RemovedWidget))
+                tabs[index] = tab with { Widgets = widgets.Where(widget => !RemovedWidget(widget)).ToArray() };
         }
         ValidateUserTabs(tabs, panelState.CustomTabId);
         return tabs;

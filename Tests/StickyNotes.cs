@@ -347,11 +347,10 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     var sourceDirectory = Directory.CreateDirectory(Path.Combine(folder, "map-source")).FullName;
     var destination = Directory.CreateDirectory(Path.Combine(folder, "map-target")).FullName;
     using var source = new CalendarStore(Path.Combine(sourceDirectory, "daybox.db"));
-    var mapTab = new UserTab(Guid.NewGuid(), "이동", [
-        new(HomeWidgetKind.NaverMap, FullWidth: true), new(HomeWidgetKind.SmartThings, FullWidth: true)]);
+    var mapTab = new UserTab(Guid.NewGuid(), "이동", [new(HomeWidgetKind.NaverMap, FullWidth: true)]);
     source.SaveUserTabsAndPanelState([mapTab], new(PanelTab.Home, CustomTabId: mapTab.Id));
     source.SaveHomeWidgets(mapTab.Widgets);
-    var profiles = mapTab.Widgets.Select(widget => source.WebProfileDirectory(widget.Kind)).ToArray();
+    var profiles = new[] { source.WebProfileDirectory(HomeWidgetKind.NaverMap), Path.Combine(sourceDirectory, "WebView", "SmartThings") };
     foreach (var profile in profiles)
     {
         Directory.CreateDirectory(profile);
@@ -362,47 +361,44 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     {
         legacy.Open();
         using var write = legacy.CreateCommand();
-        write.CommandText = "UPDATE settings SET value=$tabs WHERE key='user-tabs'";
-        var previousTab = mapTab with { Widgets = [.. mapTab.Widgets, new((HomeWidgetKind)8, FullWidth: true)] };
+        write.CommandText = """
+            UPDATE settings SET value=$tabs WHERE key='user-tabs';
+            UPDATE settings SET value=$home WHERE key='home-widgets';
+            """;
+        var previousTab = mapTab with { Widgets = [.. mapTab.Widgets, new((HomeWidgetKind)7, FullWidth: true), new((HomeWidgetKind)8, FullWidth: true)] };
         write.Parameters.AddWithValue("$tabs", JsonSerializer.Serialize(new[] { previousTab }));
+        write.Parameters.AddWithValue("$home", JsonSerializer.Serialize(previousTab.Widgets));
         write.ExecuteNonQuery();
     }
+    Check(source.ReadHomeWidgets().SequenceEqual(mapTab.Widgets) &&
+          source.ReadPanelConfiguration().Tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
+          profiles.All(profile => File.Exists(Path.Combine(profile, "test-profile"))),
+          "기존 Home과 사용자 탭에서 종료된 웹 위젯을 제외하고 로컬 프로필 파일 보존");
     var path = Path.Combine(folder, "map.daybox");
     source.ExportBackup(path);
     using var target = new CalendarStore(Path.Combine(destination, "daybox.db"));
     using var backup = target.OpenBackup(path);
     target.RestoreBackup(backup, full: true);
     var (state, tabs) = target.ReadPanelConfiguration();
-    Check(profiles.Distinct().Count() == 2 && state.CustomTabId == mapTab.Id &&
+    Check(state.CustomTabId == mapTab.Id &&
           tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
           target.ReadHomeWidgets().SequenceEqual(mapTab.Widgets) &&
-          mapTab.Widgets.All(widget => !Directory.Exists(target.WebProfileDirectory(widget.Kind))),
-          "이전 시험 위젯을 제외하고 Home과 사용자 탭의 지도·SmartThings 배치를 복원하며 웹 프로필은 로컬에 유지함");
+          !Directory.Exists(Path.Combine(destination, "WebView")),
+          "이전 백업에서 지도 배치를 복원하고 종료된 웹 위젯과 로컬 프로필 제외");
 }
 
 static void WebWidgetNavigationKeepsSiteBoundaries()
 {
-    var smart = WebWidgetSite.For(HomeWidgetKind.SmartThings);
     var map = WebWidgetSite.For(HomeWidgetKind.NaverMap);
     var signIn = new Uri("https://account.smartthings.com/login?state=example");
     var place = new Uri("https://map.naver.com/p/entry/place/1");
-    Check(WebWidgetSite.Supports(HomeWidgetKind.NaverMap) && WebWidgetSite.Supports(HomeWidgetKind.SmartThings) &&
-          !WebWidgetSite.Supports((HomeWidgetKind)8) && smart.Symbol.Length > 0 && map.Symbol.Length > 0 &&
-          smart.AllowsNavigation(signIn.AbsoluteUri, out _) &&
-          smart.AllowsNavigation("https://v3.account.samsung.com/", out _) &&
-          !smart.AllowsNavigation("https://account.samsung.com.example.org/", out _) &&
-          !smart.AllowsNavigation("file:///C:/private.html", out _) &&
-          !smart.AllowsNavigation("https://my.smartthings.com:8080/", out _) &&
-          !smart.AllowsLocation(smart.Home.AbsoluteUri) && smart.BrowserAddress(signIn) == smart.Home &&
-          smart.KeepsSession && !map.KeepsSession &&
-          smart.AllowsSignInPopup(signIn.AbsoluteUri, userInitiated: false) &&
-          smart.AllowsSignInPopup("about:blank", userInitiated: true) &&
-          !smart.AllowsSignInPopup("about:blank", userInitiated: false) &&
-          !smart.AllowsSignInPopup("https://account.samsung.com.example.org/", userInitiated: true) &&
-          !map.AllowsSignInPopup(signIn.AbsoluteUri, userInitiated: true) &&
+    Check(WebWidgetSite.Supports(HomeWidgetKind.NaverMap) && !WebWidgetSite.Supports((HomeWidgetKind)7) &&
+          !WebWidgetSite.Supports((HomeWidgetKind)8) && map.Symbol.Length > 0 &&
+          !map.AllowsNavigation("file:///C:/private.html", out _) &&
+          !map.AllowsNavigation("https://map.naver.com:8080/", out _) &&
           map.BrowserAddress(place) == place && map.AllowsLocation(place.AbsoluteUri) &&
-          !map.AllowsNavigation(signIn.AbsoluteUri, out _),
-          "각 사이트의 공식 HTTPS 주소만 열고 삼성 로그인 URL을 외부 브라우저에 넘기지 않음");
+          !map.AllowsNavigation(signIn.AbsoluteUri, out _) && map.BrowserAddress(signIn) == map.Home,
+          "지도 위젯의 공식 HTTPS 주소 범위와 외부 브라우저 전달 규칙 유지");
 }
 
 static void WidgetLayoutsSurviveRestartAndRestore(string folder)

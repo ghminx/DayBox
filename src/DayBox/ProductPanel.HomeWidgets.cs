@@ -250,7 +250,7 @@ internal partial class ProductPanel
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.Agents => agentMinimumMeasuredHeight,
-            HomeWidgetKind.NaverMap => 232, HomeWidgetKind.SmartThings => 112,
+            HomeWidgetKind.NaverMap => 232,
             HomeWidgetKind.HomeAssistant => 129,
             HomeWidgetKind.PcResources when width >= 513 && lastSnapshot is not null => 171,
             _ => 72
@@ -375,10 +375,7 @@ internal partial class ProductPanel
         var tab = ActiveUserTab;
         foreach (var (kind, browser) in webWidgets.ToArray())
         {
-            var keep = WebWidgetSite.For(kind).KeepsSession
-                ? homeWidgets.Any(widget => widget.Kind == kind) ||
-                    userTabs.Any(saved => saved.Widgets.Any(widget => widget.Kind == kind))
-                : (browser.TabId == Guid.Empty
+            var keep = (browser.TabId == Guid.Empty
                     ? homeWidgets.Any(widget => widget.Kind == kind)
                     : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind))) &&
                   (HomePage.Visibility != Visibility.Visible || (tab?.Id ?? Guid.Empty) == browser.TabId);
@@ -510,7 +507,7 @@ internal partial class ProductPanel
         if (kind == HomeWidgetKind.Batteries) return (DayBoxIcons.Draw(DayBoxIcons.Battery, size), "연결된 무선 기기의 배터리 잔량을 표시합니다.");
         if (kind == HomeWidgetKind.Audio) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "기본 스피커와 마이크를 선택합니다.");
         if (kind == HomeWidgetKind.Media) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "재생 상태와 YouTube 바로가기를 표시합니다.");
-        if (kind == HomeWidgetKind.HomeAssistant) return (DayBoxIcons.Draw(WebWidgetSite.For(HomeWidgetKind.SmartThings).Symbol, size), "연결된 조명·가전·센서 상태와 제어를 표시합니다.");
+        if (kind == HomeWidgetKind.HomeAssistant) return (DayBoxIcons.Draw(DayBoxIcons.House, size), "연결된 조명·가전·센서 상태와 제어를 표시합니다.");
         if (kind == HomeWidgetKind.WakeOnLan) return (DayBoxIcons.Draw(DayBoxIcons.Power, size), "같은 네트워크의 PC를 켭니다.");
         if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
         var (icon, description) = kind switch

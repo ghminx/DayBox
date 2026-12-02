@@ -50,7 +50,7 @@
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows and selected USB receivers. |
 | Smart home | Connect the **Home Assistant** widget to your server to display and arrange lights, switches, appliances, and sensors. The widget links to Samsung and MiniBig setup. Device integrations and Bluetooth are configured in Home Assistant. |
 | Playback and audio | **Media** controls compatible Windows media sessions. **Default Audio Device** lets you choose your output and input devices. |
-| Weather, maps, and smart home | **Weather** shows Open-Meteo forecasts after you allow location access. Add **Naver Maps** and **SmartThings** on Home or any custom tab. Both use the WebView2 Runtime and an internet connection. SmartThings requires a Samsung account. |
+| Weather and maps | **Weather** shows Open-Meteo forecasts after you allow location access. Add **Naver Maps** on Home or any custom tab. Naver Maps uses the WebView2 Runtime and an internet connection. |
 
 If WebView2 is missing from the PC, install it from the [official Microsoft download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download).
 

@@ -23,11 +23,9 @@ internal sealed class WebPanelWidget : Border, IDisposable
     private readonly Button windowButton;
     private IWebView2? web;
     private Window? browserWindow;
-    private Window? signInWindow;
     private Uri currentPage;
     private bool active;
     private bool attempted;
-    private bool restoreBrowserWindow;
     private bool useSeparateWindow = RenderCapability.Tier == 0;
 
     public Guid TabId { get; }
@@ -77,19 +75,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
     {
         if (active == enabled) return;
         active = enabled;
-        if (enabled)
-        {
-            Start();
-            if (restoreBrowserWindow) browserWindow?.Show();
-            restoreBrowserWindow = false;
-            signInWindow?.Show();
-        }
-        else if (site.KeepsSession)
-        {
-            restoreBrowserWindow = browserWindow?.IsVisible == true;
-            browserWindow?.Hide();
-            signInWindow?.Hide();
-        }
+        if (enabled) Start();
         else CloseBrowser();
     }
 
@@ -127,12 +113,6 @@ internal sealed class WebPanelWidget : Border, IDisposable
         var host = new Grid();
         var (window, _) = CalendarDialogs.CreateWindow(site.Title, host, 950, null, height: 665, minWidth: 360, minHeight: 350);
         browserWindow = window;
-        window.Closing += (_, args) =>
-        {
-            if (!site.KeepsSession || browserWindow != window) return;
-            args.Cancel = true;
-            window.Hide();
-        };
         window.Closed += (_, _) =>
         {
             if (browserWindow != window) return;
@@ -228,9 +208,7 @@ internal sealed class WebPanelWidget : Border, IDisposable
             core.NewWindowRequested += (_, args) =>
             {
                 args.Handled = true;
-                if (site.AllowsSignInPopup(args.Uri, args.IsUserInitiated))
-                    _ = OpenSignInAsync(core, args);
-                else if (args.IsUserInitiated && site.AllowsNavigation(args.Uri, out var address))
+                if (args.IsUserInitiated && site.AllowsNavigation(args.Uri, out var address))
                     core.Navigate(address!.AbsoluteUri);
             };
             core.PermissionRequested += (sender, args) =>
@@ -281,60 +259,14 @@ internal sealed class WebPanelWidget : Border, IDisposable
         }
     }
 
-    private void ApplyWebPolicy(CoreWebView2 core, bool signIn = false)
+    private void ApplyWebPolicy(CoreWebView2 core)
     {
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsWebMessageEnabled = false;
         core.Settings.AreDevToolsEnabled = false;
-        core.NavigationStarting += (sender, args) => args.Cancel =
-            !(signIn && args.Uri == "about:blank") && !site.AllowsNavigation(args.Uri, out _);
+        core.NavigationStarting += (sender, args) => args.Cancel = !site.AllowsNavigation(args.Uri, out _);
         core.DownloadStarting += (_, args) => args.Cancel = true;
         core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
-    }
-
-    private async Task OpenSignInAsync(CoreWebView2 opener, CoreWebView2NewWindowRequestedEventArgs args)
-    {
-        using var deferral = args.GetDeferral();
-        if (!active) return;
-        if (signInWindow is { } existing)
-        {
-            existing.Activate();
-            return;
-        }
-
-        var browser = new WebView2();
-        var (window, _) = CalendarDialogs.CreateWindow("삼성 계정 로그인", browser, 520, null, height: 720, minWidth: 360, minHeight: 420);
-        signInWindow = window;
-        window.Closed += (_, _) =>
-        {
-            if (signInWindow == window) signInWindow = null;
-            browser.Dispose();
-        };
-        try
-        {
-            window.Show();
-            await browser.EnsureCoreWebView2Async(opener.Environment);
-            if (signInWindow != window) return;
-            var core = browser.CoreWebView2;
-            ApplyWebPolicy(core, signIn: true);
-            core.PermissionRequested += (_, request) =>
-            {
-                request.SavesInProfile = false;
-                request.State = CoreWebView2PermissionState.Deny;
-            };
-            core.NewWindowRequested += (_, request) => request.Handled = true;
-            core.WindowCloseRequested += (_, _) => Dispatcher.BeginInvoke(() =>
-            {
-                if (signInWindow == window) window.Close();
-            });
-            args.NewWindow = core;
-        }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or Win32Exception or ArgumentException)
-        {
-            if (signInWindow != window) return;
-            window.Close();
-            SetNotice("삼성 로그인 창을 열지 못했습니다. 새로고침하거나 기본 브라우저에서 여세요.");
-        }
     }
 
     private void Refresh()
@@ -362,7 +294,6 @@ internal sealed class WebPanelWidget : Border, IDisposable
 
     private void CloseBrowser()
     {
-        signInWindow?.Close();
         if (web is { } view)
         {
             currentPage = site.ResumeAddress(view.Source ?? currentPage);
@@ -379,7 +310,6 @@ internal sealed class WebPanelWidget : Border, IDisposable
         browserWindow = null;
         window?.Close();
         attempted = false;
-        restoreBrowserWindow = false;
     }
 
     public void Dispose()

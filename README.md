@@ -50,7 +50,7 @@
 | 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글을 지원함. |
 | 스마트홈 | **Home Assistant** 위젯에 서버를 연결해 조명·스위치·가전·센서 카드를 표시하고 편집함. 삼성 가전과 미니빅 등록 화면에 바로 접근할 수 있음. 기기 연동 및 Bluetooth 설정은 Home Assistant에서 수행함. |
 | 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
-| 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. Home과 사용자 탭에서 **네이버 지도**와 **SmartThings**를 추가할 수 있으며 WebView2 런타임 및 인터넷 연결을 사용함. SmartThings 사용에는 삼성 계정이 필요함. |
+| 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. Home과 사용자 탭에서 추가하는 **네이버 지도**는 WebView2 런타임 및 인터넷 연결을 사용함. |
 
 대상 PC에 WebView2 런타임이 없으면 [Microsoft 공식 페이지](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)에서 설치할 수 있음.
 
