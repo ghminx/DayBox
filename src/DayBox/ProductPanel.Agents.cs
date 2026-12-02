@@ -11,10 +11,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
-using System.Windows.Media;
 using System.Windows.Threading;
-using ArcPath = System.Windows.Shapes.Path;
-using Shape = System.Windows.Shapes.Shape;
 
 namespace DayBox;
 
@@ -457,49 +454,6 @@ internal partial class ProductPanel
             body.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
             CalendarDialogs.AddActions(body, window, "터미널에서 열기", () => window.DialogResult = true);
             if (window.ShowDialog() == true) OpenAgent(executable, session, claude: false);
-        }
-    }
-
-    private static Grid UsageGauge(string name, string period, double used, int size, string accent, bool fullCircle = false)
-    {
-        var gauge = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top };
-        AutomationProperties.SetName(gauge, $"{name} {period} 사용량 {used:0}%");
-        var sweep = fullCircle ? 359.99 : 270;
-        gauge.Children.Add(Arc(sweep, "OutlineBrush"));
-        if (used > 0) gauge.Children.Add(Arc(Math.Clamp(used, 0, 100) / 100 * sweep, accent));
-        var labels = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        labels.Children.Add(new TextBlock { Text = $"{used:0}%", FontSize = fullCircle ? 16 : 24, FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center });
-        var label = new TextBlock { Text = fullCircle ? period : $"{period} 사용량", FontSize = 9, TextAlignment = TextAlignment.Center };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        labels.Children.Add(label);
-        gauge.Children.Add(labels);
-        return gauge;
-
-        ArcPath Arc(double sweep, string brush)
-        {
-            var geometry = new StreamGeometry();
-            using (var context = geometry.Open())
-            {
-                var start = fullCircle ? -90 : 135;
-                context.BeginFigure(PointAt(start), isFilled: false, isClosed: false);
-                var radius = size / 2d - 4;
-                context.ArcTo(PointAt(start + sweep), new Size(radius, radius), 0, sweep > 180,
-                    SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
-            }
-            geometry.Freeze();
-            var arc = new ArcPath { Data = geometry, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
-            if (brush.StartsWith('#')) arc.Stroke = BrushFrom(brush);
-            else arc.SetResourceReference(Shape.StrokeProperty, brush);
-            return arc;
-        }
-
-        Point PointAt(double degrees)
-        {
-            var angle = degrees * Math.PI / 180;
-            var center = size / 2d;
-            return new Point(center + (center - 4) * Math.Cos(angle), center + (center - 4) * Math.Sin(angle));
         }
     }
 

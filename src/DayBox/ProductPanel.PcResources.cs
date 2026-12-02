@@ -8,8 +8,11 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using ArcPath = System.Windows.Shapes.Path;
+using Shape = System.Windows.Shapes.Shape;
 
 namespace DayBox;
 
@@ -252,7 +255,7 @@ internal partial class ProductPanel
         {
             if (resourceRings)
             {
-                if (percent is { } number) resourceGauges.Children.Add(UsageGauge(label, label, number, 53, tone, fullCircle: true));
+                if (percent is { } number) resourceGauges.Children.Add(ResourceGauge(label, number, tone));
                 else resourceGauges.Children.Add(Detail($"{label} —"));
                 if (resourceRingDetails && group is not null)
                 {
@@ -303,6 +306,50 @@ internal partial class ProductPanel
             meter.Bar.Foreground = BrushFrom(tone);
             AutomationProperties.SetName(meter.Bar, $"{label} 사용량");
             AutomationProperties.SetName(meter.Value, $"{label} {meter.Value.Text} {detail}".Trim());
+        }
+    }
+
+    private static Grid ResourceGauge(string label, double used, string accent)
+    {
+        const int size = 53;
+        var gauge = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top };
+        AutomationProperties.SetName(gauge, $"{label} {label} 사용량 {used:0}%");
+        const double sweep = 359.99;
+        gauge.Children.Add(Arc(sweep, "OutlineBrush"));
+        if (used > 0) gauge.Children.Add(Arc(Math.Clamp(used, 0, 100) / 100 * sweep, accent));
+        var labels = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(new TextBlock { Text = $"{used:0}%", FontSize = 16, FontWeight = FontWeights.Bold,
+            TextAlignment = TextAlignment.Center });
+        var caption = new TextBlock { Text = label, FontSize = 9, TextAlignment = TextAlignment.Center };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        labels.Children.Add(caption);
+        gauge.Children.Add(labels);
+        return gauge;
+
+        ArcPath Arc(double sweep, string brush)
+        {
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                const double start = -90;
+                context.BeginFigure(PointAt(start), isFilled: false, isClosed: false);
+                var radius = size / 2d - 4;
+                context.ArcTo(PointAt(start + sweep), new Size(radius, radius), 0, sweep > 180,
+                    SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
+            }
+            geometry.Freeze();
+            var arc = new ArcPath { Data = geometry, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
+            if (brush.StartsWith('#')) arc.Stroke = BrushFrom(brush);
+            else arc.SetResourceReference(Shape.StrokeProperty, brush);
+            return arc;
+        }
+
+        Point PointAt(double degrees)
+        {
+            var angle = degrees * Math.PI / 180;
+            var center = size / 2d;
+            return new Point(center + (center - 4) * Math.Cos(angle), center + (center - 4) * Math.Sin(angle));
         }
     }
 
