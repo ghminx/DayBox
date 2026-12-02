@@ -26,6 +26,27 @@ internal static class PortableUpdateTests
         Require(PortableUpdateFeed.SelectRelease(manualJson.RootElement, current) is { Download: null, Size: 0 },
             "A newer package without a GitHub digest is manual");
 
+        using var delayedList = new HttpClient(new Reply(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/repos/ghminx/DayBox/releases" => JsonReply(new[] { Row("0.4.0", hash) }),
+            "/repos/ghminx/DayBox/tags" => JsonReply(new[]
+                { new { name = "v0.5.1" }, new { name = "v9.0.0" }, new { name = "v8.0.0" }, new { name = "v0.4.0" } }),
+            "/repos/ghminx/DayBox/releases/tags/v9.0.0" => new(HttpStatusCode.NotFound),
+            "/repos/ghminx/DayBox/releases/tags/v8.0.0" => JsonReply(Row("8.0.0", hash, draft: true)),
+            "/repos/ghminx/DayBox/releases/tags/v0.5.1" => JsonReply(Row("0.5.1", hash, preview: true)),
+            _ => throw new InvalidOperationException("Unexpected update request")
+        }));
+        var fromTag = await new PortableUpdateFeed(delayedList).CheckAsync(new(0, 4, 0), CancellationToken.None);
+        Require(fromTag is { Download: not null, Preview: true } && fromTag.Version == new Version(0, 5, 1),
+            "A published preview missing from the release list is found by tag, skipping bare and draft tags");
+        Require(await new PortableUpdateFeed(delayedList).CheckAsync(new(0, 5, 1), CancellationToken.None) is null,
+            "An installed version is not offered again");
+        using var unavailableTags = new HttpClient(new Reply(request => request.RequestUri!.AbsolutePath.EndsWith("/releases")
+            ? JsonReply(new[] { Row("0.4.0", hash) }) : new(HttpStatusCode.ServiceUnavailable)));
+        Require((await new PortableUpdateFeed(unavailableTags).CheckAsync(current, CancellationToken.None))?.Version == new Version(0, 4, 0),
+            "A known release is offered when the extra tag lookup is unavailable");
+        Console.WriteLine("PASS 릴리스 목록에 누락된 공개 프리뷰 발견 및 미공개 태그 제외");
+
         var root = Path.Combine(Path.GetTempPath(), $"DayBox.Update.Tests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         try
@@ -72,6 +93,9 @@ internal static class PortableUpdateTests
             }
         }
     };
+
+    private static HttpResponseMessage JsonReply(object value) => new(HttpStatusCode.OK)
+    { Content = new StringContent(JsonSerializer.Serialize(value)) };
 
     private static void Require(bool condition, string detail)
     {
