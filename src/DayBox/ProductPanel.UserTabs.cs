@@ -35,7 +35,12 @@ internal partial class ProductPanel
         if (tabsChanged)
         {
             tabStripSource = userTabs;
-            tabStripButtons = userTabs.Select(tab => TabButton(tab.Name, () => SelectUserTab(tab.Id))).ToArray();
+            tabStripButtons = userTabs.Select(tab =>
+            {
+                var button = TabButton(tab.Name, () => SelectUserTab(tab.Id));
+                AddTabRenameMenu(button, tab.Id);
+                return button;
+            }).ToArray();
         }
         var totalWidth = 0.0;
         for (var index = 0; index < tabStripButtons.Length; index++)
@@ -137,7 +142,7 @@ internal partial class ProductPanel
         firstTabResult = null;
         var search = TabSearch.Text.Trim();
 
-        void AddGroup(string heading, IEnumerable<(string Name, bool Current, Action Select)> rows)
+        void AddGroup(string heading, IEnumerable<(string Name, bool Current, Action Select, Guid? TabId)> rows)
         {
             var results = rows.Where(row => row.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (results.Length == 0) return;
@@ -149,6 +154,7 @@ internal partial class ProductPanel
                     TabPicker.IsOpen = false;
                     row.Select();
                 }, 180, row.Current);
+                if (row.TabId is { } id) AddTabRenameMenu(button, id);
                 MarkCurrentTab(button, row.Current);
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
                 firstTabResult ??= button;
@@ -160,14 +166,51 @@ internal partial class ProductPanel
         {
             var isBuiltin = state.CustomTabId is null;
             AddGroup("기본 탭", [
-                ("Home", isBuiltin && state.Tab == PanelTab.Home, () => SelectPanelTab(PanelTab.Home)),
-                ("Calendar", isBuiltin && state.Tab == PanelTab.Calendar, () => SelectPanelTab(PanelTab.Calendar)),
-                ("Deck", isBuiltin && state.Tab == PanelTab.Deck, () => SelectPanelTab(PanelTab.Deck))]);
+                ("Home", isBuiltin && state.Tab == PanelTab.Home, () => SelectPanelTab(PanelTab.Home), null),
+                ("Calendar", isBuiltin && state.Tab == PanelTab.Calendar, () => SelectPanelTab(PanelTab.Calendar), null),
+                ("Deck", isBuiltin && state.Tab == PanelTab.Deck, () => SelectPanelTab(PanelTab.Deck), null)]);
         }
         var tabs = userTabs.Skip(showAllTabs ? 0 : inlineTabCount);
-        AddGroup("사용자 탭", tabs.Select(tab => (tab.Name, tab.Id == state.CustomTabId, (Action)(() => SelectUserTab(tab.Id)))));
+        AddGroup("사용자 탭", tabs.Select(tab => (tab.Name, tab.Id == state.CustomTabId, (Action)(() => SelectUserTab(tab.Id)), (Guid?)tab.Id)));
         if (firstTabResult is null) TabPickerRows.Children.Add(Detail("일치하는 탭이 없습니다."));
         if (resultHadFocus) TabSearch.Focus();
+    }
+
+    private void AddTabRenameMenu(Button button, Guid id)
+    {
+        var menu = new ContextMenu();
+        var rename = new MenuItem { Header = "이름 바꾸기" };
+        rename.Click += (_, _) =>
+        {
+            TabPicker.IsOpen = false;
+            if (userTabs.FirstOrDefault(tab => tab.Id == id) is { } tab) EditUserTabName(tab);
+        };
+        menu.Items.Add(rename);
+        button.ContextMenu = menu;
+    }
+
+    private void EditUserTabName(UserTab tab)
+    {
+        var form = new StackPanel { Margin = new Thickness(18) };
+        var (window, error) = CalendarDialogs.CreateWindow("탭 이름 변경", form, 360, Window.GetWindow(this));
+        var name = CalendarDialogs.Input(tab.Name);
+        name.MaxLength = UserTab.MaxNameLength;
+        CalendarDialogs.AddField(form, "탭 이름", name);
+        form.Children.Add(error);
+        CalendarDialogs.AddActions(form, window, "저장", () =>
+        {
+            var next = tab with { Name = name.Text.Trim() };
+            if (SaveTabChanges(userTabs.Select(item => item.Id == tab.Id ? next : item).ToArray(), state, error))
+                window.DialogResult = true;
+        });
+        window.Loaded += (_, _) => { name.Focus(); name.SelectAll(); };
+        if (window.ShowDialog() != true) return;
+        if (ActiveUserTab?.Id == tab.Id)
+        {
+            HomeHeading.Text = ActiveUserTab.Name;
+            HomeHeading.ToolTip = ActiveUserTab.Name;
+        }
+        RenderTabStrip();
     }
 
     private void AddUserTab_Click(object sender, RoutedEventArgs e)
