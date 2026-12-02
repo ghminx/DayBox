@@ -282,7 +282,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="DeckScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <Border x:Name="EmptyDeck" Style="{DynamicResource PanelCard}" Margin="0,2">
                                 <TextBlock Text="등록된 실행 버튼이 없습니다." Foreground="{DynamicResource MutedBrush}" />
@@ -306,8 +306,9 @@
                             <Border>
                                 <Grid>
                                     <Rectangle x:Name="DeckBoardOutline" Stroke="{DynamicResource OutlineBrush}" Fill="{DynamicResource PanelBrush}"
-                                               StrokeDashArray="4 3" RadiusX="12" RadiusY="12" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                               StrokeDashArray="4 3" RadiusX="12" RadiusY="12" Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="-2"/>
                                     <Grid x:Name="DeckTiles" Background="Transparent" />
+                                    <Canvas x:Name="DeckSlotOverlay" Margin="7" IsHitTestVisible="False" Panel.ZIndex="-1"/>
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -319,6 +320,7 @@
             </Grid>
         </DockPanel>
     </Border>
+    <Canvas x:Name="DeckDragOverlay" IsHitTestVisible="False" />
     <Grid x:Name="ResizeHandles" Visibility="Collapsed" />
     <Popup x:Name="TabPicker" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Opened="TabPicker_Opened">
         <Border Width="238" Padding="10" CornerRadius="10" Background="{DynamicResource PanelBrush}"

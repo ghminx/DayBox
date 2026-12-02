@@ -102,7 +102,12 @@ internal partial class ProductPanel
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (editingLayout && e.Key == Key.Escape)
+        if (deckDrag is not null && e.Key == Key.Escape)
+        {
+            FinishDeckDrag(drop: false);
+            e.Handled = true;
+        }
+        else if (editingLayout && e.Key == Key.Escape)
         {
             CancelLayout();
             e.Handled = true;

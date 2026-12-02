@@ -16,8 +16,6 @@ internal partial class ProductPanel
 {
     private List<DeckEntry>? deckDraft;
     private int deckColumns;
-    private int? draggingDeckTile;
-    private int? droppingDeckTile;
     private readonly DispatcherTimer homeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private DateTime agendaRefreshedAt;
     private bool manageDeck;
@@ -34,6 +32,7 @@ internal partial class ProductPanel
         DeckTiles.PreviewDragOver += DeckExternalDragOver;
         DeckTiles.PreviewDragLeave += (_, _) => DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
         DeckTiles.PreviewDrop += DeckExternalDrop;
+        InitializeDeckDrag();
         homeTimer.Tick += (_, _) => UpdateHomeTime();
         HomeFavoritesCard.SizeChanged += (_, e) => HomeFavorites.Columns = e.NewSize.Width >= 320 ? 2 : 1;
         Loaded += (_, _) => UpdateResourceSampling();
@@ -54,11 +53,14 @@ internal partial class ProductPanel
         Unloaded += (_, _) => batteryWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateBatteryWidget();
         Loaded += (_, _) => UpdateMediaWidget();
-        LayoutEditor.IsVisibleChanged += (_, _) => { UpdateMediaWidget(); UpdateDeckAudio(); };
+        Loaded += (_, _) => UpdateHomeAssistantWidget();
+        Unloaded += (_, _) => homeAssistantWidget?.SetActive(false);
+        LayoutEditor.IsVisibleChanged += (_, _) => { UpdateMediaWidget(); UpdateHomeAssistantWidget(); UpdateDeckAudio(); };
         Dispatcher.ShutdownStarted += (_, _) =>
         {
             processWidget?.SetActive(false);
             batteryWidget?.SetActive(false);
+            homeAssistantWidget?.SetActive(false);
             foreach (var widget in webWidgets.Values) widget.Dispose();
         };
         SizeChanged += (_, _) => UpdateWebWidgets();
@@ -78,7 +80,7 @@ internal partial class ProductPanel
     internal void SetPanelVisible(bool visible)
     {
         panelVisible = visible;
-        if (!visible) TabPicker.IsOpen = false;
+        if (!visible) { TabPicker.IsOpen = false; dayList?.Window.Close(); ResetDeckDragLayout(); }
         if (visible && HomePage.Visibility == Visibility.Visible) UpdateHomeTime(refreshAgenda: true);
         UpdateHomeTimer();
     }
@@ -95,6 +97,7 @@ internal partial class ProductPanel
         UpdateWebWidgets();
         UpdateDeckAudio();
         UpdateMediaWidget();
+        UpdateHomeAssistantWidget();
     }
 
     private void UpdateHomeTick()
@@ -210,6 +213,7 @@ internal partial class ProductPanel
 
     private void RenderDeck()
     {
+        ClearDeckDrag();
         if (!manageDeck) deckColumns = store.ReadDeckPreferences().Columns;
         UpdateDeckAndHomeLayout();
         var entries = deckDraft ?? store.ReadDeck();
@@ -237,7 +241,7 @@ internal partial class ProductPanel
 
     private void DeckExternalDragOver(object sender, DragEventArgs e)
     {
-        if (!manageDeck || draggingDeckTile is not null) return;
+        if (!manageDeck || deckDrag is not null) return;
         e.Effects = e.Data.GetFormats(false).Any(format => format == DataFormats.FileDrop ||
             DeckUrlFormats.Contains(format) || format == DataFormats.UnicodeText) ? ExternalDeckEffect(e) : DragDropEffects.None;
         DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
@@ -252,7 +256,7 @@ internal partial class ProductPanel
 
     private void DeckExternalDrop(object sender, DragEventArgs e)
     {
-        if (!manageDeck || draggingDeckTile is not null || deckDraft is not { } draft) return;
+        if (!manageDeck || deckDrag is not null || deckDraft is not { } draft) return;
         e.Handled = true;
         e.Effects = DragDropEffects.None;
         DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
@@ -311,6 +315,8 @@ internal partial class ProductPanel
 
     private void ArrangeDeckTiles(int columns)
     {
+        if (deckDrag is { Settling: true }) { RenderDeck(); return; }
+        ClearDeckDrag();
         DeckTiles.ColumnDefinitions.Clear();
         DeckTiles.RowDefinitions.Clear();
         for (var column = 0; column < columns; column++) DeckTiles.ColumnDefinitions.Add(new ColumnDefinition());
@@ -327,47 +333,37 @@ internal partial class ProductPanel
     private Button EditTile(DeckEntry entry, int index)
     {
         var tile = TileButton(entry, centered: true, out _);
-        var outline = tile.BorderBrush;
         tile.Cursor = Cursors.Hand;
-        tile.AllowDrop = true;
-        tile.Click += (_, _) => EditButton(index);
-        Point? start = null;
-        tile.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(tile);
+        tile.Click += (_, _) => { if (deckDrag is null) EditButton(index); };
+        (Point Pointer, Point Grip)? start = null;
+        (TouchDevice Device, Point Pointer, Point Grip)? touchStart = null;
+        tile.PreviewMouseLeftButtonDown += (_, e) => start = (e.GetPosition(DeckDragOverlay), e.GetPosition(tile));
         tile.PreviewMouseLeftButtonUp += (_, _) => start = null;
         tile.PreviewMouseMove += (_, e) =>
         {
-            if (e.LeftButton != MouseButtonState.Pressed || start is not { } origin) return;
-            var delta = e.GetPosition(tile) - origin;
-            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            if (deckDrag is not null || e.LeftButton != MouseButtonState.Pressed || start is not { } origin ||
+                touchStart.HasValue && e.StylusDevice is not null) return;
+            var position = e.GetPosition(DeckDragOverlay);
+            if (!PassedDeckDragThreshold(position - origin.Pointer)) return;
             start = null;
             e.Handled = true;
             tile.ReleaseMouseCapture();
-            draggingDeckTile = index;
-            droppingDeckTile = null;
-            try
-            {
-                if (DragDrop.DoDragDrop(tile, "DayBox.DeckTile", DragDropEffects.Move) == DragDropEffects.Move && droppingDeckTile is { } to)
-                    MoveDeckTile(index, to);
-            }
-            finally { draggingDeckTile = droppingDeckTile = null; }
+            BeginDeckDrag(tile, index, origin.Grip, position);
         };
-        tile.DragOver += (_, e) =>
+        tile.PreviewTouchDown += (_, e) => touchStart ??= (e.TouchDevice,
+            e.GetTouchPoint(DeckDragOverlay).Position, e.GetTouchPoint(tile).Position);
+        tile.PreviewTouchUp += (_, e) => { if (touchStart?.Device == e.TouchDevice) touchStart = null; };
+        tile.LostTouchCapture += (_, e) => { if (touchStart?.Device == e.TouchDevice) touchStart = null; };
+        tile.PreviewTouchMove += (_, e) =>
         {
-            e.Effects = draggingDeckTile is { } from && from != index ? DragDropEffects.Move : DragDropEffects.None;
-            if (e.Effects == DragDropEffects.Move) tile.SetResourceReference(BorderBrushProperty, "SuccessBrush");
+            if (deckDrag is not null || touchStart is not { } touch || touch.Device != e.TouchDevice) return;
+            var position = e.GetTouchPoint(DeckDragOverlay).Position;
+            if (!PassedDeckDragThreshold(position - touch.Pointer)) return;
+            touchStart = null;
+            start = null;
             e.Handled = true;
-        };
-        tile.DragLeave += (_, _) => tile.BorderBrush = outline;
-        tile.Drop += (_, e) =>
-        {
-            if (draggingDeckTile is { } from && from != index)
-            {
-                droppingDeckTile = index;
-                e.Effects = DragDropEffects.Move;
-            }
-            else e.Effects = DragDropEffects.None;
-            e.Handled = true;
+            tile.ReleaseMouseCapture();
+            BeginDeckDrag(tile, index, touch.Grip, position, touch.Device);
         };
         tile.PreviewKeyDown += (_, e) =>
         {
@@ -386,12 +382,18 @@ internal partial class ProductPanel
 
     private void MoveDeckTile(int from, int to)
     {
-        if (deckDraft is not { } entries || from == to || from < 0 || from >= entries.Count || to < 0 || to >= entries.Count) return;
+        if (deckDrag is not null || !ReorderDeckDraft(from, to)) return;
+        RenderDeck();
+        ((Button)DeckTiles.Children[to]).Focus();
+    }
+
+    private bool ReorderDeckDraft(int from, int to)
+    {
+        if (deckDraft is not { } entries || from == to || from < 0 || from >= entries.Count || to < 0 || to >= entries.Count) return false;
         var entry = entries[from];
         entries.RemoveAt(from);
         entries.Insert(to, entry);
-        RenderDeck();
-        ((Button)DeckTiles.Children[to]).Focus();
+        return true;
     }
 
     private static Button RunTile(DeckEntry entry, bool centered = false)
@@ -500,7 +502,6 @@ internal partial class ProductPanel
 
     private void HomeAgenda_Click(object sender, RoutedEventArgs e)
     {
-        CalendarDialogs.ViewDay(store, DateTime.Today);
-        UpdateHomeTime(refreshAgenda: true);
+        OpenDayList(DateTime.Today);
     }
 }

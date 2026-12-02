@@ -348,6 +348,7 @@ internal partial class ProductPanel : UserControl
 
     private void ShowPage(UIElement page, SettingsSection? section = null)
     {
+        if (page != DeckPage) ClearDeckDrag();
         if (page != CalendarPage) dayList?.Window.Close();
         if (settingsSection == SettingsSection.Calendar && section != SettingsSection.Calendar)
             SetBackgroundOpacity(appearance.BackgroundOpacity);
