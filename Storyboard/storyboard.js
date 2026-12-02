@@ -11,7 +11,6 @@ const dialog = $("dialog");
 const deckContext = $("deck-context");
 const processContext = $("process-context");
 const storageKey = "daybox.storyboard.1";
-const smartPreviewKey = "daybox.storyboard.smart-preview";
 const weatherConsentKey = "daybox.storyboard.weather-location";
 const demoDate = "2026-11-29";
 const glyphs = {
@@ -128,19 +127,21 @@ const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","�
   processes:["metrics","프로세스"],
   brightness:["sun","화면 밝기"],
   batteries:["battery","무선 기기 배터리"],
+  wol:["monitor","Wake-on-LAN"],
   media:["headphones","미디어"],
   audio:["headphones","기본 오디오 장치"],
   "weather-summary":["sun","날씨"],
-  map:["globe","네이버 지도"],smart:["home","SmartThings"],"home-assistant":["home","Home Assistant"]};
+  map:["globe","네이버 지도"],"home-assistant":["home","Home Assistant"]};
 const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM·드라이브",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
   brightness:"연결된 화면의 밝기와 밝기 단축키",
   batteries:"연결된 무선 기기의 배터리 잔량",
+  wol:"같은 네트워크의 PC 켜기",
   media:"재생 상태와 YouTube 바로가기",
   audio:"기본 스피커와 마이크 선택",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
-  map:"장소 검색과 길찾기",smart:"기기 상태와 제어","home-assistant":"연결된 조명·가전·센서 상태와 제어"};
+  map:"장소 검색과 길찾기","home-assistant":"연결된 조명·가전·센서 상태와 제어"};
 const widgetOptions = {
   ai:{key:"providers", title:"AI Usage 제공자", choices:[[1,"Codex"],[2,"Claude Code"]], defaultMask:1},
   system:{key:"metrics", title:"PC Status 설정", choices:[[1,"CPU"],[2,"RAM"],[4,"GPU"],[8,"VRAM"],[16,"드라이브"]], defaultMask:31}
@@ -158,7 +159,7 @@ const weatherSource = dayboxWeather.create({
   }),
   onChange: () => updateWeatherCard(canvas.querySelector(".weather-card"))
 });
-const webWidgets = new Set(["map","smart"]);
+const webWidgets = new Set(["map"]);
 const haDemoDevices = [
   {id:"room-temperature", name:"거실 온도", source:"센서", kind:"reading", icon:"sun", value:"24.0 °C"},
   {id:"room-humidity", name:"거실 습도", source:"센서", kind:"reading", icon:"weather-cloud", value:"42.9%"},
@@ -223,10 +224,10 @@ const widgetRowGap = band => band === "narrow" ? 16 : widgetGap;
 // 카드별 최소 너비·높이와 자동으로 늘어날 수 있는 높이의 상한
 const widgetDimensions = {
   agenda:[204,112,264], favorites:[196,112,226], clock:[135,112,144],
-  ai:[208,152,304], system:[206,152,360], note:[174,112,216],
-  map:[230,232,280], smart:[216,129,176], media:[178,112,192], audio:[206,172,192],
+  ai:[208,112,304], system:[206,152,360], note:[174,112,216],
+  map:[230,232,280], media:[178,112,192], audio:[206,172,192],
   "weather-summary":[205,152,340], processes:[276,192,302],
-  brightness:[220,176,274], batteries:[196,152,250], "home-assistant":[248,129,440]
+  brightness:[220,176,274], batteries:[196,152,250], wol:[208,112,280], "home-assistant":[248,129,440]
 };
 const legacyHomeSlots = {
   clock:[0,0,2,4,0,3], agenda:[2,0,2,4,3,4], "weather-summary":[4,0,2,4,7,4],
@@ -334,7 +335,7 @@ function normalizePrefs(prefs) {
     const optional = order.filter(key=>key==="ai" ? widgets.ai || widgets.usage : key==="system" && widgets.system);
     settings.homeWidgets = homeWidgets(["agenda","favorites",...optional]);
   }
-  if(Array.isArray(settings.homeWidgets))settings.homeWidgets=settings.homeWidgets.map(widget=>{
+  if(Array.isArray(settings.homeWidgets))settings.homeWidgets=settings.homeWidgets.filter(keepWidget).map(widget=>{
     const original=Object.hasOwn(legacyHomeSlots,widget?.key) && legacyHomeSlots[widget.key];
     if(!original || !widget.slots || typeof widget.slots!=="object" || Array.isArray(widget.slots))return widget;
     const [x,y,w,h,ny,nh]=original;
@@ -360,11 +361,8 @@ function persist() {
 }
 
 let state = readState();
-let smartPreview = null;
 let weatherLocationAllowed = false;
 try {
-  const savedSmartPreview = localStorage.getItem(smartPreviewKey);
-  if (savedSmartPreview === "on" || savedSmartPreview === "off") smartPreview = savedSmartPreview;
   weatherLocationAllowed = localStorage.getItem(weatherConsentKey) === "1";
 } catch { /* 로컬 저장소 미지원 환경의 시연 상태 */ }
 let scene = "home";
@@ -559,12 +557,13 @@ function tickClocks() {
 
 function homeCards(widget) {
   const shortcuts=state.deck.filter(entry=>entry.favorite).slice(0,4);
-  const sessions=[["DayBox 화면 구성","진행 중","방금","working"],["Deck 아이콘 정리","최근 완료","28분 전","complete"],["위젯 배치 검토","최근 세션","56분 전","recent"]];
+  const sessions=[["DayBox 화면 구성","진행 중","방금","working"],["Deck 아이콘 정리","최근 완료","28분 전","complete"],["위젯 배치 검토","최근 세션","56분 전","recent",true]];
+  const agentMask=widget.providers ?? widgetOptions.ai.defaultMask;
   return {
-    ai: `<section class="card agent-card">${cardHeading(galleryWidgets.ai[1],"spark",iconButton("사용량 새로고침","agent-refresh","reset"))}
-      ${((widget.providers ?? widgetOptions.ai.defaultMask)&1) ? agentUsage("Codex","주간",24,agentDemoResetAt.codex,sessions) : ""}
-      ${((widget.providers ?? widgetOptions.ai.defaultMask)&2) ? agentUsage("Claude Code","5시간",38,agentDemoResetAt.claude,
-        [["문서 초안 검토","최근 세션","12분 전","recent"]]) : ""}
+    ai: `<section class="card agent-card" aria-label="AI Usage" data-agent-count="${agentMask===3 ? 2 : 1}">
+      ${agentMask&1 ? agentUsage("Codex","주간",24,agentDemoResetAt.codex,sessions,true) : ""}
+      ${agentMask&2 ? agentUsage("Claude Code","5시간",38,agentDemoResetAt.claude,
+        [["문서 초안 검토","최근 세션","12분 전","recent"]],!(agentMask&1)) : ""}
       </section>`,
     favorites: `<section class="card favorites-card">${cardHeading("즐겨찾기","star",'<button type="button" class="quiet-button widget-action" data-route="deck">Deck</button>')}
       ${shortcuts.length ? `<div class="shortcuts">${shortcuts.map(item=>renderLaunchTile(item)).join("")}</div>` : `<p class="muted">Deck에서 즐겨찾기를 지정하세요.</p>`}</section>`,
@@ -581,17 +580,81 @@ function agendaCard() {
         "day-list",null,"quiet-button widget-action",`data-date="${demoDate}"`)}` : '<p class="muted agenda-empty">오늘 등록된 일정이 없습니다.</p>'}
   </section>`;
 }
-function agentUsage(tool, period, used, reset, sessions) {
+function agentUsage(tool, period, used, reset, sessions, refresh) {
   const remaining = resetCountdown(reset,Date.now());
-  return `<div class="agent-provider" role="group" aria-label="${tool}">
-    <div class="usage-gauge" style="--quota-angle:${used*2.7}deg" role="meter" aria-label="${tool} ${period} 사용량" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"
-      title="마지막 사용량 확인 ${clockFormat.format(agentDemoReadAt)}"><strong>${used}%</strong><small>${period} 사용량</small>
-      <progress aria-hidden="true" max="100" value="${used}"></progress></div>
-    <div class="usage-detail"><b>${tool}</b><div class="agent-reset"><time data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}" title="한도 재설정까지 남은 시간">${remaining}</time></div></div>
-    <div class="agent-sessions">
-      ${sessions.map(([name,stateLabel,time,status])=>`<button class="session-row" data-action="session" data-tool="${tool}" data-name="${name}">
-        <i class="session-logo">${icon("code")}</i><span><b>${name}</b><small><span class="session-state ${status}">${stateLabel}</span> · ${time}</small></span><i class="arrow">${icon("external")}</i></button>`).join("")}
+  const updated=`마지막 사용량 확인 ${clockFormat.format(agentDemoReadAt)}`;
+  return `<div class="agent-provider" role="group" aria-label="${tool}"${tool==="Claude Code" ? ' data-agent="claude"' : ""}>
+    <b class="agent-name"><i class="session-logo">${icon(tool==="Codex" ? "code" : "spark")}</i><span>${tool}</span></b>
+    ${refresh ? iconButton("사용량 새로고침","agent-refresh","reset") : ""}
+    <span class="agent-usage" title="${updated}"><span class="agent-period">${period} 사용량</span><strong class="agent-percent">${used}%</strong></span>
+    <progress class="agent-meter" aria-label="${tool} ${period} 사용량" title="${updated}" max="100" value="${used}"></progress>
+    <span class="agent-reset" title="한도 재설정까지 남은 시간">Reset <time data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}">${remaining}</time></span>
+    <div class="agent-sessions"><span class="agent-sessions-heading">최근 세션</span>
+      ${sessions.map(([name,stateLabel,time,status,desktopError])=>`<div class="agent-session-entry"><button type="button" class="session-row" data-action="session" data-tool="${tool}" data-name="${esc(name)}"${desktopError ? ' data-desktop-error="true"' : ""} title="${esc(name)} · ${time}">
+        <i class="session-logo">${icon(tool==="Codex" ? "code" : "spark")}</i><span><b>${esc(name)}</b>${status!=="recent" ? `<small><span class="session-state ${status}">${stateLabel}</span> · ${time}</small>` : ""}</span><i class="arrow">${icon("external")}</i></button>
+        ${tool==="Codex" ? iconButton("세션 열기 옵션","session-menu","more",`data-name="${esc(name)}"`) : ""}</div>`).join("")}
     </div></div>`;
+}
+
+const demoEthernet = [["이더넷","02:00:00:00:00:01"],["USB 이더넷","02:00:00:00:00:02"]];
+const wolMessages = new Map();
+function normalizeWolMac(value) {
+  const raw = value.trim().replace(/[-:]/g,"").toUpperCase();
+  return /^[0-9A-F]{12}$/.test(raw) && raw!=="000000000000" && !(parseInt(raw.slice(0,2),16)&1)
+    ? raw.match(/../g).join(":") : null;
+}
+function validWolIp(value) {
+  return /^(\d{1,3}\.){3}\d{1,3}$/.test(value) &&
+    value.split(".").every(part=>Number(part)<=255 && String(Number(part))===part) &&
+    Number(value.split(".")[0])>0 && Number(value.split(".")[0])<224 && !value.startsWith("127.");
+}
+
+function wolCard() {
+  const pcs=state.prefs.wolTargets ?? [];
+  return `<section class="card wol-card">
+    ${cardHeading("Wake-on-LAN","monitor",iconButton("WOL 위젯 설정","wol-settings","gear"))}
+    <div class="wol-list">${pcs.length ? pcs.map((pc,index)=>`<div class="wol-row">
+      <div><b title="${esc(pc.name)}">${esc(pc.name)}</b><small role="status">${esc(wolMessages.get(pc.mac) ?? "")}</small></div>
+      ${button("켜기","wol-wake","bolt","quiet-button",`data-index="${index}" aria-label="${esc(pc.name)} 켜기"`)}
+    </div>`).join("") : '<p class="muted">등록된 PC가 없습니다.</p>'}</div></section>`;
+}
+function wolSettings() {
+  const targets=state.prefs.wolTargets ?? [];
+  modal("WOL 위젯 설정","",`<div class="wol-list">${targets.length ? targets.map((pc,index)=>`<div class="wol-row"><div><b>${esc(pc.name)}</b><small>${esc(pc.mac)}</small></div>
+    ${button("편집","wol-edit","edit","quiet-button",`data-index="${index}"`)}</div>`).join("") : '<p class="muted">등록된 PC가 없습니다.</p>'}</div>
+    <div class="dialog-actions">${button("닫기","close-dialog")}${button("PC 추가","wol-edit","plus","action-button")}</div>`);
+}
+function editWolPc(index) {
+  const pcs=state.prefs.wolTargets ?? [];
+  const pc=pcs[index];
+  modal(pc ? "PC 편집" : "PC 추가","",`<form id="wol-form">
+    ${field("PC 이름",`<input name="name" maxlength="40" required value="${esc(pc?.name ?? "")}">`)}
+    ${field("유선 랜 MAC 주소",`<input name="mac" required placeholder="AA:BB:CC:DD:EE:FF" value="${esc(pc?.mac ?? "")}">`)}
+    ${button("이 PC의 MAC 주소 가져오기","wol-mac","monitor")}
+    <div id="wol-adapters" hidden>${field("이 PC의 유선 랜 어댑터",`<select name="adapter"><option value="">어댑터 선택</option>${demoEthernet.map(([name,mac])=>`<option value="${mac}">${name} · ${mac}</option>`).join("")}</select>`)}</div>
+    <div class="inline-status error" id="wol-error" role="alert" hidden></div>
+    <div class="dialog-actions">${button("취소","wol-settings")}<button class="action-button" type="submit">저장</button></div></form>`,data=>{
+      const name=data.get("name").trim(), mac=normalizeWolMac(data.get("mac"));
+      const error=!name ? "PC 이름을 입력하세요." : !mac ? "올바른 유선 랜 MAC 주소를 입력하세요."
+        : pcs.some((other,i)=>i!==index&&other.mac===mac) ? "이미 등록된 MAC 주소입니다."
+        : !pc&&pcs.length>=32 ? "PC는 최대 32대까지 등록할 수 있습니다." : "";
+      if(error){$("wol-error").textContent=error;$("wol-error").hidden=false;return;}
+      const next={name,mac,...(pc?.mac===mac && pc?.ip ? {ip:pc.ip} : {})};
+      state.prefs.wolTargets=pc ? pcs.map((current,i)=>i===index ? next : current) : [...pcs,next];
+      if(pc)wolMessages.delete(pc.mac);
+      persist();
+      render();
+      wolSettings();
+  },wolSettings);
+}
+
+function widgetActionMenu(markup,x,y) {
+  const popup=$("widget-context");
+  if(popup.matches(":popover-open"))popup.hidePopover();
+  popup.innerHTML=markup;
+  popup.showPopover();
+  positionPopup(popup,x,y);
+  popup.firstElementChild.focus();
 }
 function resourceMeter(label,value,tone,detail="") {
   return `<div class="resource-meter" style="--meter:var(--${tone});--used:${value}%">
@@ -1101,8 +1164,7 @@ function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=f
   const card=probe.firstElementChild.firstElementChild;
   let minimum=widgetMinHeight(widget,width);
   if(card.hasAttribute("data-agenda-empty") || widget.key==="note")minimum=72;
-  if(widget.key==="smart")minimum=112;
-  if(widget.key==="ai")minimum=112;
+  if(widget.key==="ai")minimum=72;
   if(widget.key==="media" && card.querySelector(".media-links"))minimum=64;
   if(widget.key==="system" && width>=460 && card.querySelector(".resource-model,.resource-capacity"))minimum=171;
   const measure=()=>clamp(Math.ceil(card.getBoundingClientRect().height),minimum,maxHeight);
@@ -1114,7 +1176,7 @@ function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=f
   }
   probe.style.height=`${displayHeight}px`;
   const fittedHeight=measure();
-  displayHeight=widget.key==="ai" && displayHeight<=160 ? fittedHeight : Math.max(displayHeight,fittedHeight);
+  displayHeight=Math.max(displayHeight,fittedHeight);
   const size={h:widgetRows(displayHeight,band),displayHeight};
   if(inspect){
     probe.style.height=`${displayHeight}px`;
@@ -1196,7 +1258,7 @@ const recommendationDetails={
   agenda:{".home-agenda-list li b":2},
   favorites:{".shortcuts .deck-label b":2,".shortcuts .deck-label small":0.5},
   clock:{'[data-clock-date="local"],[data-clock-date="year"]':1},
-  ai:{".usage-gauge strong":3,".agent-reset time":1,".session-row b":2},
+  ai:{".agent-percent":3,".agent-reset time":1,".session-row b":2},
   system:{".resource-meter strong,.resource-drive strong":2,".resource-model b":1.5,".resource-model span,.resource-capacity":1},
   "weather-summary":{".weather-hourly ul":3,".weather-week ul":4.5},
   brightness:{".brightness-display input":3},
@@ -1204,8 +1266,7 @@ const recommendationDetails={
   processes:{".process-group,.process-instance":0.75},
   media:{".media-artist,.media-timeline":1},
   audio:{".choice-trigger":2},
-  map:{".map-preview span":1},
-  smart:{".smart-preview-row b":1}
+  map:{".map-preview span":1}
 };
 function recommendationContent(widget,card) {
   const bounds=card.getBoundingClientRect();
@@ -1339,7 +1400,7 @@ function renderWidgetGrid(widgets) {
         <div class="widget-live-content" ${edit?"inert":""}>${markups.get(key)}</div>
         ${edit?`<button type="button" class="widget-grab" data-widget-handle="move" aria-label="${label} 이동" title="드래그하여 이동"></button>
           ${Object.entries(widgetEdges).map(([edge,side])=>`<button type="button" class="widget-resizer edge-${edge}" data-widget-handle="${edge}" aria-label="${label} ${side} 크기 조절"></button>`).join("")}
-          <div class="widget-tile-tools">${Object.hasOwn(widgetOptions,widget.key) ? iconButton(`${label} 설정`,"widget-options","gear",`data-id="${esc(key)}"`) : ""}
+          <div class="widget-tile-tools">${widget.key==="wol" ? iconButton("WOL 위젯 설정","wol-settings","gear") : Object.hasOwn(widgetOptions,widget.key) ? iconButton(`${label} 설정`,"widget-options","gear",`data-id="${esc(key)}"`) : ""}
           ${slot.autoHeight && !widget.slots?.[band]?.manualWidth ? "" : iconButton("추천에서 크기 조절 허용","widget-auto-height","reset",`data-id="${esc(key)}"`)}
           ${iconButton("위젯 제거","page-widget-remove","x",`data-id="${esc(key)}"`)}</div>`:""}
       </article>`;
@@ -1520,6 +1581,7 @@ function widgetCard(widget) {
   if(widget.key==="processes")return processCard();
   if(widget.key==="brightness")return brightnessCard();
   if(widget.key==="batteries")return batteryCard();
+  if(widget.key==="wol")return wolCard();
   if(widget.key==="media")return `<section class="card media-card" data-track="${mediaTrackIndex}" data-playing="${mediaDemoState!=='empty'}" aria-label="미디어">${mediaContent()}</section>`;
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
@@ -1815,22 +1877,18 @@ function showHaMiniBigRegistration() {
 }
 
 function webPreviewCard(key) {
-  const map=key==="map", attrs=`data-id="${key}"`;
-  const href=map ? "https://map.naver.com/p/" : "https://my.smartthings.com/";
-  const preview=map ? `<div class="map-preview" aria-label="경로 예시" role="img">
+  const attrs=`data-id="${key}"`;
+  const preview=`<div class="map-preview" aria-label="경로 예시" role="img">
     <svg viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 16 320 50M54 0l20 64M120 0l12 64M187 0l-20 64M247 0l-21 64M0 48 320 12" stroke="var(--outline)" stroke-width="3" fill="none"/>
       <path d="M55 48 110 28 170 37 207 16 248 12" stroke="var(--sky)" stroke-width="3" fill="none"/>
       <circle cx="55" cy="48" r="4" fill="var(--sky)"/><circle cx="248" cy="12" r="4" fill="var(--mint)"/>
-    </svg><span>서울역 → 덕수궁 · 예시</span></div>` :
-    smartPreview === null ? '<p class="muted">삼성 계정 연결을 시연할 수 있습니다.</p>' :
-    `<div class="smart-preview-row"><b>작업실 조명 · 시연</b>
-      ${button(smartPreview==="on" ? "켜짐" : "꺼짐","smart-toggle",null,"quiet-button",`aria-pressed="${smartPreview==="on"}"`)}</div>`;
-  return `<section class="card web-card${map ? " map-card" : ""}">
+    </svg><span>서울역 → 덕수궁 · 예시</span></div>`;
+  return `<section class="card web-card map-card">
     ${cardHeading(galleryWidgets[key][1],galleryWidgets[key][0],iconButton("새로고침","web-refresh","reset",attrs))}
     ${preview}
-    <div class="web-preview-actions">${button(map?"길찾기":smartPreview===null?"연결 시연":"기기 열기","web-widget",null,"quiet-button",attrs)}
-      <a class="quiet-button" href="${href}" target="_blank" rel="noopener noreferrer">브라우저로 열기</a></div></section>`;
+    <div class="web-preview-actions">${button("길찾기","web-widget",null,"quiet-button",attrs)}
+      <a class="quiet-button" href="https://map.naver.com/p/" target="_blank" rel="noopener noreferrer">브라우저로 열기</a></div></section>`;
 }
 function weatherContent() {
   const {status,live,today,stale,forecast:{current,hourly,daily}} = weatherSource.view;
@@ -2554,7 +2612,13 @@ function validPrefs(p) {
   const bounds={opacity:[35,100],dateSize:[9,24],textSize:[9,22],gap:[0,9],weekStart:[0,1],weeks:[3,6],pastWeeks:[0,2],cols:[0,6]};
   return Object.entries(bounds).every(([key,[a,b]])=>Number.isInteger(p[key])&&p[key]>=a&&p[key]<=b)
     && ["nanumsquare","system","serif","mono"].includes(p.font) && ["rolling","month"].includes(p.view)
-    && validWidgets(p.homeWidgets);
+    && validWidgets(p.homeWidgets) && (p.wolTargets===undefined || validWolTargets(p.wolTargets));
+}
+function validWolTargets(targets) {
+  return Array.isArray(targets) && targets.length<=32 &&
+    targets.every(pc=>pc && typeof pc.name==="string" && pc.name.trim().length>0 && pc.name.length<=40 &&
+      typeof pc.mac==="string" && normalizeWolMac(pc.mac)===pc.mac && (pc.ip===undefined || typeof pc.ip==="string" && validWolIp(pc.ip))) &&
+    new Set(targets.map(pc=>pc.mac)).size===targets.length;
 }
 function validWidgets(widgets) {
   return Array.isArray(widgets) && widgets.length<=80 && widgets.every(widget=>widget && Object.hasOwn(galleryWidgets,widget.key) &&
@@ -2604,9 +2668,12 @@ function validPages(pages) {
 function normalizePages(pages) {
   // 이전 시연에서 저장한 제거 대상만 건너뛰어 사용자 탭 유지
   if(Array.isArray(pages))for(const page of pages){
-    if(Array.isArray(page?.widgets))page.widgets=page.widgets.filter(widget=>widget?.key!=="weather");
+    if(Array.isArray(page?.widgets))page.widgets=page.widgets.filter(keepWidget);
   }
   return pages;
+}
+function keepWidget(widget) {
+  return widget?.key!=="smart" && widget?.key!=="weather";
 }
 function offerRestore(data,name,transfer) {
   const schedulesOnly=data?.format==="DayBox Storyboard Schedules";
@@ -2841,6 +2908,10 @@ function editTab(page) {
   </form>`,data=>{
     const name = data.get("name").trim();
     if (!name) {notice("탭 이름을 입력하세요.","error");return;}
+    if (name.toLowerCase()!==page?.name.toLowerCase() &&
+        (["home","calendar","deck"].includes(name.toLowerCase()) || state.pages.some(tab=>tab!==page&&tab.name.toLowerCase()===name.toLowerCase()))) {
+      notice("이미 사용 중인 탭 이름입니다.","error");return;
+    }
     if (page) {
       page.name = name;
       saved("탭 이름을 변경했습니다.");
@@ -2883,10 +2954,11 @@ function switchPickedTab(tab) {
 }
 function showGallery(page) {
   const present = new Set(page.widgets.map(widget=>widget.key));
+  const available = Object.entries(galleryWidgets).filter(([key])=>key==="note" || !present.has(key));
   modal("위젯 추가",esc(page.name),`${field("위젯 검색",'<input type="search" id="gallery-search" autofocus placeholder="이름 또는 기능 검색">')}
-    <div class="gallery-grid" id="gallery-options">${Object.entries(galleryWidgets).map(([key,[symbol,label]])=>
-    button(`<span>${label}<small>${present.has(key)&&key!=="note" ? "추가됨" : widgetDescriptions[key]}</small></span>`,"widget-add",symbol,"gallery-option",
-      `data-id="${key}" ${present.has(key)&&key!=="note" ? "disabled" : ""}`)).join("")}</div><p class="muted" id="gallery-empty" hidden>일치하는 위젯이 없습니다.</p>
+    <div class="gallery-grid" id="gallery-options">${available.map(([key,[symbol,label]])=>
+    button(`<span>${label}<small>${widgetDescriptions[key]}</small></span>`,"widget-add",symbol,"gallery-option",
+      `data-id="${key}"`)).join("")}</div><p class="muted" id="gallery-empty" hidden>일치하는 위젯이 없습니다.</p>
     <div class="dialog-actions">${button("닫기","close-dialog")}</div>`);
 }
 function activeWidgetPage() {
@@ -3142,15 +3214,7 @@ function checkAboutDemo(manual) {
     if(!manual && !dialog.open && (phase==="available" || phase==="manual"))showStartupUpdate();
   },280);
 }
-function setSmartPreview(value) {
-  smartPreview=value;
-  try{
-    if(value===null)localStorage.removeItem(smartPreviewKey);
-    else localStorage.setItem(smartPreviewKey,value);
-  }catch{ /* 현재 시연 상태 유지 */ }
-}
-function showWebWidget(key, phase="") {
-  if(key==="map"){
+function showMapWidget(phase="") {
     modal("네이버 지도","경로·위치 권한 시연",`<form>${field("출발지",`<input name="start" required value="${esc(phase||"서울역")}">`)}
       ${field("도착지",'<input name="end" required value="덕수궁">')}
       <p id="map-result" class="notice" role="status" hidden></p>
@@ -3158,13 +3222,6 @@ function showWebWidget(key, phase="") {
       <button class="action-button" type="submit">길찾기</button></div></form>`,data=>{
         const result=$("map-result");result.hidden=false;result.textContent=`${data.get("start")} → ${data.get("end")} · 자동차 약 12분 (예시)`;
       });
-    return;
-  }
-  const connected=smartPreview!==null;
-  modal("SmartThings","기기 제어 시연",connected?`<div class="card setting-link">${mark("bolt")}<div><b>작업실 조명</b><small>시연용 기기</small></div>
-    ${button(smartPreview==="on"?"켜짐":"꺼짐","smart-toggle",null,"quiet-button",`aria-pressed="${smartPreview==="on"}"`)}</div>
-    <div class="dialog-actions">${button("닫기","close-dialog")}</div>`:
-    `<p class="dialog-note">Windows 앱에서는 삼성 계정으로 로그인한 뒤 연결된 기기를 표시합니다.</p><div class="dialog-actions">${button("연결 시연","smart-connect","external","action-button")}</div>`);
 }
 const actions={
   "ha-connect":showHaConnection,
@@ -3299,7 +3356,29 @@ const actions={
   },
   "tab-switch":({tab})=>switchPickedTab(tab),
   "page-edit":()=>{pageEdit=!pageEdit;menu="";render();},
-  "tab-rename":()=>editTab(currentPage()),
+  "tab-rename":({tab})=>{
+    const page=tab ? currentPage(tab) : currentPage();
+    if(!page)return;
+    if($("widget-context").matches(":popover-open"))$("widget-context").hidePopover();
+    editTab(page);
+  },
+  "wol-settings":()=>wolSettings(),
+  "wol-edit":({index})=>editWolPc(index===undefined ? -1 : Number(index)),
+  "wol-mac":()=>{
+    $("wol-adapters").hidden=false;
+    $("wol-form").elements.adapter.focus();
+  },
+  "wol-wake":({index})=>{
+    const pc=state.prefs.wolTargets?.[Number(index)];
+    if(!pc)return;
+    wolMessages.set(pc.mac,"켜기 신호 보냄 · 시연");
+    render();
+    if(pc.mac===demoEthernet[1][1])setTimeout(()=>{
+      if(!state.prefs.wolTargets?.includes(pc))return;
+      wolMessages.set(pc.mac,"온라인 · 시연");
+      if(canvas.querySelector(".wol-card"))render();
+    },700);
+  },
   "tab-order":({shift})=>{swap(state.pages,state.pages.indexOf(currentPage()),Number(shift));persist();render();},
   "tab-remove":()=>{
     const page=currentPage();
@@ -3441,17 +3520,10 @@ const actions={
       });
     }
   },
-  "web-widget":({id})=>showWebWidget(id),
+  "web-widget":()=>showMapWidget(),
   "web-refresh":({id})=>{render();notice(`${galleryWidgets[id][1]} 미리보기를 새로고침했습니다.`);},
   "map-permission":()=>modal("현재 위치 사용","Windows 위치 권한 시연",`<div class="dialog-actions">${button("거부","map-location","x","quiet-button",'data-location="denied"')}${button("허용","map-location","check","action-button",'data-location="allowed"')}</div>`),
-  "map-location":({location})=>showWebWidget("map",location==="allowed"?"현재 위치 (예시)":"서울역"),
-  "smart-connect":()=>{setSmartPreview("off");render();showWebWidget("smart");},
-  "smart-toggle":(_,control)=>{
-    const active=smartPreview!=="on";
-    setSmartPreview(active?"on":"off");
-    control.setAttribute("aria-pressed",String(active));control.textContent=active?"켜짐":"꺼짐";
-    render();
-  },
+  "map-location":({location})=>showMapWidget(location==="allowed"?"현재 위치 (예시)":"서울역"),
   "calendar-view":({view})=>{state.prefs.view=view;persist();render();},
   "calendar-prev":()=>changeCalendar(-1),
   "calendar-next":()=>changeCalendar(1),
@@ -3511,8 +3583,23 @@ const actions={
     try{localStorage.setItem(weatherConsentKey,"1");}catch{ /* 현재 브라우저 세션의 동의 유지 */ }
     updateWeatherCard(canvas.querySelector(".weather-card"));
   },
-  session:({tool,name})=>modal("AI 세션 다시 열기",`${esc(tool)} · ${esc(name)}`,`<p class="dialog-note">설치된 앱에서 해당 세션 ID를 여는 흐름의 시연입니다.</p><div class="dialog-actions">${button("닫기","close-dialog")}${button("세션 열기 시연","session-open","external","action-button",`data-name="${esc(name)}"`)}</div>`),
-  "session-open":({name})=>{dialog.close();notice(`${name} 세션 열기 요청 (시연)`);},
+  session:({tool,name,desktopError})=>{
+    if(desktopError){
+      modal("Codex Desktop을 열 수 없습니다",esc(name),`<p class="dialog-note">Windows에서 링크를 실행할 수 없습니다. (시연)</p>
+        <div class="dialog-actions">${button("닫기","close-dialog")}${button("터미널에서 열기","session-terminal","terminal","action-button",`data-name="${esc(name)}"`)}</div>`);
+      return;
+    }
+    notice(`${name} · ${tool==="Codex" ? "Codex Desktop" : "터미널"}에서 열기 (시연)`);
+  },
+  "session-menu":({name},control)=>{
+    const rect=control.getBoundingClientRect();
+    widgetActionMenu(button("터미널에서 열기","session-terminal","terminal","process-menu-item",`data-name="${esc(name)}"`),rect.left,rect.bottom+4);
+  },
+  "session-terminal":({name})=>{
+    if($("widget-context").matches(":popover-open"))$("widget-context").hidePopover();
+    if(dialog.open)dialog.close();
+    notice(`${name} · 터미널에서 열기 (시연)`);
+  },
   "settings-tab":({tab})=>{
     if(scene==="settings" && settingsTab===tab)return;
     deckDraft=null;
@@ -3539,7 +3626,7 @@ const actions={
   "restore-undo":()=>undoRestore(),
   "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
-    state=defaults();setSmartPreview(null);restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
+    state=defaults();restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
     brightnessDisplays=clone(brightnessExamples);
     mediaDemoState="empty";
@@ -3581,6 +3668,8 @@ document.addEventListener("focusin",event=>{
   if(!event.target.closest("#deck-context"))closeDeckMenu();
 });
 document.addEventListener("input",event=>{
+  if(event.target.matches("#wol-form [name=adapter]") && event.target.value)
+    $("wol-form").elements.mac.value=event.target.value;
   if(event.target.dataset.haOption){
     haDemoDevices.find(item=>item.id===event.target.dataset.haOption).value = event.target.value;
     return;
@@ -3991,6 +4080,13 @@ canvas.addEventListener("contextmenu",event=>{
   if(!deckDraft || !tile)return;
   event.preventDefault();
   showDeckMenu(tile,event.clientX,event.clientY);
+});
+head.addEventListener("contextmenu",event=>{
+  const route=event.target.closest("[data-route], .tab-result[data-tab]");
+  const page=route && currentPage(route.dataset.route ?? route.dataset.tab);
+  if(!page || editing)return;
+  event.preventDefault();
+  widgetActionMenu(button("이름 바꾸기","tab-rename","edit","process-menu-item",`data-tab="${page.id}"`),event.clientX,event.clientY);
 });
 canvas.addEventListener("scroll",()=>{closeChoices();closeDeckMenu();closeProcessMenu();},{passive:true});
 dialog.addEventListener("scroll",()=>closeChoices(),{passive:true});
