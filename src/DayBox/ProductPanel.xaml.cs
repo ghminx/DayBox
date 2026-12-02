@@ -22,6 +22,7 @@ internal partial class ProductPanel : UserControl
     private DateTime selected = DateTime.Today;
     private DateTime anchor = DateTime.Today;
     private Button? selectedButton;
+    private (Window Window, Action<DateTime, long?> Select)? dayList;
     private DateTime calendarRenderDate;
     private long? calendarSearchMatch;
     private FrameworkElement? calendarSearchPreview;
@@ -44,7 +45,7 @@ internal partial class ProductPanel : UserControl
         InitializeTheme();
         InitializeSettings();
         InitializeDeckAndHome();
-        Unloaded += (_, _) => TabPicker.IsOpen = false;
+        Unloaded += (_, _) => { TabPicker.IsOpen = false; dayList?.Window.Close(); };
         PanelNavigation.SizeChanged += (_, _) => RenderTabStrip();
         BuiltinTabs.SizeChanged += (_, _) => RenderTabStrip();
         PanelTools.SizeChanged += (_, _) => RenderTabStrip();
@@ -163,9 +164,7 @@ internal partial class ProductPanel : UserControl
             {
                 var matchId = selected == day ? calendarSearchMatch : null;
                 SelectDay(day, button);
-                CalendarDialogs.ViewDay(store, day, matchId, Window.GetWindow(this));
-                RenderCalendar();
-                selectedButton?.Focus();
+                OpenDayList(day, matchId);
             };
             var previewCount = compact ? 0 : Math.Min(2, dayItems.Count);
             foreach (var item in dayItems.Take(previewCount))
@@ -245,6 +244,50 @@ internal partial class ProductPanel : UserControl
         if (CalendarDialogs.Search(store, Window.GetWindow(this)) is { } item) FocusSchedule(item);
     }
 
+    private void OpenDayList(DateTime day, long? matchId = null)
+    {
+        if (dayList is { } open)
+        {
+            open.Select(day, matchId);
+            open.Window.Activate();
+            return;
+        }
+
+        var list = CalendarDialogs.CreateDayList(store, this, () =>
+        {
+            if (CalendarPage.Visibility == Visibility.Visible) RenderCalendar();
+            if (HomePage.Visibility == Visibility.Visible) UpdateHomeTime(refreshAgenda: true);
+        });
+        dayList = list;
+        list.Window.Closed += (_, _) =>
+        {
+            dayList = null;
+            if (CalendarPage.Visibility == Visibility.Visible) selectedButton?.Focus();
+        };
+        list.Select(day, matchId);
+        list.Window.Show();
+        PositionDayList(list.Window);
+    }
+
+    private void PositionDayList(Window window)
+    {
+        if (PresentationSource.FromVisual(this) is null) return;
+        var first = PointToScreen(new Point());
+        var last = PointToScreen(new Point(ActualWidth, ActualHeight));
+        var work = System.Windows.Forms.Screen.FromPoint(new((int)((first.X + last.X) / 2), (int)((first.Y + last.Y) / 2))).WorkingArea;
+        var origin = window.PointToScreen(new Point());
+        var size = window.PointToScreen(new Point(window.ActualWidth, window.ActualHeight)) - origin;
+        const int gap = 12;
+        var right = last.X + gap;
+        var left = first.X - gap - size.X;
+        var beside = right + size.X <= work.Right || left >= work.Left;
+        var x = right + size.X <= work.Right ? right : left >= work.Left ? left : work.Right - size.X - gap;
+        var y = beside ? first.Y : work.Bottom - Math.Max(size.Y, 420 * VisualTreeHelper.GetDpi(window).DpiScaleY) - gap;
+        var offset = window.PointFromScreen(new Point(Math.Max(work.Left, x), Math.Max(work.Top, Math.Min(y, work.Bottom - size.Y))));
+        window.Left += offset.X;
+        window.Top += offset.Y;
+    }
+
     internal void OpenScheduleFromReminder(long scheduleId, DateTime occurrenceStart)
     {
         if (store.FindSchedule(scheduleId)?.OccurrenceAt(occurrenceStart) is not { } item) return;
@@ -269,9 +312,7 @@ internal partial class ProductPanel : UserControl
         }
         else
         {
-            CalendarDialogs.ViewDay(store, selected, item.Id, Window.GetWindow(this));
-            RenderCalendar();
-            selectedButton?.BringIntoView();
+            OpenDayList(selected, item.Id);
         }
     }
 
@@ -307,6 +348,7 @@ internal partial class ProductPanel : UserControl
 
     private void ShowPage(UIElement page, SettingsSection? section = null)
     {
+        if (page != CalendarPage) dayList?.Window.Close();
         if (settingsSection == SettingsSection.Calendar && section != SettingsSection.Calendar)
             SetBackgroundOpacity(appearance.BackgroundOpacity);
         if (page != HomePage) widgetDraft = null;

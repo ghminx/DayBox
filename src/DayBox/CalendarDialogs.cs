@@ -43,8 +43,37 @@ internal static class CalendarDialogs
         times.Left("시작 시각", startInput);
         times.Right("종료 시각", endInput);
         times.Container.Visibility = allDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
-        allDay.Checked += (_, _) => times.Container.Visibility = Visibility.Collapsed;
-        allDay.Unchecked += (_, _) => times.Container.Visibility = Visibility.Visible;
+        var followStartTime = item is null;
+        var followStartDate = item is null;
+        var updatingEnd = false;
+        allDay.Checked += (_, _) => { times.Container.Visibility = Visibility.Collapsed; UpdateDefaultEnd(); };
+        allDay.Unchecked += (_, _) => { times.Container.Visibility = Visibility.Visible; UpdateDefaultEnd(); };
+        endTime.TextChanged += (_, _) => { if (!updatingEnd) followStartTime = false; };
+        endDate.SelectedDateChanged += (_, _) => { if (!updatingEnd) followStartDate = false; };
+        startTime.TextChanged += (_, _) => UpdateDefaultEnd();
+        startDate.SelectedDateChanged += (_, _) => UpdateDefaultEnd();
+
+        void UpdateDefaultEnd()
+        {
+            if (item is not null) return;
+            updatingEnd = true;
+            try
+            {
+                if (allDay.IsChecked == true)
+                {
+                    if (followStartDate) endDate.SelectedDate = startDate.SelectedDate;
+                }
+                else if (followStartTime && TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"],
+                             CultureInfo.InvariantCulture, DateTimeStyles.None, out var from))
+                {
+                    var suggested = from.AddHours(1, out var nextDay);
+                    endTime.Text = suggested.ToString("HH:mm", CultureInfo.InvariantCulture);
+                    if (followStartDate && startDate.SelectedDate is { } date)
+                        endDate.SelectedDate = date == DateTime.MaxValue.Date ? date : date.AddDays(nextDay);
+                }
+            }
+            finally { updatingEnd = false; }
+        }
         var monthly = new CheckBox { Content = "매달 같은 날짜에 반복", IsChecked = item?.RepeatMonthly == true, Margin = new Thickness(0, 6, 0, 4) };
         form.Children.Add(monthly);
         var repeatOptions = new StackPanel();
@@ -244,22 +273,52 @@ internal static class CalendarDialogs
         }
     }
 
-    internal static void ViewDay(CalendarStore store, DateTime day, long? matchId = null, Window? owner = null)
+    internal static (Window Window, Action<DateTime, long?> Select) CreateDayList(CalendarStore store, UIElement calendarPanel, Action changed)
     {
         var form = new DockPanel { Margin = new Thickness(18) };
+        var heading = new TextBlock();
         var count = new TextBlock();
-        var (window, _) = CreateWindow(day.ToString("M월 d일 dddd", Korean), form, 560, owner, count);
+        var (window, _) = CreateWindow("", form, 420, Window.GetWindow(calendarPanel), count, titleLabel: heading);
+        var day = DateTime.Today;
+        long? matchId = null;
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(footer, Dock.Bottom);
         form.Children.Add(footer);
         var list = new StackPanel();
-        var add = DialogButton("일정 추가", () => { if (Edit(store, day, null, window)) Refresh(); });
+        var add = DialogButton("일정 추가", () => EditEntry(null));
         DayBoxIcons.SetButtonLabel(add, "일정 추가", DayBoxIcons.Plus);
         add.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         footer.Children.Add(add);
-        form.Children.Add(new ScrollViewer { Content = list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Refresh();
-        window.ShowDialog();
+        var scroll = new ScrollViewer { Content = list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        form.Children.Add(scroll);
+        window.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            window.Close();
+        };
+        return (window, (date, match) =>
+        {
+            day = date;
+            matchId = match;
+            heading.Text = day.ToString("M월 d일 dddd", Korean);
+            window.Title = $"DayBox · {heading.Text}";
+            scroll.ScrollToTop();
+            Refresh();
+        });
+
+        void EditEntry(Schedule? item)
+        {
+            // 탐색기 자식 창에서도 편집 중 달력 입력 차단
+            var wasEnabled = calendarPanel.IsEnabled;
+            calendarPanel.IsEnabled = false;
+            bool saved;
+            try { saved = Edit(store, day, item, window); }
+            finally { calendarPanel.IsEnabled = wasEnabled; }
+            if (!saved) return;
+            Refresh();
+            changed();
+        }
 
         void Refresh()
         {
@@ -287,7 +346,7 @@ internal static class CalendarDialogs
                 badge.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
                 DockPanel.SetDock(badge, Dock.Left);
                 row.Children.Add(badge);
-                var text = new StackPanel();
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 var parts = item.Text.Split('\n', 2);
                 text.Children.Add(new TextBlock { Text = item.DDay(DateTime.Today) is { } countdown ? $"{parts[0].TrimEnd()} - {countdown}" : parts[0].TrimEnd(), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
                 if (parts.Length == 2)
@@ -317,7 +376,7 @@ internal static class CalendarDialogs
                 }
                 button.Click += (_, _) =>
                 {
-                    if (store.FindSchedule(item.Id) is { } saved && Edit(store, day, saved, window)) Refresh();
+                    if (store.FindSchedule(item.Id) is { } saved) EditEntry(saved);
                 };
                 list.Children.Add(button);
             }
@@ -612,7 +671,7 @@ internal static class CalendarDialogs
 
     internal static (Window Window, TextBlock Error) CreateWindow(string title, FrameworkElement content, int width, Window? owner,
         TextBlock? subtitle = null, int height = 0, int minWidth = 0, int minHeight = 0, string closeLabel = "닫기",
-        string? titleIcon = null)
+        string? titleIcon = null, TextBlock? titleLabel = null)
     {
         var resizable = height > 0;
         var window = new Window
@@ -657,7 +716,12 @@ internal static class CalendarDialogs
             header.Children.Add(badge);
         }
         var labels = new StackPanel { Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
-        labels.Children.Add(new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
+        titleLabel ??= new TextBlock();
+        titleLabel.Text = title;
+        titleLabel.FontSize = 22;
+        titleLabel.FontWeight = FontWeights.Bold;
+        titleLabel.TextWrapping = TextWrapping.Wrap;
+        labels.Children.Add(titleLabel);
         if (subtitle is not null)
         {
             subtitle.Margin = new Thickness(0, 4, 0, 0);
