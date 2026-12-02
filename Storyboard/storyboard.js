@@ -3146,7 +3146,7 @@ const updateDemoCases = {
   current:"최신 버전", available:"새 버전", offline:"오프라인", corrupt:"파일 검증 실패",
   manual:"수동 업데이트 필요", rollback:"시작 실패 후 복구"
 };
-const updateDemoInstalledVersion = "0.2.0", updateDemoOfferVersion = "0.3.0";
+const updateDemoInstalledVersion = "0.5.0", updateDemoOfferVersion = "0.5.1";
 let updateDemoCase = "available", updateDemoPhase = "idle", updateDemoVersion = updateDemoInstalledVersion;
 
 function showAboutDayBox() {
