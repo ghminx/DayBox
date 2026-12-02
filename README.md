@@ -47,7 +47,7 @@
 | 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
 | 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. 사용자 탭의 **네이버 지도**와 **SmartThings**는 WebView2 런타임 및 인터넷 연결을 사용함. SmartThings 사용에는 삼성 계정이 필요함. |
 
-[AI Usage 연결 안내](docs/ai-agent-widget.md) · [지원 기기와 위젯 상세](개발설계서.md)
+[AI Usage 연결 안내](docs/ai-agent-widget.md) · [지원 기기와 위젯 상세](docs/개발설계서.md)
 
 ## 데이터 관리
 
@@ -67,12 +67,19 @@
 Windows와 .NET 10 SDK가 필요함.
 
 ```powershell
-dotnet run --project DayBox.csproj
+dotnet run --project src/DayBox/DayBox.csproj
 ```
 
-브라우저에서는 `Storyboard/index.html`을 열어 예시 데이터로 화면과 조작을 확인할 수 있음. [스토리보드 사용법](Storyboard/README.md) · [개발 설계서](개발설계서.md) · [구현 기능과 남은 검증](구현기능_체크리스트.md)
+저장소 루트의 `DayBox.slnx`를 열거나 `dotnet build`로 앱과 테스트를 빌드할 수 있음.
+
+- `src/DayBox/` — Windows 앱 소스와 리소스
+- `Storyboard/` — 브라우저 시연과 화면 설계
+- `Tests/` — 앱과 스토리보드의 자동 검증
+- `docs/` — 개발 설계서·구현 기능 체크리스트·연동 안내
+
+브라우저에서는 `Storyboard/index.html`을 열어 예시 데이터로 화면과 조작을 확인할 수 있음. [스토리보드 사용법](Storyboard/README.md) · [개발 설계서](docs/개발설계서.md) · [구현 기능과 남은 검증](docs/구현기능_체크리스트.md)
 
 ## 참고 자료
 
 - 대시보드와 실행 타일의 구성은 [PhoneBox](https://github.com/ersinkoc/phonebox), 달력의 날짜 중심 흐름은 CalendarTask를 참고함. [PhoneBox 원본 고지](docs/phonebox-v0.9.32/LICENSE.txt)
-- DayBox의 화면에 사용된 나눔스퀘어는 [폰트 라이선스](Assets/Fonts/NanumSquare-OFL.txt)로 확인 가능함.
+- DayBox의 화면에 사용된 나눔스퀘어는 [폰트 라이선스](src/DayBox/Assets/Fonts/NanumSquare-OFL.txt)로 확인 가능함.

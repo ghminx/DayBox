@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/DayBox/DayBox.csproj" />
+  <Project Path="Tests/DayBox.StoreTests.csproj" />
+</Solution>

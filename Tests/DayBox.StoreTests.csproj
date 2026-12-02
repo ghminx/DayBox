@@ -6,19 +6,19 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../CalendarStore*.cs" />
-    <Compile Include="../PcResourceSnapshot.cs" />
-    <Compile Include="../WindowsThermalReader.cs" />
-    <Compile Include="../AgentWidgetData.cs" />
-    <Compile Include="../ClaudeAgentBridge.cs" />
-    <Compile Include="../ProjectLauncher.cs" />
-    <Compile Include="../DeckDrop.cs" />
-    <Compile Include="../WebWidgetSite.cs" />
-    <Compile Include="../WeatherForecast.cs" />
-    <Compile Include="../MediaProgress.cs" />
-    <Compile Include="../WindowsProcessSampler.cs" />
-    <Compile Include="../WindowsBrightness.cs" />
-    <Compile Include="../WindowsPeripheralBattery.cs" />
+    <Compile Include="../src/DayBox/CalendarStore*.cs" />
+    <Compile Include="../src/DayBox/PcResourceSnapshot.cs" />
+    <Compile Include="../src/DayBox/WindowsThermalReader.cs" />
+    <Compile Include="../src/DayBox/AgentWidgetData.cs" />
+    <Compile Include="../src/DayBox/ClaudeAgentBridge.cs" />
+    <Compile Include="../src/DayBox/ProjectLauncher.cs" />
+    <Compile Include="../src/DayBox/DeckDrop.cs" />
+    <Compile Include="../src/DayBox/WebWidgetSite.cs" />
+    <Compile Include="../src/DayBox/WeatherForecast.cs" />
+    <Compile Include="../src/DayBox/MediaProgress.cs" />
+    <Compile Include="../src/DayBox/WindowsProcessSampler.cs" />
+    <Compile Include="../src/DayBox/WindowsBrightness.cs" />
+    <Compile Include="../src/DayBox/WindowsPeripheralBattery.cs" />
     <None Update="Fixtures/widget-layout-regressions.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
     <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.4" />
