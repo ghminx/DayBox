@@ -1,5 +1,6 @@
 <p align="center"><img src="Storyboard/assets/daybox-mark.svg" width="76" alt="DayBox 로고"></p>
 <h1 align="center">DayBox</h1>
+<p align="center"><strong>한국어</strong> · <a href="README.en.md">English</a></p>
 <p align="center"><strong>오늘 일정, 내가 고른 위젯, 자주 여는 도구를 Windows 바탕화면 한곳에.</strong></p>
 
 <p align="center">
@@ -16,15 +17,16 @@
 
 ## 빠른 시작
 
-1. [GitHub Releases](https://github.com/ghminx/DayBox/releases)에 등록된 Windows x64용 `DayBox-<버전>-win-x64.zip`을 내려받음.
-2. ZIP을 원하는 폴더에 모두 풀고 `DayBox.exe`를 실행함. 배포 ZIP에 .NET 데스크톱 런타임을 포함함.
+1. Windows 11 x64에서 [GitHub Releases](https://github.com/ghminx/DayBox/releases)에 등록된 `DayBox-<버전>-win-x64.zip`을 내려받음.
+2. ZIP을 원하는 폴더에 모두 풀고 `DayBox.exe`를 실행함. ZIP에 .NET 데스크톱 런타임을 포함하므로 별도 설치 없이 실행 가능함.
 3. 작업 표시줄의 알림 영역에서 **DayBox** 아이콘을 우클릭해 패널 표시·숨김, 위치 및 크기 편집, 종료를 선택함.
 
 - **첫 일정**은 Calendar에서 날짜를 한 번 누른 뒤 목록의 **일정 추가**로 등록함. 종일·시간 일정, D-Day, 알림, 매달 같은 날짜 반복을 지원함.
 - 월간 반복은 지정한 날짜가 없는 달에는 그달 말일에 표시함. 예를 들어 매달 31일 일정은 2월에는 28일 또는 29일, 4월에는 30일에 표시함.
 - **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
 - **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
-- 릴리스에 동봉된 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.1.0-win-x64.zip' -Algorithm SHA256` 결과를 대조할 수 있음. 서명되지 않은 미리보기 빌드는 Windows 보안 정책에 따라 실행이 제한될 수 있음.
+- 미서명 미리보기 빌드에서 SmartScreen이 첫 실행 시 경고를 표시할 수 있음. Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- 공식 릴리스의 `.sha256` 값과 `Get-FileHash -LiteralPath 'DayBox-0.1.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
 - **설정 → About DayBox**에서 실행 중인 버전, 개발자, 앱 라이선스, GitHub와 릴리스 링크, 제3자 고지를 확인할 수 있음.
 
 ## 화면과 기능
@@ -47,6 +49,8 @@
 | 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글을 지원함. |
 | 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
 | 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. 사용자 탭의 **네이버 지도**와 **SmartThings**는 WebView2 런타임 및 인터넷 연결을 사용함. SmartThings 사용에는 삼성 계정이 필요함. |
+
+대상 PC에 WebView2 런타임이 없으면 [Microsoft 공식 페이지](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)에서 설치할 수 있음.
 
 [AI Usage 연결 안내](docs/ai-agent-widget.md) · [지원 기기와 위젯 상세](docs/개발설계서.md)
 
