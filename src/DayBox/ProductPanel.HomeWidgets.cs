@@ -83,6 +83,7 @@ internal partial class ProductPanel
         resourcePanel = null;
         resourceDrives = null;
         agentPanel = null;
+        wakeRows.Clear();
         weatherPanel = null;
         PruneWebWidgets();
         HomeCards.MinWidth = widgets.Select(widget => WidgetGrid.MinimumPixels(widget.Kind).Width + 8).DefaultIfEmpty().Max();
@@ -117,6 +118,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Audio => DeckAudioCard,
                 HomeWidgetKind.Media => mediaWidget ??= CreateMediaWidget(),
                 HomeWidgetKind.HomeAssistant => GetHomeAssistantWidget(tab?.Id, widget),
+                HomeWidgetKind.WakeOnLan => CreateWakeCard(),
                 _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab?.Id ?? Guid.Empty),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
@@ -257,6 +259,7 @@ internal partial class ProductPanel
         {
             HomeWidgetKind.Note => 216, HomeWidgetKind.Weather => 340, HomeWidgetKind.PcResources => 360,
             HomeWidgetKind.HomeAssistant => 440,
+            HomeWidgetKind.WakeOnLan => 280,
             _ => 304
         };
         var fitted = (int)Math.Ceiling(Math.Clamp(natural, minimum, maximum));
@@ -495,6 +498,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Audio => "기본 오디오 장치",
         HomeWidgetKind.Media => "미디어",
         HomeWidgetKind.HomeAssistant => "Home Assistant",
+        HomeWidgetKind.WakeOnLan => "Wake-on-LAN",
         _ => WebWidgetSite.For(kind).Title
     };
 
@@ -507,6 +511,7 @@ internal partial class ProductPanel
         if (kind == HomeWidgetKind.Audio) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "기본 스피커와 마이크를 선택합니다.");
         if (kind == HomeWidgetKind.Media) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "재생 상태와 YouTube 바로가기를 표시합니다.");
         if (kind == HomeWidgetKind.HomeAssistant) return (DayBoxIcons.Draw(WebWidgetSite.For(HomeWidgetKind.SmartThings).Symbol, size), "연결된 조명·가전·센서 상태와 제어를 표시합니다.");
+        if (kind == HomeWidgetKind.WakeOnLan) return (DayBoxIcons.Draw(DayBoxIcons.Power, size), "같은 네트워크의 PC를 켭니다.");
         if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
         var (icon, description) = kind switch
         {

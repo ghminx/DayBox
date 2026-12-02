@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -132,6 +132,25 @@ internal sealed partial class CalendarStore
         if (!ValidWidgets(widgets)) throw new InvalidOperationException("홈 위젯 구성을 저장할 수 없습니다.");
         SaveSetting("home-widgets", widgets);
     }
+
+    internal WakeTarget[] ReadWakeTargets()
+    {
+        WakeTarget[] targets;
+        try { targets = ReadSetting("wol-targets", Array.Empty<WakeTarget>()); }
+        catch (System.Text.Json.JsonException ex) { throw new InvalidDataException("WOL PC 목록을 읽을 수 없습니다.", ex); }
+        if (!ValidWakeTargets(targets)) throw new InvalidDataException("WOL PC 목록을 읽을 수 없습니다.");
+        return targets;
+    }
+
+    internal void SaveWakeTargets(WakeTarget[] targets)
+    {
+        if (!ValidWakeTargets(targets)) throw new InvalidOperationException("WOL PC 목록을 저장할 수 없습니다.");
+        SaveSetting("wol-targets", targets);
+    }
+
+    private static bool ValidWakeTargets(WakeTarget[] targets) => targets.Length <= WakeTarget.Limit &&
+        targets.All(target => target is not null && target.IsValid()) &&
+        targets.Select(target => target.Mac).Distinct(StringComparer.Ordinal).Count() == targets.Length;
 
     public (PanelState State, UserTab[] Tabs) ReadPanelConfiguration()
     {

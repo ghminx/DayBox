@@ -10,6 +10,7 @@
     <Compile Include="../src/DayBox/PcResourceSnapshot.cs" />
     <Compile Include="../src/DayBox/WindowsThermalReader.cs" />
     <Compile Include="../src/DayBox/AgentWidgetData.cs" />
+    <Compile Include="../src/DayBox/WakeOnLan.cs" />
     <Compile Include="../src/DayBox/ClaudeAgentBridge.cs" />
     <Compile Include="../src/DayBox/ProjectLauncher.cs" />
     <Compile Include="../src/DayBox/DeckDrop.cs" />

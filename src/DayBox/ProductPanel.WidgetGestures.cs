@@ -35,6 +35,7 @@ internal partial class ProductPanel
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8) };
         if (widget.Kind == HomeWidgetKind.PcResources) AddTool("표시 지표", DayBoxIcons.Tune, () => EditResourceMetrics(index));
         if (widget.Kind == HomeWidgetKind.Agents) AddTool("에이전트 제공자", DayBoxIcons.Tune, () => EditAgentProviders(index));
+        if (widget.Kind == HomeWidgetKind.WakeOnLan) AddTool("WOL 위젯 설정", DayBoxIcons.Tune, OpenWakeSettings);
         var reset = AddTool("추천에서 크기 조절 허용", DayBoxIcons.Refresh, () =>
         {
             var before = slots[index];

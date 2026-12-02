@@ -22,6 +22,7 @@ try
     AgentWidgetTests.ReadCodexQuotaAndSession();
     AgentWidgetTests.ObserveClaudeAndRestoreSizes(folder);
     AgentWidgetTests.KeepEachClaudeLimitUntilReset(folder);
+    WakeOnLanTests.PacketAndSettings(folder);
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
     if (OperatingSystem.IsWindows()) ProjectLauncherTests.ClassifyDroppedTargets(folder);

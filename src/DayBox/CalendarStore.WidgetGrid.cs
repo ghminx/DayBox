@@ -30,7 +30,7 @@ internal static class WidgetGrid
         HomeWidgetKind.Agents => (208, 112), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
         HomeWidgetKind.NaverMap => (230, 232), HomeWidgetKind.SmartThings => (216, 129), HomeWidgetKind.Media => (178, 112),
         HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
-        HomeWidgetKind.HomeAssistant => (248, 129),
+        HomeWidgetKind.HomeAssistant => (248, 129), HomeWidgetKind.WakeOnLan => (208, 112),
         HomeWidgetKind.Brightness => (220, 176), HomeWidgetKind.Batteries => (196, 152),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
