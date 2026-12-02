@@ -25,6 +25,18 @@ internal static class AgentExecutables
     public static string? Claude() => OnPath("claude.exe") ?? OnPath("claude.cmd") ??
         Existing(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe"));
 
+    internal static Uri CodexDesktopLink(string sessionId)
+    {
+        if (!Guid.TryParseExact(sessionId, "D", out var id))
+            throw new InvalidOperationException("올바른 세션 ID를 확인할 수 없습니다.");
+        return new Uri($"codex://threads/{id:D}");
+    }
+
+    internal static void OpenCodexDesktop(string sessionId)
+    {
+        using var process = Process.Start(new ProcessStartInfo(CodexDesktopLink(sessionId).AbsoluteUri) { UseShellExecute = true });
+    }
+
     public static void Open(string executable, AgentSession? session, bool claude)
     {
         if (session is not null && (!Path.IsPathFullyQualified(session.Folder) || !Directory.Exists(session.Folder)))

@@ -150,10 +150,6 @@ internal partial class ProductPanel
                 favoritesSize = size;
                 if (render) RenderHomeFavorites();
                 break;
-            case HomeWidgetKind.Agents when agentSize != size:
-                agentSize = size;
-                RenderAgents();
-                break;
         }
     }
 

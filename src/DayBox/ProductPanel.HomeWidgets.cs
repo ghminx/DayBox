@@ -101,7 +101,7 @@ internal partial class ProductPanel
             var cell = slots[index];
             var auto = (wide ? widget.WideCell : widget.NarrowCell)?.AutoHeight != false;
             var density = WidgetDensity(widget.Kind, width / columns * cell.Width - 8, WidgetRowHeight * cell.Height - 8,
-                auto, widget.AgentProviders);
+                auto);
             var card = widget.Kind switch
             {
                 HomeWidgetKind.Agenda => HomeAgendaCard,
@@ -109,7 +109,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
-                HomeWidgetKind.Agents => CreateAgentCard(density, widget.AgentProviders ?? AgentProvider.All),
+                HomeWidgetKind.Agents => CreateAgentCard(widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
                 HomeWidgetKind.Processes => processWidget ??= new ProcessWidget(),
                 HomeWidgetKind.Brightness => brightnessWidget ??= new BrightnessWidget(brightness, () => OpenBrightnessShortcuts()),
@@ -174,13 +174,11 @@ internal partial class ProductPanel
         return widget;
     }
 
-    private static WidgetSize WidgetDensity(HomeWidgetKind kind, double width, double height, bool automatic, AgentProvider? providers = null)
+    private static WidgetSize WidgetDensity(HomeWidgetKind kind, double width, double height, bool automatic)
     {
         if (automatic)
             return kind == HomeWidgetKind.Agenda || width >= 304 ? WidgetSize.Large :
                 width >= 224 ? WidgetSize.Medium : WidgetSize.Small;
-        if (kind == HomeWidgetKind.Agents && (providers ?? AgentProvider.All) == AgentProvider.All && height < 225)
-            return WidgetSize.Small;
         return WidgetGrid.Density(width, height, kind);
     }
 
@@ -216,7 +214,7 @@ internal partial class ProductPanel
             var height = cell.AlignRow ? alignedHeights[cell.Y]
                 : cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
             var visibleHeight = double.IsNaN(height) ? gridHeight : height;
-            var density = WidgetDensity(widget.Kind, cardWidth, visibleHeight, cell.AutoHeight, widget.AgentProviders);
+            var density = WidgetDensity(widget.Kind, cardWidth, visibleHeight, cell.AutoHeight);
             ApplyWidgetDensity(widget.Kind, density, cardWidth, render: true);
             if (widget.Kind == HomeWidgetKind.Agents) FitAgents(cardWidth, visibleHeight, cell.AutoHeight);
             if (card is MediaWidget media) media.ApplySize(cardWidth, visibleHeight, cell.AutoHeight);
@@ -249,6 +247,7 @@ internal partial class ProductPanel
             HomeWidgetKind.Note => 72, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
+            HomeWidgetKind.Agents => agentMinimumMeasuredHeight,
             HomeWidgetKind.NaverMap => 232, HomeWidgetKind.SmartThings => 112,
             HomeWidgetKind.HomeAssistant => 129,
             HomeWidgetKind.PcResources when width >= 513 && lastSnapshot is not null => 171,
@@ -280,7 +279,7 @@ internal partial class ProductPanel
     {
         var quota = (providers.HasFlag(AgentProvider.Codex) && lastCodex is { Limits.Length: > 0 } ? 3 : 0) +
             (providers.HasFlag(AgentProvider.Claude) && lastClaude is { Limits.Length: > 0 } ? 3 : 0);
-        return quota + 2 * (agentPanel?.Children.OfType<StackPanel>().Sum(list => list.Children.Count) ?? 0);
+        return quota + 2 * (agentPanel?.Children.OfType<StackPanel>().Sum(provider => provider.Children.OfType<Grid>().Count()) ?? 0);
     }
 
     private void QueueWidgetReflow()

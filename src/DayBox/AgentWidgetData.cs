@@ -17,7 +17,7 @@ internal static class AgentWidgetData
         if (windows.ValueKind != JsonValueKind.Object) windows = Get(payload, "rateLimits");
         return new[] { Get(windows, "primary"), Get(windows, "secondary") }
             .Select(window => ReadLimit(window, (int)(Integer(window, "windowDurationMins") ?? 0), "usedPercent", "resetsAt", now))
-            .OfType<AgentLimit>().ToArray();
+            .OfType<AgentLimit>().DistinctBy(limit => limit.Minutes).ToArray();
     }
 
     public static AgentSession[] CodexSessions(JsonElement payload) => Items(payload, "data").Select(thread =>

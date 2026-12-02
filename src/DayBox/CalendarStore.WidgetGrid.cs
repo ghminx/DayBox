@@ -27,7 +27,7 @@ internal static class WidgetGrid
     internal static (int Width, int Height) MinimumPixels(HomeWidgetKind kind) => kind switch
     {
         HomeWidgetKind.Agenda => (204, 112), HomeWidgetKind.Favorites => (196, 112), HomeWidgetKind.Clock => (135, 112),
-        HomeWidgetKind.Agents => (208, 152), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
+        HomeWidgetKind.Agents => (208, 112), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
         HomeWidgetKind.NaverMap => (230, 232), HomeWidgetKind.SmartThings => (216, 129), HomeWidgetKind.Media => (178, 112),
         HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
         HomeWidgetKind.HomeAssistant => (248, 129),

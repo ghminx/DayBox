@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -8,6 +9,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ArcPath = System.Windows.Shapes.Path;
@@ -18,9 +21,10 @@ namespace DayBox;
 internal partial class ProductPanel
 {
     private StackPanel? agentPanel;
-    private WidgetSize agentSize;
-    private StackPanel? agentContent;
+    private const double AgentWideWidth = 380;
+    private const double AgentAutoHeight = 296;
     private double agentCardWidth, agentCardHeight;
+    private int agentMinimumMeasuredHeight;
     private bool agentAutomatic;
     private AgentProvider agentProviders;
     private (AgentProvider Providers, bool Sessions) sampledAgents;
@@ -33,13 +37,12 @@ internal partial class ProductPanel
     private string? codexExecutable;
     private string? claudeExecutable;
 
-    private Border CreateAgentCard(WidgetSize size, AgentProvider providers)
+    private Border CreateAgentCard(AgentProvider providers)
     {
-        agentSize = size;
         agentProviders = providers;
-        var content = agentContent = new StackPanel();
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-        agentRefreshButton = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Refresh, 13), Width = 28, MinHeight = 26, Padding = new Thickness(0) };
+        var content = agentPanel = new StackPanel();
+        agentRefreshButton = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Refresh, 13), Width = 32, Height = 32,
+            MinHeight = 32, Margin = new Thickness(0), Padding = new Thickness(0) };
         AutomationProperties.SetName(agentRefreshButton, "사용량 새로고침");
         agentRefreshButton.Click += (_, _) =>
         {
@@ -49,12 +52,6 @@ internal partial class ProductPanel
             wake.Release();
         };
         DockPanel.SetDock(agentRefreshButton, Dock.Right);
-        header.Children.Add(agentRefreshButton);
-        var title = DayBoxIcons.WidgetLabel(WidgetName(HomeWidgetKind.Agents), DayBoxIcons.Spark, HomeWidgetKind.Agents);
-        header.Children.Add(title);
-        content.Children.Add(header);
-        agentPanel = new StackPanel();
-        content.Children.Add(agentPanel);
         RenderAgents();
         UpdateAgentRefresh();
         var body = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -161,171 +158,305 @@ internal partial class ProductPanel
     }
 
     private static AgentReading? KeepLastQuota(AgentReading? reading, AgentReading? previous) =>
-        reading is { Limits.Length: 0 } && previous is { Limits.Length: > 0 }
+        reading is { Limits.Length: 0, MeasuredAt: null } && previous is { Limits.Length: > 0 }
             ? reading with { Limits = previous.Limits, MeasuredAt = previous.MeasuredAt } : reading;
 
     private void FitAgents(double width, double height, bool automatic)
     {
-        if (agentCardWidth == width && agentCardHeight == height && agentAutomatic == automatic) return;
+        var layoutHeight = automatic && height == 0 ? AgentAutoHeight : height;
+        if (agentCardWidth == width && agentCardHeight == layoutHeight && agentAutomatic == automatic) return;
         agentCardWidth = width;
-        agentCardHeight = height;
+        agentCardHeight = layoutHeight;
         agentAutomatic = automatic;
         RenderAgents();
     }
 
     private void RenderAgents()
     {
-        if (agentPanel is not { } panel || agentContent is not { } content) return;
-        var sessionGroups = new System.Collections.Generic.List<(DockPanel Provider, StackPanel Details, StackPanel List, Button[] Buttons)>();
-        var useRing = agentCardWidth >= 260 && (agentAutomatic || agentCardHeight >= 168);
-        var maxHeight = agentAutomatic ? 296 : agentCardHeight;
-        var maxSessions = agentAutomatic && agentCardWidth < 304 ? 1 : 3;
+        if (agentPanel is not { } panel || agentRefreshButton is not { } refresh) return;
+        var readings = new List<(string Name, AgentReading Reading, string? Executable, bool Claude)>(2);
+        if (agentProviders.HasFlag(AgentProvider.Codex) && lastCodex is { } codex)
+            readings.Add(("Codex", codex, codexExecutable, false));
+        if (agentProviders.HasFlag(AgentProvider.Claude) && lastClaude is { } claude &&
+            (claude.Sessions.Length > 0 || claude.Limits.Length > 0))
+            readings.Add(("Claude Code", claude, claudeExecutable, true));
+
+        var wide = agentCardWidth >= AgentWideWidth;
+        var multiple = readings.Count > 1;
+        var mediumHeight = multiple ? (wide ? 200 : 224) : 152;
+        var detailedHeight = multiple ? (wide ? 272 : 312) : (wide ? 232 : 272);
+        var compact = agentCardHeight < mediumHeight;
+        var detailed = agentCardHeight >= detailedHeight;
+        var maxSessions = compact ? 0 : detailed ? 3 : 1;
+        var now = DateTimeOffset.UtcNow;
+        var available = new Size(Math.Max(0, agentCardWidth - 26), double.PositiveInfinity);
+        var heightLimit = agentCardHeight - 22;
+        var sessionGroups = new List<(StackPanel Provider, AgentSession[] Sessions, AgentSession? LatestResponse,
+            string Name, string? Executable, bool Claude)>();
+        var secondaryQuotas = new List<(StackPanel Provider, int Index, FrameworkElement Summary)>();
+
+        var restoreRefreshFocus = refresh.IsKeyboardFocused;
+        if (refresh.Parent is Panel previousHeader) previousHeader.Children.Remove(refresh);
         panel.Children.Clear();
-        if (agentProviders.HasFlag(AgentProvider.Codex) && lastCodex is { } codex) AddProvider("Codex", codex, codexExecutable, false);
-        if (agentProviders.HasFlag(AgentProvider.Claude) && lastClaude is { } claude && (claude.Sessions.Length > 0 || claude.Limits.Length > 0)) AddProvider("Claude Code", claude, claudeExecutable, true);
-        if (panel.Children.Count == 0) panel.Children.Add(Detail("표시할 에이전트 기록이 없습니다."));
-
-        var contentWidth = Math.Max(0, agentCardWidth - 26);
-        var measure = new Size(contentWidth, double.PositiveInfinity);
-        content.Measure(measure);
-        var remainingHeight = maxHeight - 22 - content.DesiredSize.Height;
-        for (var index = 0; index < maxSessions; index++)
+        panel.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Top;
+        foreach (var (name, reading, executable, isClaude) in readings)
         {
-            foreach (var (provider, details, list, buttons) in sessionGroups)
-            {
-                if (index >= buttons.Length || list.Children.Count != index) continue;
-                var heightBefore = provider.DesiredSize.Height;
-                list.Children.Add(buttons[index]);
-                details.InvalidateMeasure();
-                provider.InvalidateMeasure();
-                provider.Measure(measure);
-                var extraHeight = provider.DesiredSize.Height - heightBefore;
-                if (extraHeight <= remainingHeight) remainingHeight -= extraHeight;
-                else list.Children.RemoveAt(index);
-            }
-        }
-
-        void AddProvider(string name, AgentReading reading, string? executable, bool claude)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var preferredPeriod = claude ? 300 : 10080;
-            var displayed = reading.Limits.Where(limit => limit.ResetAt is null || limit.ResetAt > now)
-                .OrderByDescending(limit => limit.Minutes == preferredPeriod).Take(agentSize == WidgetSize.Large ? 2 : 1).ToArray();
-            var details = new StackPanel();
-            var provider = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var limits = reading.Limits.Where(limit => limit.ResetAt is null || limit.ResetAt > now)
+                .OrderByDescending(limit => limit.Minutes == (isClaude ? 300 : 10080)).Take(2).ToArray();
+            var provider = new StackPanel { Margin = new Thickness(0, panel.Children.Count > 0 ? 7 : 0, 0, 0) };
+            var header = new DockPanel { MinHeight = 32 };
+            if (panel.Children.Count == 0) header.Children.Add(refresh);
+            var icon = isClaude ? DayBoxIcons.Spark : DayBoxIcons.Code;
+            var title = DayBoxIcons.WidgetLabel(name, icon, HomeWidgetKind.Agents);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            provider.Children.Add(header);
             panel.Children.Add(provider);
-            for (var index = 0; index < displayed.Length; index++)
+
+            if (compact && limits.Length > 0)
             {
-                var limit = displayed[index];
-                var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
-                if (index == 0)
-                {
-                    var heading = new DockPanel();
-                    if (limit.ResetAt is { } primaryReset)
-                    {
-                        var chip = ResetCountdown(primaryReset);
-                        DockPanel.SetDock(chip, Dock.Right);
-                        heading.Children.Add(chip);
-                    }
-                    heading.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                    details.Children.Add(heading);
-                }
-                if (index == 0 && useRing)
-                {
-                    var gauge = UsageGauge(name, period, limit.Used, 66, claude ? "SuccessBrush" : "AccentBrush");
-                    if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } measured)
-                        gauge.ToolTip = $"마지막 사용량 확인 {measured.ToLocalTime():M월 d일 HH:mm}";
-                    gauge.Margin = new Thickness(0, 0, 9, 0);
-                    gauge.VerticalAlignment = VerticalAlignment.Top;
-                    DockPanel.SetDock(gauge, Dock.Left);
-                    provider.Children.Add(gauge);
-                    continue;
-                }
-                var usage = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
-                var percent = new TextBlock { Text = $"{limit.Used:0}%", Width = 34, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.Bold };
-                DockPanel.SetDock(percent, Dock.Right);
-                usage.Children.Add(percent);
-                var label = Detail($"{period} 사용량");
-                label.Margin = new Thickness(0, 0, 8, 0);
-                DockPanel.SetDock(label, Dock.Left);
-                usage.Children.Add(label);
-                var meter = new Grid { Height = 6, MinWidth = 15, VerticalAlignment = VerticalAlignment.Center };
-                meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(limit.Used, GridUnitType.Star) });
-                meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - limit.Used, GridUnitType.Star) });
-                var track = new Border { CornerRadius = new CornerRadius(3) };
-                track.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
-                Grid.SetColumnSpan(track, 2);
-                meter.Children.Add(track);
-                var fill = new Border { CornerRadius = new CornerRadius(3) };
-                fill.SetResourceReference(Border.BackgroundProperty, claude ? "SuccessBrush" : "AccentBrush");
-                meter.Children.Add(fill);
-                usage.Children.Add(meter);
-                if ((limit.MeasuredAt ?? reading.MeasuredAt) is { } updated)
-                    usage.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
-                details.Children.Add(usage);
-                if (index > 0 && limit.ResetAt is { } reset)
-                    details.Children.Add(ResetCountdown(reset));
+                title.Margin = new Thickness(0, 0, 8, 0);
+                title.ToolTip = reading.Notice;
+                DockPanel.SetDock(title, Dock.Left);
+                header.Children.Add(title);
+                var summary = AgentQuota(name, reading, limits[0], now, isClaude, wide, compact, detailed);
+                summary.Margin = new Thickness(0, 0, refresh.Parent == header ? 8 : 0, 0);
+                header.Children.Add(summary);
             }
-            Border ResetCountdown(DateTimeOffset reset)
+            else
             {
-                var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
-                var text = $"{hours / 24}d {hours % 24}h";
-                var label = new TextBlock { Text = text, FontSize = 11, ToolTip = "한도 재설정까지 남은 시간" };
-                AutomationProperties.SetName(label, $"한도 재설정까지 {text}");
-                var chip = new Border { Child = label, CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 1),
-                    Margin = new Thickness(0, 1, 0, 1), HorizontalAlignment = HorizontalAlignment.Left };
-                chip.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                return chip;
+                header.Children.Add(title);
+                if (limits.Length > 0)
+                    provider.Children.Add(AgentQuota(name, reading, limits[0], now, isClaude, wide, compact, detailed));
+                if (limits.Length == 0 || reading.Notice is not null)
+                    provider.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
+                if (detailed && limits.Length > 1)
+                    secondaryQuotas.Add((provider, provider.Children.Count,
+                        AgentQuota(name, reading, limits[1], now, isClaude, wide, compact: false, detailed: false)));
             }
-            provider.Children.Add(details);
-            if (displayed.Length == 0 || reading.Notice is not null)
-                details.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
+
+            if (maxSessions == 0 || reading.Sessions.Length == 0) continue;
             var active = reading.Sessions.FirstOrDefault(session => session.Active);
             var completed = reading.Sessions.Where(session => session.CompletedAt is not null)
                 .OrderByDescending(session => session.CompletedAt).FirstOrDefault();
-            var preferred = new[] { active, completed }.OfType<AgentSession>();
-            var rows = preferred.Concat(reading.Sessions).DistinctBy(session => session.Id).Take(maxSessions)
-                .Select(session => SessionButton(session, session.Id == active?.Id ? "진행 중" :
-                    session.Id == completed?.Id ? "최근 응답 완료" : "최근 세션",
-                    session.Id == active?.Id && session.Id == completed?.Id ? session.CompletedAt : null))
-                .ToArray();
-            if (rows.Length == 0) return;
-            var list = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
-            details.Children.Add(list);
-            sessionGroups.Add((provider, details, list, rows));
+            var sessions = new[] { active, completed }.OfType<AgentSession>()
+                .Concat(reading.Sessions).DistinctBy(session => session.Id).Take(maxSessions).ToArray();
+            sessionGroups.Add((provider, sessions, completed, name, executable, isClaude));
+        }
 
-            Button SessionButton(AgentSession session, string label, DateTimeOffset? sharedCompletion)
+        if (panel.Children.Count == 0)
+        {
+            var header = new DockPanel();
+            header.Children.Add(refresh);
+            header.Children.Add(DayBoxIcons.WidgetLabel(WidgetName(HomeWidgetKind.Agents), DayBoxIcons.Spark, HomeWidgetKind.Agents));
+            panel.Children.Add(header);
+            panel.Children.Add(Detail("표시할 에이전트 기록이 없습니다."));
+        }
+
+        var displayed = 0;
+        for (var index = 0; index < maxSessions && displayed < maxSessions; index++)
+        {
+            foreach (var (provider, sessions, latestResponse, name, executable, isClaude) in sessionGroups)
             {
-                var time = (label == "최근 응답 완료" ? session.CompletedAt ?? session.UpdatedAt : session.UpdatedAt).ToLocalTime();
-                var stateLabel = sharedCompletion is { } completion
-                    ? $"{label} · 최근 응답 완료 {completion.ToLocalTime():M/d HH:mm}" : label;
-                var button = CommandButton($"{stateLabel} · {session.Title}", $"{name} {stateLabel} {session.Title}",
-                    () => OpenAgent(executable, session, claude));
-                button.Padding = new Thickness(6, 2, 6, 2);
-                button.Margin = new Thickness(0, 3, 0, 0);
-                var row = new DockPanel();
-                var arrow = DayBoxIcons.Draw(DayBoxIcons.External, 13, "MutedBrush");
-                arrow.Margin = new Thickness(6, 0, 0, 0);
-                DockPanel.SetDock(arrow, Dock.Right);
-                row.Children.Add(arrow);
-                var badge = DayBoxIcons.Badge(claude ? DayBoxIcons.Spark : DayBoxIcons.Code);
-                badge.Width = badge.Height = 24;
-                badge.Margin = new Thickness(0, 0, 7, 0);
-                row.Children.Add(badge);
-                var text = new StackPanel();
-                text.Children.Add(new TextBlock { Text = session.Title, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                var state = Detail(stateLabel);
-                state.Margin = new Thickness(0);
-                state.FontSize = 10;
-                state.TextTrimming = TextTrimming.CharacterEllipsis;
-                if (session.Active) state.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
-                text.Children.Add(state);
-                row.Children.Add(text);
-                button.Content = row;
-                button.ToolTip = $"{session.Title} · {time:M/d HH:mm}\n{session.Folder}";
-                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                return button;
+                if (index >= sessions.Length || displayed == maxSessions) continue;
+                if (provider.Children.OfType<Grid>().Count() != index) continue;
+                TextBlock? heading = null;
+                if (detailed && index == 0)
+                {
+                    heading = Detail("최근 세션");
+                    heading.FontSize = 11;
+                    var separator = new Border { BorderThickness = new Thickness(0, 1, 0, 0),
+                        Margin = new Thickness(0, 7, 0, 0), Padding = new Thickness(0, 4, 0, 0), Child = heading };
+                    separator.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+                    heading.Margin = new Thickness(0);
+                    provider.Children.Add(separator);
+                }
+                var session = sessions[index];
+                var row = AgentSessionButton(name, executable, isClaude, detailed, session, session.Id == latestResponse?.Id);
+                provider.Children.Add(row);
+                MeasureProviders(provider);
+                if (panel.DesiredSize.Height <= heightLimit) displayed++;
+                else
+                {
+                    provider.Children.Remove(row);
+                    if (heading?.Parent is Border separator) provider.Children.Remove(separator);
+                }
             }
+        }
+
+        foreach (var (provider, index, summary) in secondaryQuotas)
+        {
+            provider.Children.Insert(index, summary);
+            MeasureProviders(provider);
+            if (panel.DesiredSize.Height > heightLimit) provider.Children.Remove(summary);
+        }
+        // 자동 측정과 최종 배치 사이에서 같은 세션 수를 유지할 수 있는 최소 높이
+        agentMinimumMeasuredHeight = displayed switch { 0 => 72, 1 => mediumHeight, _ => detailedHeight };
+        if (restoreRefreshFocus) refresh.Focus();
+
+        void MeasureProviders(StackPanel provider)
+        {
+            provider.InvalidateMeasure();
+            panel.InvalidateMeasure();
+            panel.Measure(available);
+        }
+    }
+
+    private static FrameworkElement AgentQuota(string name, AgentReading reading, AgentLimit limit, DateTimeOffset now,
+        bool claude, bool wide, bool compact, bool detailed)
+    {
+        var period = limit.Minutes switch { 300 => "5시간", 10080 => "주간", _ => $"{limit.Minutes}분" };
+        var percent = new TextBlock { Text = $"{limit.Used:0}%", FontWeight = FontWeights.Bold,
+            FontSize = compact ? 14 : detailed ? 20 : 16, VerticalAlignment = VerticalAlignment.Center };
+        var usage = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (!compact && !(detailed && wide && limit.Minutes == (claude ? 300 : 10080)))
+        {
+            var label = Detail($"{period} 사용량");
+            label.FontSize = 12;
+            label.Margin = new Thickness(0, 0, 8, 0);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            usage.Children.Add(label);
+        }
+        usage.Children.Add(percent);
+
+        var used = Math.Clamp(limit.Used, 0, 100);
+        var meter = new Grid { Height = 5, MinWidth = 18, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(meter, $"{name} {period} 사용량 {limit.Used:0}%");
+        meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(used, GridUnitType.Star) });
+        meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - used, GridUnitType.Star) });
+        var track = new Border { CornerRadius = new CornerRadius(3) };
+        track.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+        Grid.SetColumnSpan(track, 2);
+        meter.Children.Add(track);
+        var fill = new Border { CornerRadius = new CornerRadius(3) };
+        fill.SetResourceReference(Border.BackgroundProperty, claude ? "SuccessBrush" : "AccentBrush");
+        meter.Children.Add(fill);
+
+        var measured = limit.MeasuredAt ?? reading.MeasuredAt;
+        if (measured is { } updated)
+            usage.ToolTip = meter.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
+
+        var reset = (wide || !compact) && limit.ResetAt is { } time ? AgentResetCountdown(time, now) : null;
+        if (wide || compact)
+        {
+            var line = new DockPanel { Margin = compact ? new Thickness(0) : new Thickness(0, 3, 0, 0) };
+            if (reset is not null)
+            {
+                reset.Margin = new Thickness(8, 0, 0, 0);
+                DockPanel.SetDock(reset, Dock.Right);
+                line.Children.Add(reset);
+            }
+            usage.Margin = compact ? new Thickness(8, 0, 0, 0) : new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(usage, compact ? Dock.Right : Dock.Left);
+            line.Children.Add(usage);
+            line.Children.Add(meter);
+            return line;
+        }
+
+        var stack = new StackPanel { Margin = new Thickness(0, 3, 0, 0) };
+        stack.Children.Add(usage);
+        meter.Margin = new Thickness(0, 4, 0, reset is null ? 0 : 4);
+        stack.Children.Add(meter);
+        if (reset is not null) stack.Children.Add(reset);
+        return stack;
+    }
+
+    private static TextBlock AgentResetCountdown(DateTimeOffset reset, DateTimeOffset now)
+    {
+        var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
+        var text = $"{hours / 24}d {hours % 24}h";
+        var countdown = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.NoWrap,
+            VerticalAlignment = VerticalAlignment.Center, ToolTip = "한도 재설정까지 남은 시간" };
+        var label = new Run("Reset ");
+        label.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        var value = new Run(text) { FontWeight = FontWeights.SemiBold };
+        value.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
+        countdown.Inlines.Add(label);
+        countdown.Inlines.Add(value);
+        AutomationProperties.SetName(countdown, $"한도 재설정까지 {text}");
+        return countdown;
+    }
+
+    private static Grid AgentSessionButton(string name, string? executable, bool claude, bool detailed,
+        AgentSession session, bool latestResponse)
+    {
+        var time = (latestResponse && !session.Active ? session.CompletedAt ?? session.UpdatedAt : session.UpdatedAt).ToLocalTime();
+        var stateLabel = session.Active ? "진행 중" : latestResponse ? "최근 응답 완료" : "최근 세션";
+        if (session.Active && latestResponse && session.CompletedAt is { } completion)
+            stateLabel += $" · 최근 응답 완료 {completion.ToLocalTime():M/d HH:mm}";
+
+        var sessionRow = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        var button = CommandButton($"{stateLabel} · {session.Title}", $"{name} {stateLabel} {session.Title}",
+            () =>
+            {
+                if (claude) OpenAgent(executable, session, claude: true);
+                else OpenCodexSession(executable, session, Window.GetWindow(sessionRow));
+            });
+        button.MinHeight = 32;
+        button.Padding = new Thickness(7, 3, 7, 3);
+        button.Margin = new Thickness(0);
+        var row = new DockPanel();
+        var arrow = DayBoxIcons.Draw(DayBoxIcons.External, 13, "MutedBrush");
+        arrow.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(arrow, Dock.Right);
+        row.Children.Add(arrow);
+        var badge = DayBoxIcons.Badge(claude ? DayBoxIcons.Spark : DayBoxIcons.Code);
+        badge.Width = badge.Height = 22;
+        badge.Margin = new Thickness(0, 0, 7, 0);
+        row.Children.Add(badge);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = session.Title, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (detailed && (session.Active || latestResponse))
+        {
+            var state = Detail(stateLabel);
+            state.Margin = new Thickness(0);
+            state.FontSize = 10;
+            if (session.Active) state.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
+            text.Children.Add(state);
+        }
+        row.Children.Add(text);
+        button.Content = row;
+        button.ToolTip = $"{session.Title} · {time:M/d HH:mm}\n{session.Folder}";
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        sessionRow.Children.Add(button);
+        if (claude) return sessionRow;
+
+        var menu = new ContextMenu();
+        var terminal = new MenuItem { Header = "터미널에서 열기" };
+        terminal.Click += (_, _) => OpenAgent(executable, session, claude: false);
+        menu.Items.Add(terminal);
+        button.ContextMenu = menu;
+        var more = new Button { Content = new TextBlock { Text = "⋯", FontSize = 18 },
+            Width = 32, MinHeight = 32, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(0),
+            ToolTip = "세션 열기 옵션" };
+        AutomationProperties.SetName(more, $"{session.Title} 세션 열기 옵션");
+        more.Click += (_, _) =>
+        {
+            menu.PlacementTarget = more;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        };
+        button.ContextMenuOpening += (_, _) =>
+        {
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.MousePoint;
+        };
+        sessionRow.ColumnDefinitions.Add(new ColumnDefinition());
+        sessionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(more, 1);
+        sessionRow.Children.Add(more);
+        return sessionRow;
+    }
+
+    private static void OpenCodexSession(string? executable, AgentSession session, Window? owner)
+    {
+        try { AgentExecutables.OpenCodexDesktop(session.Id); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            var body = new StackPanel { Margin = new Thickness(18) };
+            var (window, _) = CalendarDialogs.CreateWindow("Codex Desktop을 열 수 없습니다", body, 410, owner);
+            body.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
+            CalendarDialogs.AddActions(body, window, "터미널에서 열기", () => window.DialogResult = true);
+            if (window.ShowDialog() == true) OpenAgent(executable, session, claude: false);
         }
     }
 

@@ -13,6 +13,18 @@ internal static class AgentWidgetTests
         var limits = AgentWidgetData.CodexLimits(quota.RootElement, now);
         Check(limits is [{ Minutes: 10080, Used: 72 }], "Codex 주간 한도를 실제 기간으로 골라 만료된 값과 구분함");
 
+        using var pro = JsonDocument.Parse("""
+            {"rateLimitsByLimitId":{"codex":{"planType":"pro","primary":{"usedPercent":15,"windowDurationMins":10080},
+            "secondary":null}},"rateLimits":{"secondary":{"usedPercent":80,"windowDurationMins":300}}}
+            """);
+        using var twoWindows = JsonDocument.Parse("""
+            {"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":300},
+            "secondary":{"usedPercent":15,"windowDurationMins":10080}}}
+            """);
+        Check(AgentWidgetData.CodexLimits(pro.RootElement, now) is [{ Minutes: 10080, Used: 15 }] &&
+              AgentWidgetData.CodexLimits(twoWindows.RootElement, now) is [{ Minutes: 300, Used: 0 }, { Minutes: 10080, Used: 15 }],
+            "Codex가 제공한 한도만 표시하며 유효한 0% 사용량 유지");
+
         using var threads = JsonDocument.Parse("""
             {"data":[{"id":"620afcb1-e37d-4216-8f4e-7ae5ef14a64c","cwd":"C:\\WIP\\DayBox","preview":"대화 본문",
             "updatedAt":1800000000,"status":{"type":"idle"}}]}

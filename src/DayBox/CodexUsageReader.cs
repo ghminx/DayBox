@@ -47,7 +47,9 @@ internal static class CodexUsageReader
             var quota = await ReadResponse(quotaRequest);
             var now = DateTimeOffset.UtcNow;
             limits = AgentWidgetData.CodexLimits(quota, now);
-            if (limits.Length > 0) measuredAt = now;
+            if (AgentWidgetData.Get(quota, "rateLimits").ValueKind == JsonValueKind.Object ||
+                AgentWidgetData.Get(AgentWidgetData.Get(quota, "rateLimitsByLimitId"), "codex").ValueKind == JsonValueKind.Object)
+                measuredAt = now;
             var notice = limits.Length == 0 ? "사용량 조회 불가" : null;
             if (showSessions)
             {

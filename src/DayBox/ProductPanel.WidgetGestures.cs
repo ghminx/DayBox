@@ -179,8 +179,10 @@ internal partial class ProductPanel
                 card.Height = controls.Height = measurement?.Height ?? double.NaN;
                 card.VerticalAlignment = controls.VerticalAlignment = next.AutoHeight ? VerticalAlignment.Top : VerticalAlignment.Stretch;
                 reset.Visibility = next.AutoHeight && !next.ManualWidth ? Visibility.Collapsed : Visibility.Visible;
+                var height = WidgetRowHeight * next.Height - 8;
                 ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, slotWidth - 8,
-                    WidgetRowHeight * next.Height - 8, next.AutoHeight, widget.AgentProviders), slotWidth - 8, render: true);
+                    height, next.AutoHeight), slotWidth - 8, render: true);
+                if (widget.Kind == HomeWidgetKind.Agents) FitAgents(slotWidth - 8, measurement?.Height ?? height, next.AutoHeight);
                 return true;
             }
         }
