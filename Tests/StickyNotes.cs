@@ -29,6 +29,7 @@ try
     WidgetLayoutsSurviveRestartAndRestore(folder);
     AutomaticWidgetLayoutSurvivesRestart(folder);
     WidgetLayoutRegressions.Verify(folder);
+    HomeAssistantCardsSurviveRestart(folder);
     BackupFormatTests.RecoverWhenHomeWidgetsAreInvalid(folder);
     DefaultClockRespectsSavedHomeLayout(folder);
     CrowdedLayoutSurvivesRestore(folder);
@@ -56,6 +57,42 @@ try
 finally
 {
     Directory.Delete(folder, recursive: true);
+}
+
+static void HomeAssistantCardsSurviveRestart(string folder)
+{
+    const string power = "switch.purifier";
+    const string mode = "select.purifier_mode";
+    const string climate = "climate.room";
+    const string roomPower = "switch.room_power";
+    var path = Path.Combine(folder, "home-assistant-cards.db");
+    HomeAssistantTile[] tiles = [new(power), new(mode), new(climate), new(roomPower)];
+    HomeAssistantCard[] cards =
+    [
+        new(power, true, false, 278, [new(power, HomeAssistantPartKind.Power), new(mode)]),
+        new(null, false, false, null, [new(climate, HomeAssistantPartKind.Readings)]),
+        new(roomPower, false, false, 125, [new(roomPower, HomeAssistantPartKind.Power)], Compact: true)
+    ];
+    var original = new HomeWidget(HomeWidgetKind.HomeAssistant, true, DeviceTiles: tiles, DeviceCards: cards);
+    using (var store = new CalendarStore(path))
+    {
+        store.SaveHomeWidgets([original]);
+        var duplicate = cards[1] with { Parts = [new(mode)] };
+        try
+        {
+            store.SaveHomeWidgets([original with { DeviceCards = [cards[0], duplicate] }]);
+            throw new Exception("같은 Home Assistant 항목을 두 카드에 저장함");
+        }
+        catch (InvalidOperationException) { }
+    }
+    using (var reopened = new CalendarStore(path))
+    {
+        var saved = reopened.ReadHomeWidgets().Single();
+        Check(saved.DeviceTiles!.SequenceEqual(tiles) && saved.DeviceCards is
+            [{ Wide: true, Height: 278 } first, { Anchor: null } second, { Compact: true, Height: 125 } third] &&
+            first.Parts.SequenceEqual(cards[0].Parts) && second.Parts.SequenceEqual(cards[1].Parts) && third.Parts.SequenceEqual(cards[2].Parts),
+            "Home Assistant의 카드 너비·높이·순서·분리 배치가 재실행 후 유지되고 중복 저장은 거부됨");
+    }
 }
 
 static void VerifyScheduleReminders(string folder)
@@ -312,7 +349,7 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     var mapTab = new UserTab(Guid.NewGuid(), "이동", [
         new(HomeWidgetKind.NaverMap, FullWidth: true), new(HomeWidgetKind.SmartThings, FullWidth: true)]);
     source.SaveUserTabsAndPanelState([mapTab], new(PanelTab.Home, CustomTabId: mapTab.Id));
-    source.SaveHomeWidgets([mapTab.Widgets[0]]);
+    source.SaveHomeWidgets(mapTab.Widgets);
     var profiles = mapTab.Widgets.Select(widget => source.WebProfileDirectory(widget.Kind)).ToArray();
     foreach (var profile in profiles)
     {
@@ -337,9 +374,9 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
     var (state, tabs) = target.ReadPanelConfiguration();
     Check(profiles.Distinct().Count() == 2 && state.CustomTabId == mapTab.Id &&
           tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
-          target.ReadHomeWidgets().SequenceEqual([mapTab.Widgets[0]]) &&
+          target.ReadHomeWidgets().SequenceEqual(mapTab.Widgets) &&
           mapTab.Widgets.All(widget => !Directory.Exists(target.WebProfileDirectory(widget.Kind))),
-          "이전 시험 위젯을 제외하고 지도·SmartThings 배치와 마지막 탭을 복원하며 웹 프로필은 로컬에 유지함");
+          "이전 시험 위젯을 제외하고 Home과 사용자 탭의 지도·SmartThings 배치를 복원하며 웹 프로필은 로컬에 유지함");
 }
 
 static void WebWidgetNavigationKeepsSiteBoundaries()

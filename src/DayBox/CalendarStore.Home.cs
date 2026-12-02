@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, SmartThings = 7, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -23,7 +23,47 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentProvider? AgentProviders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? WideCell = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? NarrowCell = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StickyNoteFormat? NoteFormat = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StickyNoteFormat? NoteFormat = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantTile[]? DeviceTiles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantCard[]? DeviceCards = null);
+
+internal enum HomeAssistantTileContent { Default, Controls, Readings, SeparateChoice }
+
+internal enum HomeAssistantPartKind { Entity, Power, Readings, Mode, Temperature, Fan, Brightness, LightCount }
+
+internal sealed record HomeAssistantPart(string EntityId, HomeAssistantPartKind Kind = HomeAssistantPartKind.Entity)
+{
+    internal bool IsValid() => HomeAssistantTile.IsEntityId(EntityId) && Kind switch
+    {
+        HomeAssistantPartKind.Entity or HomeAssistantPartKind.LightCount => true,
+        HomeAssistantPartKind.Readings or HomeAssistantPartKind.Mode or HomeAssistantPartKind.Temperature or HomeAssistantPartKind.Fan =>
+            EntityId.StartsWith("climate.", StringComparison.Ordinal),
+        HomeAssistantPartKind.Brightness => EntityId.StartsWith("light.", StringComparison.Ordinal),
+        HomeAssistantPartKind.Power => EntityId[..EntityId.IndexOf('.')] is "climate" or "switch" or "light" or "fan" or "humidifier",
+        _ => false
+    };
+}
+
+internal sealed record HomeAssistantCard(string? Anchor, bool Wide, bool StartRow, int? Height, HomeAssistantPart[] Parts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Compact = false)
+{
+    internal const int MinimumHeight = 100;
+    internal const int MaximumHeight = 560;
+}
+
+internal sealed record HomeAssistantTile(string EntityId, bool Wide = false, bool StartRow = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] HomeAssistantTileContent Content = HomeAssistantTileContent.Default)
+{
+    internal const int Limit = 50;
+
+    internal static bool IsEntityId(string? id)
+    {
+        if (id is null || id.Length > 180) return false;
+        var dot = id.IndexOf('.');
+        return dot > 0 && dot < id.Length - 1 && id.LastIndexOf('.') == dot &&
+            id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.');
+    }
+}
 
 internal readonly record struct StickyNoteMark(int Start, int Length, bool Bold, bool Strike);
 
@@ -66,6 +106,7 @@ internal sealed partial class CalendarStore
     internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
     internal string WeatherLocationPreference => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "weather-location.enabled");
     internal string WebProfileDirectory(HomeWidgetKind kind) => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "WebView", kind.ToString());
+    internal string HomeAssistantProfilePath => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "home-assistant.connection");
 
     public HomeWidget[] ReadHomeWidgets()
     {
@@ -118,7 +159,7 @@ internal sealed partial class CalendarStore
         foreach (var tab in tabs)
         {
             if (tab is null || tab.Id == Guid.Empty || !ids.Add(tab.Id) || !UserTab.IsValidName(tab.Name) ||
-                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets, userTab: true))
+                !names.Add(tab.Name) || !ValidWidgets(tab.Widgets))
                 throw new InvalidDataException("사용자 탭 구성을 읽을 수 없습니다.");
         }
         if (activeTabId is { } customTabId && !ids.Contains(customTabId))
@@ -140,7 +181,7 @@ internal sealed partial class CalendarStore
         transaction.Commit();
     }
 
-    private static bool ValidWidgets(HomeWidget[]? widgets, bool userTab = false)
+    private static bool ValidWidgets(HomeWidget[]? widgets)
     {
         if (widgets is null) return false;
         var kinds = new HashSet<HomeWidgetKind>();
@@ -150,12 +191,37 @@ internal sealed partial class CalendarStore
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
-            if (WebWidgetSite.Supports(widget.Kind) && (widget.Kind == HomeWidgetKind.SmartThings && !userTab || !widget.FullWidth || widget.Size is not null)) return false;
+            if (WebWidgetSite.Supports(widget.Kind) && (!widget.FullWidth || widget.Size is not null)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
             if (widget.AgentProviders is { } agents &&
                 (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;
             if (widget.ResourceMetrics is { } metrics &&
                 (widget.Kind != HomeWidgetKind.PcResources || metrics == 0 || (metrics & ~PcMetric.All) != 0)) return false;
+            if (widget.DeviceTiles is { } tiles && (widget.Kind != HomeWidgetKind.HomeAssistant || tiles.Length > HomeAssistantTile.Limit * 2 ||
+                tiles.Any(tile => tile is null || !HomeAssistantTile.IsEntityId(tile.EntityId) || !Enum.IsDefined(tile.Content) ||
+                    (tile.Content switch
+                    {
+                        HomeAssistantTileContent.Default => false,
+                        HomeAssistantTileContent.SeparateChoice => !tile.EntityId.StartsWith("select.", StringComparison.Ordinal),
+                        _ => !tile.EntityId.StartsWith("climate.", StringComparison.Ordinal)
+                    })) ||
+                tiles.Count(tile => tile.Content != HomeAssistantTileContent.Readings) > HomeAssistantTile.Limit ||
+                tiles.GroupBy(tile => tile.EntityId, StringComparer.Ordinal).Any(group =>
+                    group.Count() == 1 ? group.First().Content == HomeAssistantTileContent.Readings :
+                    group.Count() != 2 || !group.Any(tile => tile.Content == HomeAssistantTileContent.Controls) ||
+                    !group.Any(tile => tile.Content == HomeAssistantTileContent.Readings)))) return false;
+            if (widget.DeviceCards is { } cards)
+            {
+                if (widget.Kind != HomeWidgetKind.HomeAssistant || widget.DeviceTiles is not { } selected ||
+                    cards.Length > HomeAssistantTile.Limit * 7) return false;
+                var selectedIds = selected.Select(tile => tile.EntityId).ToHashSet(StringComparer.Ordinal);
+                var seenParts = new HashSet<HomeAssistantPart>();
+                var seenAnchors = new HashSet<string>(StringComparer.Ordinal);
+                if (cards.Any(card => card is null || card.Height is < HomeAssistantCard.MinimumHeight or > HomeAssistantCard.MaximumHeight ||
+                    card.Anchor is { } anchor && (!selectedIds.Contains(anchor) || !seenAnchors.Add(anchor)) ||
+                    card.Parts is not { Length: > 0 and <= HomeAssistantTile.Limit * 7 } ||
+                    card.Parts.Any(part => part is null || !part.IsValid() || !selectedIds.Contains(part.EntityId) || !seenParts.Add(part)))) return false;
+            }
             if (widget.Kind == HomeWidgetKind.Note)
             {
                 if (widget.NoteId is not { } id || id == Guid.Empty ||

@@ -16,6 +16,7 @@ internal partial class ProductPanel
     private ProcessWidget? processWidget;
     private BatteryWidget? batteryWidget;
     private MediaWidget? mediaWidget;
+    private HomeAssistantWidget? homeAssistantWidget;
     private HomeWidget[]? widgetDraft;
     private const string WidgetSpaceError = "넓은 배치 또는 좁은 배치에 공간이 부족합니다. 카드 위치나 크기를 조절해 주세요.";
     private HomeWidget[] EditedWidgets => widgetDraft ?? ActiveUserTab?.Widgets ?? homeWidgets;
@@ -115,6 +116,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Batteries => batteryWidget ??= new BatteryWidget(),
                 HomeWidgetKind.Audio => DeckAudioCard,
                 HomeWidgetKind.Media => mediaWidget ??= CreateMediaWidget(),
+                HomeWidgetKind.HomeAssistant => GetHomeAssistantWidget(tab?.Id, widget),
                 _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab?.Id ?? Guid.Empty),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
@@ -158,6 +160,7 @@ internal partial class ProductPanel
         UpdateBatteryWidget();
         UpdateDeckAudio();
         UpdateMediaWidget();
+        UpdateHomeAssistantWidget();
         UpdateWebWidgets();
     }
 
@@ -247,12 +250,14 @@ internal partial class ProductPanel
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.NaverMap => 232, HomeWidgetKind.SmartThings => 112,
+            HomeWidgetKind.HomeAssistant => 129,
             HomeWidgetKind.PcResources when width >= 513 && lastSnapshot is not null => 171,
             _ => 72
         };
         var maximum = widget.Kind switch
         {
             HomeWidgetKind.Note => 216, HomeWidgetKind.Weather => 340, HomeWidgetKind.PcResources => 360,
+            HomeWidgetKind.HomeAssistant => 440,
             _ => 304
         };
         var fitted = (int)Math.Ceiling(Math.Clamp(natural, minimum, maximum));
@@ -308,6 +313,30 @@ internal partial class ProductPanel
         HomePage.Visibility == Visibility.Visible && mediaWidget.Parent == HomeCards &&
         widgetDraft is null && !editingLayout);
 
+    private HomeAssistantWidget GetHomeAssistantWidget(Guid? tabId, HomeWidget widget)
+    {
+        if (homeAssistantWidget is null)
+        {
+            homeAssistantWidget = new HomeAssistantWidget(store.HomeAssistantProfilePath);
+            homeAssistantWidget.ContentChanged += QueueWidgetReflow;
+        }
+        homeAssistantWidget.SetSelection(tabId, widget.DeviceTiles, widget.DeviceCards, (tiles, cards) =>
+        {
+            var tab = tabId is { } id ? userTabs.FirstOrDefault(item => item.Id == id) : null;
+            if (tabId is not null && tab is null) return;
+            var next = (tab?.Widgets ?? homeWidgets).Select(item => item.Kind == HomeWidgetKind.HomeAssistant
+                ? item with { DeviceTiles = tiles, DeviceCards = cards } : item).ToArray();
+            if (tab is not null) SaveUserTabWidgets(tab, next);
+            else { store.SaveHomeWidgets(next); homeWidgets = next; }
+            RenderHome();
+        });
+        return homeAssistantWidget;
+    }
+
+    private void UpdateHomeAssistantWidget() => homeAssistantWidget?.SetActive(IsLoaded && panelVisible &&
+        HomePage.Visibility == Visibility.Visible && homeAssistantWidget.Parent == HomeCards && widgetDraft is null &&
+        settingsSection is null && !editingLayout);
+
     private void UpdateProcessSampling() => processWidget?.SetActive(IsLoaded && panelVisible &&
         HomePage.Visibility == Visibility.Visible && processWidget.Parent == HomeCards && widgetDraft is null &&
         settingsSection is null && !editingLayout);
@@ -345,7 +374,8 @@ internal partial class ProductPanel
         foreach (var (kind, browser) in webWidgets.ToArray())
         {
             var keep = WebWidgetSite.For(kind).KeepsSession
-                ? userTabs.Any(saved => saved.Widgets.Any(widget => widget.Kind == kind))
+                ? homeWidgets.Any(widget => widget.Kind == kind) ||
+                    userTabs.Any(saved => saved.Widgets.Any(widget => widget.Kind == kind))
                 : (browser.TabId == Guid.Empty
                     ? homeWidgets.Any(widget => widget.Kind == kind)
                     : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind))) &&
@@ -364,9 +394,8 @@ internal partial class ProductPanel
             widget.SetActive(active && widget.Parent == HomeCards);
     }
 
-    private HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
+    private static HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
         .Where(kind => kind == HomeWidgetKind.Note || widgets.All(widget => widget.Kind != kind))
-        .Where(kind => kind != HomeWidgetKind.SmartThings || ActiveUserTab is not null)
         .ToArray();
 
     private void AddHomeWidget_Click(object sender, RoutedEventArgs e)
@@ -425,7 +454,7 @@ internal partial class ProductPanel
         if (window.ShowDialog() != true || selected is not { } picked) return;
         var widget = picked == HomeWidgetKind.Note
             ? new HomeWidget(picked, NoteId: Guid.NewGuid(), NoteText: "")
-            : new HomeWidget(picked, FullWidth: WebWidgetSite.Supports(picked));
+            : new HomeWidget(picked, FullWidth: WebWidgetSite.Supports(picked) || picked == HomeWidgetKind.HomeAssistant);
         HomeWidget[] next = [.. widgets, widget];
         if (!WidgetGrid.CanApply(next))
         {
@@ -466,6 +495,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Batteries => "무선 기기 배터리",
         HomeWidgetKind.Audio => "기본 오디오 장치",
         HomeWidgetKind.Media => "미디어",
+        HomeWidgetKind.HomeAssistant => "Home Assistant",
         _ => WebWidgetSite.For(kind).Title
     };
 
@@ -477,6 +507,7 @@ internal partial class ProductPanel
         if (kind == HomeWidgetKind.Batteries) return (DayBoxIcons.Draw(DayBoxIcons.Battery, size), "연결된 무선 기기의 배터리 잔량을 표시합니다.");
         if (kind == HomeWidgetKind.Audio) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "기본 스피커와 마이크를 선택합니다.");
         if (kind == HomeWidgetKind.Media) return (DayBoxIcons.Draw(DayBoxIcons.Headphones, size), "재생 상태와 YouTube 바로가기를 표시합니다.");
+        if (kind == HomeWidgetKind.HomeAssistant) return (DayBoxIcons.Draw(WebWidgetSite.For(HomeWidgetKind.SmartThings).Symbol, size), "연결된 조명·가전·센서 상태와 제어를 표시합니다.");
         if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
         var (icon, description) = kind switch
         {
