@@ -38,6 +38,8 @@ internal static class AgentLayoutTests
     {
         var client = Create("HomeAssistantClient", new Uri("http://127.0.0.1:8123/"), "fixture");
         var setup = TypeOf("HomeAssistantWidget").GetMethod("ShowMiniBigSetup", Members)!;
+        var bridge = TypeOf("WindowsBluetoothBridge");
+        var installed = (bool)bridge.GetProperty("IsInstalled", Members)!.GetValue(null)!;
         var visible = false;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         timer.Tick += (_, _) =>
@@ -45,7 +47,9 @@ internal static class AgentLayoutTests
             timer.Stop();
             var dialog = application.Windows.OfType<Window>().Single(window => window.Title == "DayBox · 미니빅 연결하기");
             var buttons = Elements(dialog).OfType<Button>().Where(button => button.IsVisible).ToArray();
-            visible = buttons.Any(button => button.Content is string text && text.StartsWith("Bluetooth 브리지", StringComparison.Ordinal)) &&
+            visible = buttons.Any(button => button.Content is string text && (installed
+                    ? text is "Bluetooth 브리지 실행" or "로그인 시 시작 설정 적용"
+                    : text == "Bluetooth 브리지 설치 및 실행")) &&
                 buttons.Any(button => Equals(button.Content, "기기 등록 열기"));
             dialog.Close();
         };
