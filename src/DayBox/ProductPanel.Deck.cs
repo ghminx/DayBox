@@ -404,12 +404,10 @@ internal partial class ProductPanel
         {
             if (!button.IsEnabled) return;
             int request = ++latestRequest;
-            DeckLaunchWindow? window = null;
             var clear = false;
             button.IsEnabled = false;
             try
             {
-                if (entry.Action == DeckAction.App) window = DeckLaunchWindow.Capture(entry.Target);
                 var result = await DeckRunner.RunAsync(entry);
                 SetStatus(result.Message, result.HasError ? "ErrorBrush" : "SuccessBrush");
                 clear = launch && !result.HasError;
@@ -424,12 +422,7 @@ internal partial class ProductPanel
             }
 
             if (!clear) return;
-            if (window is null) await Task.Delay(2000);
-            else if (await window.ObserveAsync() == DeckWindowResult.Reused && request == latestRequest)
-            {
-                SetStatus("이미 열려 있습니다.", "SuccessBrush");
-                await Task.Delay(1500);
-            }
+            await Task.Delay(2000);
             if (request != latestRequest) return;
             SetStatus(DeckDescription(entry), "MutedBrush");
             button.ToolTip = originalToolTip;

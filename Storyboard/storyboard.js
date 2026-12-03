@@ -420,7 +420,6 @@ let volume = 42;
 let mute = false;
 let playing = false;
 let deckFeedback = null;
-const demoOpenSettings = new Set();
 let dataFeedback = null;
 
 function notice(message, kind = "ok") {
@@ -2680,9 +2679,7 @@ function launch(item) {
       if(failed.length) detail+=` · 찾지 못함: ${failed.map(entry=>entry.target).join(", ")}`;
       deckFeedback={id:item.id,kind:failed.length?"error":"ok",text:`${name} · ${detail} (시연)`,detail};
     } else {
-      const settings=kind==="app" && target.startsWith("ms-settings:");
-      if(deckKinds[kind][2])detail=settings && demoOpenSettings.has(target) ? "이미 열려 있습니다." : "열기 요청을 보냈습니다.";
-      if(settings)demoOpenSettings.add(target);
+      if(deckKinds[kind][2])detail="열기 요청을 보냈습니다.";
       deckFeedback={id:item.id,kind:"ok",text:`${name} · ${detail} (시연)`,detail};
     }
   }

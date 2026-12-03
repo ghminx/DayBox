@@ -42,25 +42,6 @@ internal static class DeckStartMenu
         return apps.Values;
     }
 
-    internal static string? ReadLaunchExecutable(string target)
-    {
-        if (target.Length < 3 || target[1] != ':' || !Path.IsPathFullyQualified(target)) return null;
-        var extension = Path.GetExtension(target);
-        if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)) return Path.GetFullPath(target);
-        if (!extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(target)) return null;
-
-        var type = Type.GetTypeFromProgID("WScript.Shell");
-        if (type is null) return null;
-        object? shell = null;
-        try
-        {
-            shell = Activator.CreateInstance(type);
-            return shell is null ? null : ReadLink(shell, target)?.Executable;
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { return null; }
-        finally { if (shell is not null) Marshal.ReleaseComObject(shell); }
-    }
-
     private static void AddShortcut(object shell, string file, string currentTarget,
         Dictionary<(string Executable, string Arguments, string WorkingDirectory), AppShortcut> apps)
     {
