@@ -931,9 +931,9 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .agent-provider{
   display:grid;align-items:center;gap:4px 8px;min-width:0;
   grid-template-columns:var(--agent-columns,max-content minmax(18px,1fr) auto auto);
-  grid-template-areas:var(--agent-areas,"name meter usage refresh" "sessions sessions sessions sessions");
+  grid-template-areas:var(--agent-areas,"name meter usage refresh" "reset reset reset reset" "sessions sessions sessions sessions");
 }
-.agent-provider+.agent-provider{margin-top:6px;padding-top:6px;border-top:1px solid var(--outline)}
+.agent-provider+.agent-provider{margin-top:4px}
 .agent-provider[data-agent=claude]{--meter:var(--mint)}
 .agent-name{grid-area:name;display:flex;align-items:center;gap:5px;white-space:nowrap;min-width:0;font-size:13px}
 .agent-name>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -944,33 +944,37 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .agent-percent{font-size:var(--agent-percent-size,14px);font-variant-numeric:tabular-nums}
 .agent-meter{grid-area:meter;min-width:18px;height:5px;margin:0}
 .agent-provider:not([data-agent=claude]){--meter:var(--lav)}
-.agent-reset{grid-area:reset;display:var(--agent-reset-display,none);font-size:11px;color:var(--panel-muted);white-space:nowrap}
+.agent-reset{grid-area:reset;font-size:11px;color:var(--panel-muted);white-space:nowrap}
 .agent-reset time{color:var(--accent-ink);font-size:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .agent-sessions{grid-area:sessions;min-width:0}
 .agent-sessions-heading{display:var(--agent-status,none);margin:6px 0 4px;padding-top:4px;border-top:1px solid var(--outline);color:var(--panel-muted);font-size:11px}
-.agent-session-entry{display:none;align-items:center;gap:4px;margin-top:3px}
+.agent-session-entry{display:none;align-items:center;gap:4px;margin-top:var(--agent-session-gap,3px)}
+.agent-sessions-heading+.agent-session-entry{margin-top:var(--agent-session-start,3px)}
 .agent-session-entry>.icon-button{height:32px;width:32px;flex:0 0 32px}
 .agent-sessions .session-row{flex:1;min-height:32px;margin:0;background:var(--raised);padding:3px 7px}
 .agent-sessions .session-row:hover{background:var(--accent-bg)}
 .agent-sessions .session-row .arrow{flex:0 0 16px}
 .agent-sessions .session-row small{display:var(--agent-status,none);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agent-card:not(.widget-live-content>.agent-card){
-  --agent-align:start;--agent-details:inline;--agent-percent-size:16px;--agent-reset-display:inline;
+  --agent-align:start;--agent-details:inline;--agent-percent-size:16px;
   --agent-columns:minmax(0,1fr) auto;
   --agent-areas:"name refresh" "usage usage" "meter meter" "reset reset" "sessions sessions";
 }
 .agent-card:not(.widget-live-content>.agent-card) .agent-session-entry:nth-child(2){display:flex}
-@container widget (width >= 380px){
-  .agent-card{--agent-columns:max-content minmax(18px,1fr) auto auto auto;--agent-reset-display:inline;
-    --agent-areas:"name meter usage reset refresh" "sessions sessions sessions sessions sessions"}
-}
 @container widget (height >= 152px){
   .agent-card[data-agent-count="1"]{
-    --agent-align:start;--agent-details:inline;--agent-percent-size:16px;--agent-reset-display:inline;--agent-min-height:152px;
+    --agent-align:start;--agent-details:inline;--agent-percent-size:16px;--agent-min-height:152px;--agent-session-start:6px;
     --agent-columns:minmax(0,1fr) auto;
     --agent-areas:"name refresh" "usage usage" "meter meter" "reset reset" "sessions sessions";
   }
   .agent-card[data-agent-count="1"] .agent-session-entry:nth-child(2){display:flex}
+}
+@container widget (height >= 192px){
+  .agent-card[data-agent-count="1"]{--agent-session-start:9px;--agent-session-gap:6px}
+  .agent-card[data-agent-count="1"] .agent-session-entry:nth-child(3){display:flex}
+}
+@container widget (height >= 232px){
+  .agent-card[data-agent-count="1"] .agent-session-entry:nth-child(4){display:flex}
 }
 @container widget (width >= 380px) and (height >= 152px){
   .agent-card[data-agent-count="1"]{
@@ -980,11 +984,14 @@ th[aria-sort=descending] .process-sort span{display:inline}
 }
 @container widget ((width >= 380px) and (height >= 200px)) or ((width < 380px) and (height >= 224px)){
   .agent-card[data-agent-count="2"]{
-    --agent-align:start;--agent-details:inline;--agent-percent-size:16px;--agent-reset-display:inline;--agent-min-height:224px;
+    --agent-align:start;--agent-details:inline;--agent-percent-size:16px;--agent-min-height:224px;--agent-session-start:5px;
     --agent-columns:minmax(0,1fr) auto;
     --agent-areas:"name refresh" "usage usage" "meter meter" "reset reset" "sessions sessions";
   }
   .agent-card[data-agent-count="2"] .agent-provider:first-child .agent-session-entry:nth-child(2){display:flex}
+}
+@container widget (height >= 248px){
+  .agent-card[data-agent-count="2"] .agent-provider:nth-child(2) .agent-session-entry:nth-child(2){display:flex}
 }
 @container widget (width >= 380px) and (height >= 200px){
   .agent-card[data-agent-count="2"]{
@@ -1004,6 +1011,23 @@ th[aria-sort=descending] .process-sort span{display:inline}
 }
 .agent-provider:not(:has(.session-row:first-of-type)){--agent-status:none}
 .agent-sessions:not(:has(.session-row)){display:none}
+.is-widget-editing [data-card="ai"] .agent-card{--agent-align:start}
+.is-widget-editing [data-card="ai"] .agent-provider>.icon-button{visibility:hidden}
+.is-widget-editing [data-card="ai"] .agent-provider:first-child .agent-name{margin-inline-end:92px;min-height:25px}
+@container widget (height < 152px){
+  .agent-provider{row-gap:1px}
+  .agent-reset{font-size:10px}
+  .agent-card[data-agent-count="2"]{padding-block:8px}
+  .agent-card[data-agent-count="2"] .agent-reset{line-height:1.1}
+  .agent-card[data-agent-count="2"] .agent-name .session-logo{width:20px;height:20px}
+  .is-widget-editing .agent-provider:first-child{grid-template-columns:minmax(18px,1fr) auto;grid-template-areas:"name name" "meter usage" "reset reset"}
+  .is-widget-editing .agent-provider:first-child>.icon-button{display:none}
+  .is-widget-editing .agent-card[data-agent-count="1"] .agent-provider{row-gap:5px}
+}
+@container widget (height < 200px){
+  .is-widget-editing .agent-card[data-agent-count="2"] .agent-provider:first-child{grid-template-columns:minmax(18px,1fr) auto;grid-template-areas:"name name" "meter usage" "reset reset"}
+  .is-widget-editing .agent-card[data-agent-count="2"] .agent-provider:first-child>.icon-button{display:none}
+}
 .wol-card .card-head{margin-bottom:6px}
 .wol-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .wol-row+.wol-row{border-top:1px solid var(--outline)}
@@ -1050,6 +1074,7 @@ th[aria-sort=descending] .process-sort span{display:inline}
 .widget-resizer:is(.edge-ne,.edge-sw){cursor:nesw-resize}
 .widget-resizer:hover,.widget-resizer:focus-visible{background:var(--focus)}
 .widget-tile-tools{display:flex;gap:3px;position:absolute;z-index:3;bottom:7px;right:8px;opacity:0}
+.widget-tile[data-card="ai"] .widget-tile-tools{inset-block:10px auto;right:16px}
 .widget-tile:is(:hover,:focus-within) .widget-tile-tools{opacity:1}
 .is-dragging .widget-tile-tools{opacity:0}
 .widget-tile-tools .icon-button{width:25px;height:25px}

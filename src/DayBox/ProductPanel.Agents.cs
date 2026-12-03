@@ -20,6 +20,7 @@ internal partial class ProductPanel
     private StackPanel? agentPanel;
     private const double AgentWideWidth = 380;
     private const double AgentAutoHeight = 296;
+    private const double AgentEditHeaderSpace = 94;
     private double agentCardWidth, agentCardHeight;
     private int agentMinimumMeasuredHeight;
     private bool agentAutomatic;
@@ -184,28 +185,40 @@ internal partial class ProductPanel
         var detailedHeight = multiple ? (wide ? 272 : 312) : (wide ? 232 : 272);
         var compact = agentCardHeight < mediumHeight;
         var detailed = agentCardHeight >= detailedHeight;
-        var maxSessions = compact ? 0 : detailed ? 3 : 1;
+        var editing = widgetDraft is not null;
+        var maxSessions = compact ? 0 : 3;
         var now = DateTimeOffset.UtcNow;
         var available = new Size(Math.Max(0, agentCardWidth - 26), double.PositiveInfinity);
         var heightLimit = agentCardHeight - 22;
         var sessionGroups = new List<(StackPanel Provider, AgentSession[] Sessions, AgentSession? LatestResponse,
             string Name, string? Executable, bool Claude)>();
         var secondaryQuotas = new List<(StackPanel Provider, int Index, FrameworkElement Summary)>();
+        FrameworkElement? compactEditorQuota = null;
 
         var restoreRefreshFocus = refresh.IsKeyboardFocused;
         if (refresh.Parent is Panel previousHeader) previousHeader.Children.Remove(refresh);
         panel.Children.Clear();
-        panel.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Top;
+        panel.VerticalAlignment = compact && !editing ? VerticalAlignment.Center : VerticalAlignment.Top;
         foreach (var (name, reading, executable, isClaude) in readings)
         {
             var limits = reading.Limits.Where(limit => limit.ResetAt is null || limit.ResetAt > now)
                 .OrderByDescending(limit => limit.Minutes == (isClaude ? 300 : 10080)).Take(2).ToArray();
-            var provider = new StackPanel { Margin = new Thickness(0, panel.Children.Count > 0 ? 7 : 0, 0, 0) };
-            var header = new DockPanel { MinHeight = 32 };
-            if (panel.Children.Count == 0) header.Children.Add(refresh);
+            var firstProvider = panel.Children.Count == 0;
+            var provider = new StackPanel { Margin = new Thickness(0, firstProvider ? 0 : compact ? 3 : 7, 0, 0) };
+            var header = new DockPanel { MinHeight = compact && !firstProvider ? 20 : editing ? 24 : 32 };
+            if (firstProvider)
+            {
+                if (editing) header.Margin = new Thickness(0, 0, AgentEditHeaderSpace, 0);
+                else header.Children.Add(refresh);
+            }
             var icon = isClaude ? DayBoxIcons.Spark : DayBoxIcons.Code;
             var title = DayBoxIcons.WidgetLabel(name, icon, HomeWidgetKind.Agents);
-            title.VerticalAlignment = VerticalAlignment.Center;
+            if (compact)
+            {
+                var badge = (FrameworkElement)title.Children[0];
+                badge.Width = badge.Height = 20;
+                badge.Margin = new Thickness(0, 0, 5, 0);
+            }
             provider.Children.Add(header);
             panel.Children.Add(provider);
 
@@ -217,7 +230,14 @@ internal partial class ProductPanel
                 header.Children.Add(title);
                 var summary = AgentQuota(name, reading, limits[0], now, isClaude, wide, compact, detailed);
                 summary.Margin = new Thickness(0, 0, refresh.Parent == header ? 8 : 0, 0);
-                header.Children.Add(summary);
+                if (editing && firstProvider)
+                {
+                    provider.Children.Add(summary);
+                    if (!multiple) compactEditorQuota = summary;
+                }
+                else header.Children.Add(summary);
+                if (limits[0].ResetAt is { } time)
+                    provider.Children.Add(AgentResetCountdown(time, now, fontSize: 10));
             }
             else
             {
@@ -242,8 +262,9 @@ internal partial class ProductPanel
 
         if (panel.Children.Count == 0)
         {
-            var header = new DockPanel();
-            header.Children.Add(refresh);
+            var header = new DockPanel { MinHeight = 24 };
+            if (editing) header.Margin = new Thickness(0, 0, AgentEditHeaderSpace, 0);
+            else header.Children.Add(refresh);
             header.Children.Add(DayBoxIcons.WidgetLabel(WidgetName(HomeWidgetKind.Agents), DayBoxIcons.Spark, HomeWidgetKind.Agents));
             panel.Children.Add(header);
             panel.Children.Add(Detail("표시할 에이전트 기록이 없습니다."));
@@ -276,6 +297,7 @@ internal partial class ProductPanel
                 {
                     provider.Children.Remove(row);
                     if (heading?.Parent is Border separator) provider.Children.Remove(separator);
+                    MeasureProviders(provider);
                 }
             }
         }
@@ -284,10 +306,37 @@ internal partial class ProductPanel
         {
             provider.Children.Insert(index, summary);
             MeasureProviders(provider);
-            if (panel.DesiredSize.Height > heightLimit) provider.Children.Remove(summary);
+            if (panel.DesiredSize.Height > heightLimit)
+            {
+                provider.Children.Remove(summary);
+                MeasureProviders(provider);
+            }
+        }
+        panel.Measure(available);
+        var spareHeight = Math.Max(0, heightLimit - panel.DesiredSize.Height);
+        if (compactEditorQuota is not null)
+            compactEditorQuota.Margin = new Thickness(0, Math.Min(8, spareHeight / 3), 0, 0);
+        if (displayed > 0)
+        {
+            // 남은 높이의 일부를 요약 구분과 세션 사이에 배분하고 하단 여백 유지
+            var visibleGroups = sessionGroups.Count(group => group.Provider.Children.OfType<Grid>().Any());
+            var gap = Math.Min(6, spareHeight / (displayed + visibleGroups + 1));
+            foreach (var (provider, _, _, _, _, _) in sessionGroups)
+            {
+                var rows = provider.Children.OfType<Grid>().ToArray();
+                for (var index = 0; index < rows.Length; index++)
+                {
+                    FrameworkElement item = rows[index];
+                    if (index == 0 && detailed && provider.Children[provider.Children.IndexOf(item) - 1] is Border heading)
+                        item = heading;
+                    var margin = item.Margin;
+                    margin.Top += index == 0 ? 2 * gap : gap;
+                    item.Margin = margin;
+                }
+            }
         }
         // 자동 측정과 최종 배치 사이에서 같은 세션 수를 유지할 수 있는 최소 높이
-        agentMinimumMeasuredHeight = displayed switch { 0 => 72, 1 => mediumHeight, _ => detailedHeight };
+        agentMinimumMeasuredHeight = displayed == 0 ? 72 : detailed ? detailedHeight : mediumHeight;
         if (restoreRefreshFocus) refresh.Focus();
 
         void MeasureProviders(StackPanel provider)
@@ -332,7 +381,7 @@ internal partial class ProductPanel
         if (measured is { } updated)
             usage.ToolTip = meter.ToolTip = $"마지막 사용량 확인 {updated.ToLocalTime():M월 d일 HH:mm}";
 
-        var reset = (wide || !compact) && limit.ResetAt is { } time ? AgentResetCountdown(time, now) : null;
+        var reset = !compact && limit.ResetAt is { } time ? AgentResetCountdown(time, now) : null;
         if (wide || compact)
         {
             var line = new DockPanel { Margin = compact ? new Thickness(0) : new Thickness(0, 3, 0, 0) };
@@ -357,11 +406,11 @@ internal partial class ProductPanel
         return stack;
     }
 
-    private static TextBlock AgentResetCountdown(DateTimeOffset reset, DateTimeOffset now)
+    private static TextBlock AgentResetCountdown(DateTimeOffset reset, DateTimeOffset now, double fontSize = 11)
     {
         var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
         var text = $"{hours / 24}d {hours % 24}h";
-        var countdown = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.NoWrap,
+        var countdown = new TextBlock { FontSize = fontSize, TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center, ToolTip = "한도 재설정까지 남은 시간" };
         var label = new Run("Reset ");
         label.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");

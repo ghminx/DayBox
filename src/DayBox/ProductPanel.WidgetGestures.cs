@@ -33,8 +33,14 @@ internal partial class ProductPanel
         controls.Children.Add(frame);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8) };
+        var agent = widget.Kind == HomeWidgetKind.Agents;
+        if (agent)
+        {
+            tools.VerticalAlignment = VerticalAlignment.Top;
+            tools.Margin = new Thickness(0, 10, 16, 0);
+        }
         if (widget.Kind == HomeWidgetKind.PcResources) AddTool("표시 지표", DayBoxIcons.Tune, () => EditResourceMetrics(index));
-        if (widget.Kind == HomeWidgetKind.Agents) AddTool("에이전트 제공자", DayBoxIcons.Tune, () => EditAgentProviders(index));
+        if (agent) AddTool("에이전트 제공자", DayBoxIcons.Tune, () => EditAgentProviders(index));
         if (widget.Kind == HomeWidgetKind.WakeOnLan) AddTool("WOL 위젯 설정", DayBoxIcons.Tune, OpenWakeSettings);
         var reset = AddTool("추천에서 크기 조절 허용", DayBoxIcons.Refresh, () =>
         {
@@ -69,6 +75,7 @@ internal partial class ProductPanel
             button.Content = DayBoxIcons.Draw(glyph, 14);
             button.MinHeight = 24;
             button.Padding = new Thickness(5, 2, 5, 2);
+            if (agent) button.Margin = new Thickness(2, 0, 2, 0);
             tools.Children.Add(button);
             return button;
         }
