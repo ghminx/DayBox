@@ -36,13 +36,17 @@ internal static class PeripheralBatteryTests
         headset[2] = 2;
         Check(WindowsPeripheralBattery.ParseNova5(headset) is null);
 
-        var bluetooth = WindowsPeripheralBattery.SelectBluetoothReadings([
+        var bluetooth = WindowsPeripheralBattery.ProbeBluetooth([
             ("offline", false, 71, "Offline Keyboard"),
             ("offline", null, 71, "Offline Keyboard"),
             ("online", true, null, "Online Headset"),
-            ("online", false, 64, "Online Headset")
+            ("online", false, 64, "Online Headset"),
+            ("pending", true, null, "Pending Keyboard")
         ]);
-        Check(bluetooth is [{ Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Connection: PeripheralConnection.Bluetooth }]);
+        Check(bluetooth is [
+            { Key: "online", Reading: { Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Connection: PeripheralConnection.Bluetooth } },
+            { Key: "pending", Reading: null }
+        ]);
 
         var cache = new PeripheralBatteryList();
         var charging = new PeripheralBattery("무선 마우스", PeripheralKind.Mouse, 85, PeripheralConnection.UsbDongle, Charging: true);

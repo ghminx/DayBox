@@ -105,10 +105,7 @@ internal static class WindowsPeripheralBattery
         return ProbeBluetooth(nodes);
     }
 
-    internal static List<PeripheralBattery> SelectBluetoothReadings(IEnumerable<(string Key, bool? Connected, int? Level, string Name)> nodes)
-        => ProbeBluetooth(nodes).Select(probe => probe.Reading).OfType<PeripheralBattery>().ToList();
-
-    private static List<PeripheralBatteryProbe> ProbeBluetooth(IEnumerable<(string Key, bool? Connected, int? Level, string Name)> nodes)
+    internal static List<PeripheralBatteryProbe> ProbeBluetooth(IEnumerable<(string Key, bool? Connected, int? Level, string Name)> nodes)
     {
         var result = new List<PeripheralBatteryProbe>();
         foreach (var group in nodes.GroupBy(node => node.Key, StringComparer.OrdinalIgnoreCase))
