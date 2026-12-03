@@ -98,37 +98,12 @@ internal sealed partial class CalendarStore
         return targets;
     }
 
-    public void DeleteDeckEntry(long id) => DeleteDeckEntry(id, null);
-
-    private void DeleteDeckEntry(long id, SqliteTransaction? transaction)
+    private void DeleteDeckEntry(long id, SqliteTransaction transaction)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM deck_entries WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
-        if (transaction is null) DataSaved?.Invoke(false);
-    }
-
-    public void SwapDeckEntries(long first, long second)
-    {
-        using var command = connection.CreateCommand();
-        using var transaction = connection.BeginTransaction();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT position FROM deck_entries WHERE id=$id";
-        var parameter = command.Parameters.AddWithValue("$id", first);
-        var firstPosition = command.ExecuteScalar();
-        parameter.Value = second;
-        var secondPosition = command.ExecuteScalar();
-        if (firstPosition is not long a || secondPosition is not long b) throw new InvalidOperationException("이 실행 버튼을 찾을 수 없습니다.");
-        command.Parameters.Clear();
-        command.CommandText = "UPDATE deck_entries SET position=IIF(id=$first,$b,$a) WHERE id IN ($first,$second)";
-        command.Parameters.AddWithValue("$first", first);
-        command.Parameters.AddWithValue("$second", second);
-        command.Parameters.AddWithValue("$a", a);
-        command.Parameters.AddWithValue("$b", b);
-        if (command.ExecuteNonQuery() != 2) throw new InvalidOperationException("실행 버튼 순서를 저장하지 못했습니다.");
-        transaction.Commit();
-        DataSaved?.Invoke(false);
     }
 }
