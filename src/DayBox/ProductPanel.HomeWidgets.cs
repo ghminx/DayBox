@@ -310,17 +310,13 @@ internal partial class ProductPanel
         return homeAssistantWidget;
     }
 
-    private void UpdateHomeAssistantWidget() => homeAssistantWidget?.SetActive(IsLoaded && panelVisible &&
-        HomePage.Visibility == Visibility.Visible && homeAssistantWidget.Parent == HomeCards && widgetDraft is null &&
-        settingsSection is null && !editingLayout);
+    private void UpdateHomeAssistantWidget() => homeAssistantWidget?.SetActive(ShouldActivateHomeWidget(homeAssistantWidget));
+    private void UpdateProcessSampling() => processWidget?.SetActive(ShouldActivateHomeWidget(processWidget));
+    private void UpdateBatteryWidget() => batteryWidget?.SetActive(ShouldActivateHomeWidget(batteryWidget));
 
-    private void UpdateProcessSampling() => processWidget?.SetActive(IsLoaded && panelVisible &&
-        HomePage.Visibility == Visibility.Visible && processWidget.Parent == HomeCards && widgetDraft is null &&
-        settingsSection is null && !editingLayout);
-
-    private void UpdateBatteryWidget() => batteryWidget?.SetActive(IsLoaded && panelVisible &&
-        HomePage.Visibility == Visibility.Visible && batteryWidget.Parent == HomeCards && widgetDraft is null &&
-        settingsSection is null && !editingLayout);
+    private bool ShouldActivateHomeWidget(FrameworkElement widget) => IsLoaded && panelVisible &&
+        HomePage.Visibility == Visibility.Visible && widget.Parent == HomeCards && widgetDraft is null &&
+        settingsSection is null && !editingLayout;
 
     private static HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
         .Where(kind => kind == HomeWidgetKind.Note || widgets.All(widget => widget.Kind != kind))

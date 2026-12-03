@@ -13,9 +13,7 @@ internal partial class ProductPanel
     private readonly BrightnessController brightness;
     private BrightnessWidget? brightnessWidget;
 
-    private void UpdateBrightnessWidget() => brightnessWidget?.SetActive(IsLoaded && panelVisible &&
-        HomePage.Visibility == Visibility.Visible && brightnessWidget.Parent == HomeCards && widgetDraft is null &&
-        settingsSection is null && !editingLayout);
+    private void UpdateBrightnessWidget() => brightnessWidget?.SetActive(ShouldActivateHomeWidget(brightnessWidget));
 
     internal void RefreshBrightnessOnDisplayChanged()
     {
