@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 
 namespace DayBox;
 
@@ -221,12 +222,35 @@ internal sealed class PortableUpdateWorker
             for (var attempt = 0; attempt < 40; attempt++)
             {
                 await Task.Delay(500);
-                finished |= File.Exists(PathInStage("finished"));
-                if (!finished) continue;
+                if (!finished)
+                {
+                    if (!File.Exists(PathInStage("finished"))) continue;
+                    finished = true;
+                    if (!plan.Isolated && !File.Exists(PathInStage("result.txt"))) UpdateRegisteredVersion();
+                }
                 if (Directory.Exists(DatabaseSnapshot) && !TryRemoveStage(DatabaseSnapshot)) continue;
                 if (TryRemoveStage(stage)) return;
             }
         });
+    }
+
+    private void UpdateRegisteredVersion()
+    {
+        try
+        {
+            using var registration = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DayBox", writable: true);
+            if (registration is not null) WriteRegisteredVersion(registration, plan.Root, Version.Parse(plan.To));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            Trace.TraceWarning("DayBox 설치 버전 정보 갱신 실패: {0}", ex.Message);
+        }
+    }
+
+    internal static void WriteRegisteredVersion(RegistryKey registration, string appPath, Version version)
+    {
+        if (registration.GetValue("InstallLocation") is string folder && SamePath(Path.Combine(folder, "DayBox"), appPath))
+            registration.SetValue("DisplayVersion", version.ToString(), RegistryValueKind.String);
     }
 
     private static PortableUpdateWorker Read(string stage)

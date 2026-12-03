@@ -16,6 +16,7 @@ internal static class AgentLayoutTests
     {
         if (HomeAssistantSetupTests.RunMock(args)) return;
         HomeAssistantSetupTests.RunAsync().GetAwaiter().GetResult();
+        UpdateRegistrationTests.Run();
         var application = new Application();
         var fontPath = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
         application.Resources["DayBoxFont"] = new FontFamily(fontPath, "./#NanumSquare");
