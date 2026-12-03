@@ -18,7 +18,7 @@ internal sealed partial class HomeAssistantWidget
         host.Children.Add(card);
         window.Loaded += (_, _) => Check();
 
-        async void Check()
+        async void Check(bool serverOnly = false)
         {
             actions.Children.Clear();
             status.Text = "Home Assistant를 찾는 중…";
@@ -32,9 +32,18 @@ internal sealed partial class HomeAssistantWidget
                     return;
                 }
                 token.ThrowIfCancellationRequested();
+                if (serverOnly)
+                {
+                    ShowUncertainStart();
+                    return;
+                }
                 virtualBox = HomeAssistantSetup.VirtualBoxExecutable();
-                var machine = virtualBox is null ? null : await HomeAssistantSetup.FindVirtualMachineAsync(virtualBox, token);
-                if (machine?.CanStart == true)
+                var (machine, multiple) = virtualBox is null ? (null, false) : await HomeAssistantSetup.FindVirtualMachineAsync(virtualBox, token);
+                if (multiple)
+                {
+                    status.Text = "Home Assistant 가상 머신이 여러 대 등록돼 있습니다. VirtualBox에서 사용할 가상 머신을 켜거나 서버 주소를 입력하세요.";
+                }
+                else if (machine?.CanStart == true)
                 {
                     status.Text = $"‘{machine.Name}’ 가상 머신이 멈춰 있습니다.";
                     AddAction("가상 머신 켜기", () => Start(machine));
@@ -46,16 +55,21 @@ internal sealed partial class HomeAssistantWidget
                 else
                 {
                     status.Text = "실행 중인 Home Assistant를 찾지 못했습니다.";
-                    AddAction("이 PC에 설치", () => ShowWindowsSetup(window, virtualBox is not null, Check));
+                    AddAction("이 PC에 설치", () => ShowWindowsSetup(window, virtualBox is not null, () => Check()));
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             catch (Exception ex) when (HomeAssistantSetup.IsSetupError(ex))
             {
                 status.Text = "가상 머신을 확인할 수 없습니다. VirtualBox를 열어 상태를 확인하세요.";
-                AddAction("Windows 설치 안내", () => ShowWindowsSetup(window, virtualBox is not null, Check));
+                if (serverOnly)
+                {
+                    ShowUncertainStart();
+                    return;
+                }
+                AddAction("Windows 설치 안내", () => ShowWindowsSetup(window, virtualBox is not null, () => Check()));
             }
-            AddAction("다시 찾기", Check);
+            AddAction("다시 찾기", () => Check());
         }
 
         async void Start(HomeAssistantVirtualMachine machine)
@@ -65,7 +79,16 @@ internal sealed partial class HomeAssistantWidget
             var previousAddress = address.Text;
             try
             {
-                await HomeAssistantSetup.StartAsync(machine, token);
+                try { await HomeAssistantSetup.StartAsync(machine, token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    var state = await HomeAssistantSetup.ReadStateAsync(machine.Executable, machine.Id, token);
+                    if (state is not ("running" or "starting" or "restoring"))
+                    {
+                        ShowUncertainStart();
+                        return;
+                    }
+                }
                 status.Text = "Home Assistant가 준비되기를 기다리는 중…";
                 var readyBy = DateTime.UtcNow.AddMinutes(2);
                 do
@@ -79,16 +102,21 @@ internal sealed partial class HomeAssistantWidget
                 } while (DateTime.UtcNow < readyBy);
                 status.Text = "가상 머신을 켰습니다. Home Assistant가 열리면 다시 찾거나 브라우저에서 열린 주소를 입력하세요.";
                 actions.Children.Clear();
-                AddAction("다시 찾기", Check);
+                AddAction("다시 찾기", () => Check());
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) when (HomeAssistantSetup.IsSetupError(ex))
             {
-                status.Text = "가상 머신을 시작할 수 없습니다. VirtualBox에서 상태를 확인하세요.";
-                actions.Children.Clear();
-                AddAction("다시 찾기", Check);
+                ShowUncertainStart();
             }
             finally { actions.IsEnabled = true; }
+        }
+
+        void ShowUncertainStart()
+        {
+            status.Text = "가상 머신 시작 결과를 확인하지 못했습니다. VirtualBox에서 상태를 확인하거나 서버 주소를 입력하세요.";
+            actions.Children.Clear();
+            AddAction("서버 다시 찾기", () => Check(serverOnly: true));
         }
 
         void ShowFound(Uri server, string previousAddress)

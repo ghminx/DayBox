@@ -68,16 +68,22 @@ internal static class HomeAssistantSetup
             .Select(path => Path.Combine(path!, "VBoxManage.exe")).FirstOrDefault(File.Exists);
     }
 
-    internal static async Task<HomeAssistantVirtualMachine?> FindVirtualMachineAsync(string executable, CancellationToken token)
+    internal static async Task<(HomeAssistantVirtualMachine? Machine, bool Multiple)> FindVirtualMachineAsync(string executable, CancellationToken token)
     {
         var output = await RunAsync(executable, token, "list", "vms");
         var machines = output.Split('\n').Select(line => Regex.Match(line.Trim(), "^\"(?<name>.+)\" \\{(?<id>[0-9a-fA-F-]+)\\}$"))
             .Where(match => match.Success && Regex.Replace(match.Groups["name"].Value.ToLowerInvariant(), "[ _-]", "")
                 is "homeassistant" or "dayboxhomeassistant" or "haos").ToArray();
-        if (machines.Length != 1 || !Guid.TryParse(machines[0].Groups["id"].Value, out var id)) return null;
+        if (machines.Length > 1) return (null, true);
+        if (machines.Length == 0 || !Guid.TryParse(machines[0].Groups["id"].Value, out var id)) return (null, false);
+        return (new(executable, id, machines[0].Groups["name"].Value, await ReadStateAsync(executable, id, token)), false);
+    }
+
+    internal static async Task<string> ReadStateAsync(string executable, Guid id, CancellationToken token)
+    {
         var details = await RunAsync(executable, token, "showvminfo", id.ToString(), "--machinereadable");
         var state = Regex.Match(details, "(?m)^VMState=\"(?<state>[a-z]+)\"\\r?$");
-        return new(executable, id, machines[0].Groups["name"].Value, state.Groups["state"].Value);
+        return state.Groups["state"].Value;
     }
 
     internal static async Task StartAsync(HomeAssistantVirtualMachine machine, CancellationToken token)
@@ -88,13 +94,26 @@ internal static class HomeAssistantSetup
 
     private static async Task<string> RunAsync(string executable, CancellationToken token, params string[] arguments)
     {
+        token.ThrowIfCancellationRequested();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(arguments[0] == "startvm" ? 30 : 5));
+        deadline.CancelAfter(TimeSpan.FromSeconds(arguments[0] is "startvm" or "controlvm" ? 30 : 5));
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("VirtualBox를 실행할 수 없습니다.");
-        var output = await process.StandardOutput.ReadToEndAsync(deadline.Token);
-        await process.WaitForExitAsync(deadline.Token);
+        string output;
+        try
+        {
+            output = await process.StandardOutput.ReadToEndAsync(deadline.Token);
+            await process.WaitForExitAsync(deadline.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // VM은 VirtualBox가 관리하므로 이번에 실행한 명령 프로세스만 종료
+            try { if (!process.HasExited) process.Kill(); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+            await process.WaitForExitAsync();
+            throw;
+        }
         if (process.ExitCode != 0) throw new IOException("VirtualBox가 요청을 완료하지 못했습니다.");
         return output;
     }

@@ -1706,10 +1706,15 @@ function homeAssistantTile(device,span,rowStart,editing,climateDisplay,choices =
 }
 
 function showHaConnection(local="missing") {
-  const found=local==="running";
+  const setup = {
+    running: ["Home Assistant를 찾았습니다. 토큰을 발급해 연결하세요.", ""],
+    stopped: ["Home Assistant 가상 머신이 꺼져 있습니다.", button("가상 머신 켜기","ha-connect-local","power") + button("시작 응답 지연 시연","ha-start-uncertain")],
+    multiple: ["Home Assistant 가상 머신이 여러 대 등록돼 있습니다. VirtualBox에서 사용할 가상 머신을 켜거나 서버 주소를 입력하세요.", button("다시 찾기","ha-connect","reset")],
+    uncertain: ["가상 머신 시작 결과를 확인하지 못했습니다. VirtualBox에서 상태를 확인하거나 서버 주소를 입력하세요.", button("서버 다시 찾기","ha-connect-local","reset")],
+    missing: ["실행 중인 Home Assistant를 찾지 못했습니다.", button("이 PC에 설치","ha-install-server","plus") + button("여러 가상 머신 시연","ha-connect-multiple")]
+  }[local];
   modal("Home Assistant 연결","시연용 연결",`<form>
-    ${!state.prefs.haDemoConnected ? `<div class="ha-setup-step ha-first-setup"><p role="status">${found ? "Home Assistant를 찾았습니다. 토큰을 발급해 연결하세요." : local==="stopped" ? "Home Assistant 가상 머신이 꺼져 있습니다." : "실행 중인 Home Assistant를 찾지 못했습니다."}</p>
-      ${found ? "" : local==="stopped" ? button("가상 머신 켜기","ha-connect-local","power") : button("이 PC에 설치","ha-install-server","plus")}</div>` : ""}
+    ${!state.prefs.haDemoConnected ? `<div class="ha-setup-step ha-first-setup"><p role="status">${setup[0]}</p>${setup[1]}</div>` : ""}
     ${field("서버 주소",'<input name="address" type="url" value="http://127.0.0.1:8123/" required autofocus>')}
     <p class="ha-connection-hint">다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.</p>
     ${field("장기 액세스 토큰",'<input name="token" type="password" value="demo-token" required autocomplete="off">')}
@@ -3356,6 +3361,8 @@ const actions={
   "ha-connect":()=>showHaConnection(),
   "ha-install-server":showHaServerSetup,
   "ha-connect-installed":()=>showHaConnection("stopped"),
+  "ha-connect-multiple":()=>showHaConnection("multiple"),
+  "ha-start-uncertain":()=>showHaConnection("uncertain"),
   "ha-connect-local":()=>showHaConnection("running"),
   "ha-token-help":()=>modal("토큰 발급","Home Assistant 화면 시연",`<p class="muted">프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 복사하세요.</p>
     <div class="dialog-actions">${button("DayBox로 돌아가기","ha-connect-local")}</div>`,undefined,()=>showHaConnection("running")),
