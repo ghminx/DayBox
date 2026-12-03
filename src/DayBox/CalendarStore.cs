@@ -19,6 +19,11 @@ internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Star
 {
     public bool Overlaps(DateTime day) => Start < day.AddDays(1) && End > day;
 
+    internal bool IsValidForStorage =>
+        !string.IsNullOrWhiteSpace(Text) && Start < End &&
+        (!AllDay || Start.TimeOfDay == TimeSpan.Zero && End.TimeOfDay == TimeSpan.Zero) &&
+        (Reminder == ScheduleReminder.None || ReminderAt() is not null) && HasValidRepeat;
+
     internal bool HasValidRepeat => RepeatUntil is null ||
         RepeatMonthly && RepeatUntil.Value == RepeatUntil.Value.Date && RepeatUntil.Value >= Start.Date;
 
@@ -340,9 +345,7 @@ internal sealed partial class CalendarStore : IDisposable
 
     public void SaveSchedule(Schedule schedule)
     {
-        if (string.IsNullOrWhiteSpace(schedule.Text) || schedule.Start >= schedule.End ||
-            (schedule.AllDay && (schedule.Start.TimeOfDay != TimeSpan.Zero || schedule.End.TimeOfDay != TimeSpan.Zero)) ||
-            (schedule.Reminder != ScheduleReminder.None && schedule.ReminderAt() is null) || !schedule.HasValidRepeat)
+        if (!schedule.IsValidForStorage)
             throw new ArgumentException("일정 내용과 시작·종료 시간을 확인하세요.");
 
         using var command = connection.CreateCommand();

@@ -283,9 +283,7 @@ internal sealed partial class CalendarStore
                     throw new InvalidDataException("백업에 잘못된 반복 일정 설정이 포함되어 있습니다.");
 
                 var item = ReadSchedule(rows);
-                if (string.IsNullOrWhiteSpace(item.Text) || item.End <= item.Start || rows.GetInt64(2) is not (0 or 1) ||
-                    (item.AllDay && (item.Start.TimeOfDay != TimeSpan.Zero || item.End.TimeOfDay != TimeSpan.Zero)) ||
-                    (item.Reminder != ScheduleReminder.None && item.ReminderAt() is null) || !item.HasValidRepeat)
+                if (rows.GetInt64(2) is not (0 or 1) || !item.IsValidForStorage)
                     throw new InvalidDataException("백업에 잘못된 일정이 포함되어 있습니다.");
             }
         }
