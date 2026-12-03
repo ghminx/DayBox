@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Wpf/**/*.cs" />
     <Compile Include="../src/DayBox/CalendarStore*.cs" />
     <Compile Include="../src/DayBox/PcResourceSnapshot.cs" />
     <Compile Include="../src/DayBox/WindowsThermalReader.cs" />

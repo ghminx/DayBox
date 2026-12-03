@@ -1005,9 +1005,14 @@ th[aria-sort=descending] .process-sort span{display:inline}
   .agent-card[data-agent-count="1"] .agent-session-entry{display:flex}
 }
 @container widget ((width >= 380px) and (height >= 272px)) or ((width < 380px) and (height >= 312px)){
-  .agent-card[data-agent-count="2"]{--agent-status:block;--agent-percent-size:20px;--agent-min-height:312px}
   .agent-card[data-agent-count="2"] .agent-provider:first-child .agent-session-entry:nth-child(-n+3),
   .agent-card[data-agent-count="2"] .agent-provider:nth-child(2) .agent-session-entry:nth-child(2){display:flex}
+}
+@container widget ((width >= 380px) and (height >= 312px)) or ((width < 380px) and (height >= 352px)){
+  .agent-card[data-agent-count="2"]{--agent-status:block;--agent-percent-size:20px}
+}
+@container widget (width >= 380px) and (height >= 312px){
+  .agent-card[data-agent-count="2"] .agent-period{display:none}
 }
 .agent-provider:not(:has(.session-row:first-of-type)){--agent-status:none}
 .agent-sessions:not(:has(.session-row)){display:none}
@@ -1041,7 +1046,6 @@ th[aria-sort=descending] .process-sort span{display:inline}
 }
 @container widget (width >= 380px) and (height >= 272px){
   .agent-card[data-agent-count="2"]{--agent-min-height:272px}
-  .agent-card[data-agent-count="2"] .agent-period{display:none}
 }
 .map-preview {position:relative;border:1px solid var(--outline);border-radius:8px;background:var(--ink);overflow:hidden}
 .widget-live-content>.map-card{display:flex;flex-direction:column;gap:8px}

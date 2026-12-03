@@ -172,6 +172,18 @@ internal partial class ProductPanel
     private void RenderAgents()
     {
         if (agentPanel is not { } panel || agentRefreshButton is not { } refresh) return;
+        var restoreRefreshFocus = refresh.IsKeyboardFocused;
+        var (detailedCount, mayHideRows) = RenderAgentLayout(panel, refresh, allowDetails: true);
+        if (mayHideRows)
+        {
+            var (plainCount, _) = RenderAgentLayout(panel, refresh, allowDetails: false);
+            if (plainCount <= detailedCount) RenderAgentLayout(panel, refresh, allowDetails: true);
+        }
+        if (restoreRefreshFocus) refresh.Focus();
+    }
+
+    private (int Shown, bool MayHideRows) RenderAgentLayout(StackPanel panel, Button refresh, bool allowDetails)
+    {
         var readings = new List<(string Name, AgentReading Reading, string? Executable, bool Claude)>(2);
         if (agentProviders.HasFlag(AgentProvider.Codex) && lastCodex is { } codex)
             readings.Add(("Codex", codex, codexExecutable, false));
@@ -184,7 +196,7 @@ internal partial class ProductPanel
         var mediumHeight = multiple ? (wide ? 200 : 224) : 152;
         var detailedHeight = multiple ? (wide ? 272 : 312) : (wide ? 232 : 272);
         var compact = agentCardHeight < mediumHeight;
-        var detailed = agentCardHeight >= detailedHeight;
+        var detailed = allowDetails && agentCardHeight >= detailedHeight;
         var editing = widgetDraft is not null;
         var maxSessions = compact ? 0 : 3;
         var now = DateTimeOffset.UtcNow;
@@ -195,7 +207,6 @@ internal partial class ProductPanel
         var secondaryQuotas = new List<(StackPanel Provider, int Index, FrameworkElement Summary)>();
         FrameworkElement? compactEditorQuota = null;
 
-        var restoreRefreshFocus = refresh.IsKeyboardFocused;
         if (refresh.Parent is Panel previousHeader) previousHeader.Children.Remove(refresh);
         panel.Children.Clear();
         panel.VerticalAlignment = compact && !editing ? VerticalAlignment.Center : VerticalAlignment.Top;
@@ -337,7 +348,7 @@ internal partial class ProductPanel
         }
         // 자동 측정과 최종 배치 사이에서 같은 세션 수를 유지할 수 있는 최소 높이
         agentMinimumMeasuredHeight = displayed == 0 ? 72 : detailed ? detailedHeight : mediumHeight;
-        if (restoreRefreshFocus) refresh.Focus();
+        return (displayed, detailed && displayed < Math.Min(maxSessions, sessionGroups.Sum(group => group.Sessions.Length)));
 
         void MeasureProviders(StackPanel provider)
         {
