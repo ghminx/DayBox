@@ -23,7 +23,8 @@ internal static class DeckDialogs
     }
     private sealed record IconChoice(string Value, string Label, string Geometry);
     private sealed record ColorChoice(string Value, string Label);
-    private sealed record WindowsTool(string Label, string Executable, string Icon)
+    private sealed record WindowsTool(string Label, string Executable, string Icon, string? Description = null,
+        string? PackageId = null, string? SearchTerms = null)
     {
         public string IconGeometry => Icons.First(option => option.Value == Icon).Geometry;
     }
@@ -70,10 +71,12 @@ internal static class DeckDialogs
 
     private static readonly WindowsTool[] WindowsTools =
     [
-        new("메모장", Path.Combine(Environment.SystemDirectory, "notepad.exe"), "notepad"),
-        new("계산기", Path.Combine(Environment.SystemDirectory, "calc.exe"), "calculator"),
+        new("메모장", Path.Combine(Environment.SystemDirectory, "notepad.exe"), "notepad", PackageId: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"),
+        new("계산기", Path.Combine(Environment.SystemDirectory, "calc.exe"), "calculator", PackageId: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
         new("작업 관리자", Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), "metrics")
     ];
+    private static readonly WindowsTool ControlPanelTool =
+        new("제어판", Path.Combine(Environment.SystemDirectory, "control.exe"), "monitor", "Windows 제어판", SearchTerms: "control panel");
 
     internal static string ActionName(DeckAction action) => Actions.FirstOrDefault(option => option.Value == action)?.Label ?? "지원되지 않음";
     internal static FrameworkElement PickerGlyph(string key, double size) => Glyph(Icons.First(option => option.Value == key), size);
@@ -165,7 +168,11 @@ internal static class DeckDialogs
         var target = CalendarDialogs.Input(entry?.Target ?? "");
         AutomationProperties.SetName(target, "대상");
         string? suggestedName = null;
-        string? selectedAppName = entry?.Action == DeckAction.App && DeckTarget.TryInstalledApp(entry.Target, out _) ? entry.Name : null;
+        string? selectedAppName = entry?.Action == DeckAction.App
+            ? DeckWindowsSettings.Find(entry.Target)?.Label ??
+                (entry.Target.Equals(ControlPanelTool.Executable, StringComparison.OrdinalIgnoreCase) ? ControlPanelTool.Label :
+                    DeckTarget.TryInstalledApp(entry.Target, out _) ? entry.Name : null)
+            : null;
         var selectedName = new TextBlock { FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
         var selectedPath = new TextBlock { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
         var browse = CalendarDialogs.DialogButton("앱 선택", () =>
@@ -672,11 +679,11 @@ internal static class DeckDialogs
     private static WindowsTool? PickInstalledApp(Window owner, string currentTarget)
     {
         var form = new StackPanel { Margin = new Thickness(20) };
-        var subtitle = new TextBlock { Text = "Windows 기본 도구와 설치된 앱" };
+        var subtitle = new TextBlock { Text = "Windows 설정, 기본 도구와 설치된 앱" };
         var (window, error) = CalendarDialogs.CreateWindow("앱 선택", form, 490, owner, subtitle);
         var search = CalendarDialogs.Input("");
         AutomationProperties.SetName(search, "검색");
-        var searchHint = new TextBlock { Text = "이름으로 검색", VerticalAlignment = VerticalAlignment.Center,
+        var searchHint = new TextBlock { Text = "이름이나 분류로 검색", VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(11, 0, 0, 0), IsHitTestVisible = false };
         searchHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var searchField = new Grid();
@@ -690,6 +697,19 @@ internal static class DeckDialogs
         var iconRows = new List<(Button Row, string Path, Border Slot)>();
         var fetchingIcons = false;
         iconScroll.ScrollChanged += (_, _) => QueueIcons();
+        var selectedSettings = DeckWindowsSettings.Find(currentTarget);
+        var settingsOpenWithoutSearch = selectedSettings is not null ||
+            currentTarget.Equals(ControlPanelTool.Executable, StringComparison.OrdinalIgnoreCase);
+        var settingsBody = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
+        var settings = new Expander
+        {
+            Header = new TextBlock { Text = "Windows 설정", FontWeight = FontWeights.Bold },
+            Content = settingsBody, IsExpanded = settingsOpenWithoutSearch, Margin = new Thickness(0, 0, 0, 5)
+        };
+        AutomationProperties.SetName(settings, "Windows 설정");
+        settings.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+        settings.SetResourceReference(Control.BackgroundProperty, "RaisedBrush");
+        list.Children.Add(settings);
         var basic = AddGroup("Windows 기본 도구");
         var installed = AddGroup("설치된 앱");
         var status = new TextBlock { Text = "시작 메뉴와 패키지 앱을 확인하는 중입니다.", TextWrapping = TextWrapping.Wrap };
@@ -697,11 +717,31 @@ internal static class DeckDialogs
         list.Children.Add(status);
         WindowsTool? selected = null;
         var tools = WindowsTools.Where(tool => File.Exists(tool.Executable)).ToList();
-        if (FindWindowsTerminal() is { } terminal) tools.Add(new("Windows Terminal", terminal, "terminal"));
+        if (FindWindowsTerminal() is { } terminal)
+            tools.Add(new("Windows Terminal", terminal, "terminal", PackageId: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"));
+        var build = Environment.OSVersion.Version.Build;
+        var settingsTools = DeckWindowsSettings.Pages.Where(page => page.IsAvailableOn(build)).Select(page =>
+            new WindowsTool(page.Label, page.Target, "monitor", page.Description,
+                SearchTerms: string.Join(" ", page.Keywords, page.Aliases))).ToList();
+        if (File.Exists(ControlPanelTool.Executable)) settingsTools.Insert(1, ControlPanelTool);
+        (WindowsTool Tool, Button Button)[]? settingsRows = null;
+        settings.Expanded += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(search.Text)) settingsOpenWithoutSearch = true;
+            settingsRows ??= CreateRows(settingsBody, settingsTools);
+        };
+        settings.Collapsed += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(search.Text)) settingsOpenWithoutSearch = false;
+        };
         var basicRows = CreateRows(basic, tools);
         (WindowsTool Tool, Button Button)[] installedRows = [];
         var loaded = false;
-        search.TextChanged += (_, _) => Filter();
+        search.TextChanged += (_, _) =>
+        {
+            Filter();
+            iconScroll.ScrollToTop();
+        };
         var browse = CalendarDialogs.DialogButton("실행 파일 선택", () =>
         {
             error.Visibility = Visibility.Collapsed;
@@ -727,13 +767,17 @@ internal static class DeckDialogs
         form.Children.Add(error);
         window.Loaded += async (_, _) =>
         {
-            var apps = await Task.Run(ReadInstalledApps);
+            var apps = await Task.Run(() => ReadInstalledApps(currentTarget));
             if (!window.IsLoaded) return;
             var defaultTargets = tools.Select(tool => tool.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var names = tools.Select(tool => tool.Label).Concat(apps.Select(app => app.Label))
+            defaultTargets.Add(ControlPanelTool.Executable);
+            foreach (var tool in tools)
+                if (tool.PackageId is { } packageId) defaultTargets.Add(DeckTarget.InstalledAppPrefix + packageId);
+            var available = apps.Where(app => !defaultTargets.Contains(app.Executable)).ToArray();
+            var names = tools.Select(tool => tool.Label).Concat(available.Select(app => app.Label))
                 .GroupBy(name => name, StringComparer.CurrentCultureIgnoreCase)
                 .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            installedRows = CreateRows(installed, apps.Where(app => !defaultTargets.Contains(app.Executable)), names);
+            installedRows = CreateRows(installed, available, names);
             loaded = true;
             Filter();
         };
@@ -765,7 +809,7 @@ internal static class DeckDialogs
             row.Children.Add(iconSlot);
             var copy = new StackPanel();
             copy.Children.Add(new TextBlock { Text = tool.Label, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-            var sourceText = tool.Executable;
+            var sourceText = tool.Description ?? tool.Executable;
             if (DeckTarget.TryInstalledApp(tool.Executable, out var appId))
                 sourceText = sharedNames?.Contains(tool.Label) == true ? appId : "Windows 앱";
             var source = new TextBlock { Text = sourceText,
@@ -777,9 +821,12 @@ internal static class DeckDialogs
             AutomationProperties.SetName(button, tool.Label);
             AutomationProperties.SetHelpText(button, source.Text);
             button.ToolTip = source.Text;
-            button.SetResourceReference(Control.BackgroundProperty, tool.Executable == currentTarget ? "SelectionBrush" : "RaisedBrush");
+            var isCurrent = tool.Executable.Equals(selectedSettings?.Target ?? currentTarget, StringComparison.OrdinalIgnoreCase) ||
+                tool.PackageId is { } packageId && (DeckTarget.InstalledAppPrefix + packageId).Equals(currentTarget, StringComparison.OrdinalIgnoreCase);
+            button.SetResourceReference(Control.BackgroundProperty, isCurrent ? "SelectionBrush" : "RaisedBrush");
             group.Children.Add(button);
-            iconRows.Add((button, tool.Executable, iconSlot));
+            if (!DeckTarget.IsWindowsSettingsPage(tool.Executable))
+                iconRows.Add((button, tool.Executable, iconSlot));
             return (tool, button);
         }).ToArray();
 
@@ -787,12 +834,27 @@ internal static class DeckDialogs
         {
             var text = search.Text.Trim();
             searchHint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var terms = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var matchingSettings = settingsTools.Where(MatchesSettings).ToHashSet();
+            settings.Visibility = matchingSettings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            settings.IsExpanded = text.Length == 0 ? settingsOpenWithoutSearch : matchingSettings.Count > 0;
+            if (settings.IsExpanded) settingsRows ??= CreateRows(settingsBody, settingsTools);
+            if (settingsRows is not null)
+                foreach (var (tool, row) in settingsRows)
+                    row.Visibility = matchingSettings.Contains(tool) ? Visibility.Visible : Visibility.Collapsed;
             basic.Visibility = FilterGroup(basicRows, text);
             installed.Visibility = FilterGroup(installedRows, text);
-            status.Visibility = !loaded || basic.Visibility == Visibility.Collapsed && installed.Visibility == Visibility.Collapsed
+            status.Visibility = !loaded || settings.Visibility == Visibility.Collapsed && basic.Visibility == Visibility.Collapsed &&
+                installed.Visibility == Visibility.Collapsed
                 ? Visibility.Visible : Visibility.Collapsed;
             if (loaded) status.Text = "일치하는 항목이 없습니다.";
             QueueIcons();
+
+            bool MatchesSettings(WindowsTool tool)
+            {
+                var searchable = string.Join(" ", tool.Label, tool.Description, tool.SearchTerms, tool.Executable);
+                return terms.All(term => searchable.Contains(term, StringComparison.CurrentCultureIgnoreCase));
+            }
         }
 
         static Visibility FilterGroup((WindowsTool Tool, Button Button)[] rows, string query)
@@ -841,21 +903,10 @@ internal static class DeckDialogs
         }
     }
 
-    private static async Task<WindowsTool[]> ReadInstalledApps()
+    private static async Task<WindowsTool[]> ReadInstalledApps(string currentTarget)
     {
-        var apps = new List<WindowsTool>();
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
-        {
-            var path = Environment.GetFolderPath(folder);
-            if (!Directory.Exists(path)) continue;
-            try
-            {
-                foreach (var file in Directory.EnumerateFiles(path, "*.lnk", options))
-                    apps.Add(new(Path.GetFileNameWithoutExtension(file), file, "app"));
-            }
-            catch (IOException) { }
-        }
+        var apps = DeckStartMenu.Read(currentTarget).Select(app =>
+            new WindowsTool(app.Label, app.Link, "app", string.Join(" ", app.Executable, app.Arguments).TrimEnd())).ToList();
         try
         {
             foreach (var package in new Windows.Management.Deployment.PackageManager().FindPackagesForUser(""))

@@ -13,6 +13,7 @@
     <Compile Include="../src/DayBox/WakeOnLan.cs" />
     <Compile Include="../src/DayBox/ClaudeAgentBridge.cs" />
     <Compile Include="../src/DayBox/ProjectLauncher.cs" />
+    <Compile Include="../src/DayBox/DeckWindowsSettings.cs" />
     <Compile Include="../src/DayBox/DeckDrop.cs" />
     <Compile Include="../src/DayBox/WebWidgetSite.cs" />
     <Compile Include="../src/DayBox/WeatherForecast.cs" />

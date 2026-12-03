@@ -241,13 +241,29 @@ const systemPresets = {
   "메모장":["notepad.exe","notepad"],"계산기":["calc.exe","calculator"],"작업 관리자":["Taskmgr.exe","metrics"],"Windows Terminal":["wt.exe","terminal"]
 };
 const deckBasicTools=Object.entries(systemPresets).map(([name,[target,glyph]])=>[name,target,glyph]);
+const deckSettingsTools = [
+  ["Windows 설정 홈","ms-settings:","gear","시스템"],
+  ["프로그램 추가/제거","ms-settings:appsfeatures","checklist","설치된 앱 · 앱 및 기능"],
+  ["제어판","C:\\Windows\\System32\\control.exe","gear","Windows 제어판"],
+  ["블루투스","ms-settings:bluetooth","gear","Bluetooth 및 장치"],
+  ["디스플레이","ms-settings:display","monitor","시스템 · 화면 · 모니터"],
+  ["소리","ms-settings:sound","speaker","시스템 · 오디오"],
+  ["Wi-Fi","ms-settings:network-wifi","gear","네트워크 및 인터넷 · 와이파이"],
+  ["저장소","ms-settings:storagesense","gear","시스템 · 디스크"],
+  ["기본 앱","ms-settings:defaultapps","gear","앱"],
+  ["작업 표시줄","ms-settings:taskbar","gear","개인 설정"],
+  ["마이크 액세스","ms-settings:privacy-microphone","mic","개인 정보 및 보안"],
+  ["Windows 업데이트","ms-settings:windowsupdate","gear","업데이트 및 보안"],
+  ["업데이트 기록","ms-settings:windowsupdate-history","gear","업데이트 및 보안"]
+];
 const installedAppPrefix="shell:AppsFolder\\";
 const deckTargetExamples = {
   app:[
+    ...deckSettingsTools,
+    ...deckBasicTools,
     ["Visual Studio Code","C:\\Demo\\Apps\\Microsoft VS Code\\Code.exe","editor"],
     ["Google Chrome","C:\\Demo\\Apps\\Google Chrome\\chrome.exe","globe"],
-    ["계산기","shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App","calculator"],
-    ...deckBasicTools
+    ["Microsoft Store","shell:AppsFolder\\Microsoft.WindowsStore_8wekyb3d8bbwe!App","code"]
   ],
   file:[
     ["회의 안건.txt","C:\\Demo\\회의안건.txt","file"],
@@ -2399,7 +2415,8 @@ function editDeckItem(item) {
       deckEditorError(kind==="url" ? "열 웹 주소를 입력하세요." : `‘${deckTargetCopy[kind][0]}’에서 대상을 고르세요.`);
       return;
     }
-    if(kind==="app" && !/\.(exe|lnk)$/i.test(target) && target!==item?.target){
+    if(kind==="app" && !/\.(exe|lnk)$/i.test(target) && target!==item?.target &&
+      !deckTargetExamples.app.some(([,path])=>path===target)){
       deckEditorError("실행 파일(.exe)이나 Windows 바로가기(.lnk)를 지정하세요.");return;
     }
     if(!name){deckEditorError("버튼 이름을 입력하세요.");$("deck-form").elements.name.focus();return;}
@@ -2452,20 +2469,25 @@ function openDeckTargetPicker() {
   const kind=$("deck-form").elements.kind.value, picker=$("deck-target-picker");
   if(kind!=="app"){$("deck-native-target").click();return;}
   const [label]=deckTargetCopy.app;
-  const options=deckTargetExamples.app.map(([name,path,glyph],index)=>{
+  const options=deckTargetExamples.app.map(([name,path,glyph,description],index)=>{
     const sample=programIcon(path);
     const image=sample ? `<img class="deck-app-icon" src="assets/process-apps/${sample}.png" alt="">` : "";
-    return button(`${image}<span>${esc(name)}<small>${esc(path)}</small></span>`,"select-deck-target",sample ? null : glyph,
+    return button(`${image}<span>${esc(name)}<small>${esc(description || path)}</small></span>`,"select-deck-target",sample ? null : glyph,
       "gallery-option",`data-target-index="${index}"`);
   });
   const group=(title,entries)=>`<section class="deck-target-group"><h3>${title}</h3>${entries.join("")}</section>`;
-  const list=group("Windows 기본 도구",options.slice(-deckBasicTools.length))+
-    group("설치된 앱",options.slice(0,-deckBasicTools.length));
+  const toolsStart=deckSettingsTools.length, appsStart=toolsStart+deckBasicTools.length;
+  const list=`<details class="deck-target-group deck-settings-group">
+    <summary>Windows 설정</summary>
+    <div class="deck-settings-options">${options.slice(0,toolsStart).join("")}</div>
+  </details>`+
+    group("Windows 기본 도구",options.slice(toolsStart,appsStart))+
+    group("설치된 앱",options.slice(appsStart));
   picker.innerHTML=`<div class="dialog-content">
     <header class="dialog-head"><div><h2 id="deck-picker-title">${label}</h2>
-      <p>Windows 기본 도구와 설치된 앱 · 예시 목록</p></div>
+      <p>Windows 설정, 기본 도구와 설치된 앱 · 예시 목록</p></div>
       ${iconButton("닫기","close-deck-target","x")}</header>
-    ${field("검색",'<input id="deck-target-search" type="search" placeholder="이름으로 검색" autofocus>')}
+    ${field("검색",'<input id="deck-target-search" type="search" placeholder="이름이나 분류로 검색" autofocus>')}
     <div class="deck-target-list">${list}</div>
     <p id="deck-target-empty" class="muted" hidden>일치하는 항목이 없습니다.</p>
     <div class="deck-app-file-controls">
@@ -2474,6 +2496,8 @@ function openDeckTargetPicker() {
     </div>
   </div>`;
   picker.showModal();
+  if(deckSettingsTools.some(([,target])=>target===$("deck-form").elements.target.value))
+    picker.querySelector(".deck-settings-group").open=true;
 }
 function selectDeckTarget(index) {
   const [name,target,glyph]=deckTargetExamples.app[index];
@@ -3771,9 +3795,21 @@ document.addEventListener("input",event=>{
     const term=event.target.value.trim().toLowerCase();
     const list=$("deck-target-picker").querySelector(".deck-target-list");
     const choices=list.querySelectorAll("button");
-    for(const choice of choices)choice.hidden=!choice.textContent.toLowerCase().includes(term);
+    for(const choice of choices){
+      const target=choice.closest(".deck-settings-group") ? deckTargetExamples.app[Number(choice.dataset.targetIndex)][1] : "";
+      choice.hidden=!(choice.textContent+" "+target).toLowerCase().includes(term);
+    }
     for(const group of list.querySelectorAll(".deck-target-group"))group.hidden=!group.querySelector("button:not([hidden])");
+    const settings=list.querySelector(".deck-settings-group");
+    if(term){
+      if(settings.dataset.beforeSearch===undefined)settings.dataset.beforeSearch=String(settings.open);
+      settings.open=!settings.hidden;
+    }else if(settings.dataset.beforeSearch!==undefined){
+      settings.open=settings.dataset.beforeSearch==="true";
+      delete settings.dataset.beforeSearch;
+    }
     $("deck-target-empty").hidden=Boolean(list.querySelector("button:not([hidden])"));
+    list.scrollTop=0;
   }
   if(event.target.id==="gallery-search"){
     const term=event.target.value.trim().toLowerCase();

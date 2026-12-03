@@ -605,6 +605,8 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .deck-target-group{display:grid;gap:5px;min-width:0}
 .deck-target-group h3{margin:4px 0 1px;font-size:12px;color:var(--panel-muted)}
 .deck-target-group+.deck-target-group h3{padding-top:5px;border-top:1px solid var(--outline)}
+.deck-settings-group summary{padding:8px 9px;border:1px solid var(--outline);border-radius:8px;background:var(--raised);color:var(--text);font-weight:700;cursor:pointer}
+.deck-settings-options{display:grid;gap:5px;margin-top:5px}
 .deck-target-list .gallery-option small{overflow-wrap:anywhere}
 .deck-app-icon{width:19px;height:19px;object-fit:contain;flex:none}
 .app-dialog.deck-target-picker .dialog-content{padding-bottom:20px}

@@ -78,6 +78,35 @@ internal static class ProjectLauncherTests
         Console.WriteLine("PASS 중간 대상이 실패해도 등록한 순서대로 한 번씩 요청하고 실패 이유를 알림");
     }
 
+    internal static void SaveWindowsSettingsTargets(string folder)
+    {
+        var path = Path.Combine(folder, "deck-windows-settings.db");
+        string[] pages =
+        [
+            "ms-settings:", "ms-settings:appsfeatures", "ms-settings:bluetooth", "ms-settings:display",
+            "ms-settings:network-wifi", "ms-settings:apps-volume", "ms-settings:windowsupdate-history",
+            "ms-settings:privacy-microphone", "MS-SETTINGS:regionlanguage-jpnime"
+        ];
+        if (pages.Any(page => DeckTarget.Validate(DeckAction.App, page) is not null ||
+                DeckTarget.Validate(DeckAction.Url, page) is null) ||
+            DeckTarget.Validate(DeckAction.App, "ms-settings:unknown-page") is null ||
+            DeckTarget.Validate(DeckAction.App, "ms-settings:bluetooth?test=1") is null)
+            throw new InvalidOperationException("Windows 설정 실행 대상 검증 실패");
+        if (DeckWindowsSettings.Find("ms-settings:display-advanced")?.Target != "ms-settings:display" ||
+            DeckWindowsSettings.Find("ms-settings:easeofaccess-hearingaids") is not { } hearing ||
+            hearing.IsAvailableOn(22631) || !hearing.IsAvailableOn(26100) ||
+            DeckWindowsSettings.Find("ms-settings:holographic-headset") is not { } mixedReality ||
+            !mixedReality.IsAvailableOn(22631) || mixedReality.IsAvailableOn(26100))
+            throw new InvalidOperationException("Windows 설정의 별칭 또는 버전 제한 적용 실패");
+        using (var store = new CalendarStore(path))
+            foreach (var page in pages)
+                store.SaveDeckEntry(new(0, page, DeckAction.App, page, "app", "#C8B8FF", false));
+        using var reopened = new CalendarStore(path);
+        if (!reopened.ReadDeck().Select(entry => entry.Target).SequenceEqual(pages))
+            throw new InvalidOperationException("Windows 설정 타일을 다시 읽지 못함");
+        Console.WriteLine("PASS Windows 설정 타일 저장·복원, 주소 제한·별칭·지원 버전 확인");
+    }
+
     public static void RestoreOrderedTargets(string folder)
     {
         var file = Path.Combine(folder, "launcher-source.db");

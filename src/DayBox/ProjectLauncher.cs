@@ -12,13 +12,15 @@ internal sealed record DeckTarget(DeckAction Action, string Target)
 
     public static string? Validate(DeckAction action, string target) => action switch
     {
-        DeckAction.App when !TryInstalledApp(target, out _) &&
+        DeckAction.App when !TryInstalledApp(target, out _) && !IsWindowsSettingsPage(target) &&
             (!Path.IsPathFullyQualified(target) || Path.GetExtension(target).ToLowerInvariant() is not (".exe" or ".lnk"))
-            => "설치된 앱을 선택하거나 실행 파일(.exe 또는 .lnk)의 전체 경로를 입력하세요.",
+            => "앱 또는 Windows 설정을 선택하거나 실행 파일(.exe 또는 .lnk)의 전체 경로를 입력하세요.",
         DeckAction.File or DeckAction.Folder when !Path.IsPathFullyQualified(target) => "대상의 전체 경로를 입력하세요.",
         DeckAction.Url when !TryWebUrl(target, out _) => "http:// 또는 https://로 시작하는 주소를 입력하세요.",
         _ => null
     };
+
+    internal static bool IsWindowsSettingsPage(string target) => DeckWindowsSettings.Find(target) is not null;
 
     internal static bool TryInstalledApp(string target, out string id)
     {

@@ -25,6 +25,7 @@ try
     WakeOnLanTests.PacketAndSettings(folder);
     ProjectLauncherTests.RestoreOrderedTargets(folder);
     ProjectLauncherTests.ContinueAfterMissingTarget();
+    ProjectLauncherTests.SaveWindowsSettingsTargets(folder);
     if (OperatingSystem.IsWindows()) ProjectLauncherTests.ClassifyDroppedTargets(folder);
     ProjectLauncherTests.RecoverWhenStoredTargetsAreInvalid(folder);
     WidgetLayoutsSurviveRestartAndRestore(folder);

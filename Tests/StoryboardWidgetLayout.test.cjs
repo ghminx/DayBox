@@ -106,12 +106,12 @@ test('추천 배치는 직접 지정한 너비와 높이를 유지한다', () =>
   assert.deepEqual([clock.w,clock.h,clock.autoHeight],[3,3,true]);
 });
 
-test('동명 앱을 별도 대상으로 유지하고 다른 PC의 미설치 앱을 구분한다', () => {
+test('앱 선택 목록의 계산기는 한 번 표시하고 다른 PC의 미설치 앱을 구분한다', () => {
   const demo = storyboard();
   const calculators = demo.deckTargetExamples.app.filter(([name]) => name === '계산기');
-  assert.equal(calculators.length, 2);
-  assert.notEqual(calculators[0][1], calculators[1][1]);
-  const installed = {kind:'app', target:calculators[0][1]};
+  assert.equal(calculators.length, 1);
+  const store = demo.deckTargetExamples.app.find(([name]) => name === 'Microsoft Store');
+  const installed = {kind:'app', target:store[1]};
   const missing = {kind:'app', target:'shell:AppsFolder\\Other.Sample_abcdefghijklm!App'};
   assert.equal(demo.deckTargetMissing(installed), false);
   assert.match(demo.launchTile({...missing, name:'다른 PC의 앱'}).detail, /앱을 다시 선택/);

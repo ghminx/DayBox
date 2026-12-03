@@ -50,12 +50,15 @@ internal static class DeckRunner
         }
         if (action == DeckAction.Folder && !Directory.Exists(target))
             throw new InvalidOperationException("폴더를 찾을 수 없습니다. 경로를 다시 지정하세요.");
-        if ((action is DeckAction.App or DeckAction.File) && !File.Exists(target))
+        var settingsPage = action == DeckAction.App ? DeckWindowsSettings.Find(target) : null;
+        if (settingsPage is not null && !settingsPage.IsAvailableOn(Environment.OSVersion.Version.Build))
+            throw new InvalidOperationException($"{settingsPage.Label}은(는) 이 Windows 버전에서 열 수 없습니다.");
+        if (settingsPage is null && (action is DeckAction.App or DeckAction.File) && !File.Exists(target))
             throw new InvalidOperationException("파일을 찾을 수 없습니다. 경로를 다시 지정하세요.");
 
         if (action == DeckAction.Url && DeckTarget.TryWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
         var start = new ProcessStartInfo(target) { UseShellExecute = true };
-        if (action == DeckAction.App) start.WorkingDirectory = Path.GetDirectoryName(target)!;
+        if (action == DeckAction.App && settingsPage is null) start.WorkingDirectory = Path.GetDirectoryName(target)!;
         try { using var process = Process.Start(start); }
         catch (Win32Exception ex) { throw new InvalidOperationException($"Windows에서 대상을 열 수 없습니다. {ex.Message}", ex); }
         return "열기 요청을 보냈습니다.";
