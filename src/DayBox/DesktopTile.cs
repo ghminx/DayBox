@@ -12,6 +12,7 @@ namespace DayBox;
 
 internal sealed class DesktopTile : IDisposable
 {
+    private const int WmContextMenu = 0x007B;
     private readonly string name;
     private readonly System.Windows.FrameworkElement content;
     private HwndSource? source;
@@ -59,6 +60,7 @@ internal sealed class DesktopTile : IDisposable
         try
         {
             source = new HwndSource(parameters);
+            source.AddHook(HandlePanelMessage);
             source.SizeToContent = System.Windows.SizeToContent.Manual;
             source.RootVisual = content;
             Move(bounds);
@@ -68,6 +70,13 @@ internal sealed class DesktopTile : IDisposable
             Dispose();
             throw;
         }
+    }
+
+    private static nint HandlePanelMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        // 패널의 기본 우클릭 메시지가 탐색기 부모 창을 동기 호출하는 경로 차단
+        if (message == WmContextMenu && wParam == window) handled = true;
+        return 0;
     }
 
     public Rectangle Bounds
