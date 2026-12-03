@@ -26,7 +26,7 @@
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - Windows release files are currently unsigned. SmartScreen may warn on first run, and Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.1-win-x64.zip' -Algorithm SHA256`.
+- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.2-win-x64.zip' -Algorithm SHA256`.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 

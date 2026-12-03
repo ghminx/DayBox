@@ -3500,7 +3500,7 @@ function showSettingsHub() {
     ${button(`${mark("info")}<span class="setting-copy"><b>About DayBox</b><small>Version, developer, and license</small></span>${icon("right")}`,"about-daybox",null,"card setting-link setting-nav-row")}</div>
     <div class="dialog-actions">${button("완료","close-dialog","check","action-button")}</div>`);
 }
-const aboutVersion = "1.0.1";
+const aboutVersion = "1.0.2";
 
 function showAboutDayBox() {
   const repository = "https://github.com/ghminx/DayBox";
