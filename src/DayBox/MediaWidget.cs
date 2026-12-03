@@ -22,6 +22,7 @@ internal sealed class MediaWidget : Border
     private const string Play = "M8 5l12 7-12 7z";
     private const string Pause = "M9 5v14 M15 5v14";
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly DispatcherTimer emptyDelay = new() { Interval = TimeSpan.FromMilliseconds(850) };
     private readonly StackPanel links = new();
     private readonly UniformGrid shortcuts = new();
     private readonly StackPanel player = new();
@@ -125,6 +126,12 @@ internal sealed class MediaWidget : Border
             if (!dragging) await ControlAsync(Command.Seek, args.NewValue);
         };
         timer.Tick += (_, _) => RenderPosition();
+        emptyDelay.Tick += (_, _) =>
+        {
+            emptyDelay.Stop();
+            if (session is { } current) _ = ReadTrackAsync(current, allowGrace: false);
+            else ShowEmpty();
+        };
         Unloaded += (_, _) => SetActive(false);
         ShowEmpty();
 
@@ -157,6 +164,7 @@ internal sealed class MediaWidget : Border
         else
         {
             timer.Stop();
+            emptyDelay.Stop();
             CancelSeek();
             Unbind();
             if (manager is { } connected) connected.CurrentSessionChanged -= SessionChanged;
@@ -202,20 +210,23 @@ internal sealed class MediaWidget : Border
         try
         {
             var current = manager?.GetCurrentSession();
-            if (ReferenceEquals(session, current)) return;
+            if (ReferenceEquals(session, current))
+            {
+                if (current is null) ShowEmptyAfterTransition(allowGrace: true);
+                return;
+            }
             Unbind();
             ShowError("");
-            ShowEmpty();
-            art.Source = null;
-            tint.Background = null;
-            artKey = null;
-            progress = new MediaProgress();
-            if (current is null) return;
+            timer.Stop();
+            if (current is null)
+            {
+                ShowEmptyAfterTransition(allowGrace: true);
+                return;
+            }
             session = current;
             current.MediaPropertiesChanged += TrackChanged;
             current.PlaybackInfoChanged += PlaybackChanged;
             current.TimelinePropertiesChanged += TimelineChanged;
-            UpdatePlayback(current);
             _ = ReadTrackAsync(current);
         }
         catch (Exception ex) when (IsMediaFailure(ex))
@@ -252,7 +263,7 @@ internal sealed class MediaWidget : Border
 
     private bool IsCurrent(GlobalSystemMediaTransportControlsSession current) => active && ReferenceEquals(session, current);
 
-    private async Task ReadTrackAsync(GlobalSystemMediaTransportControlsSession current)
+    private async Task ReadTrackAsync(GlobalSystemMediaTransportControlsSession current, bool allowGrace = true)
     {
         var revision = ++trackRevision;
         trackReady = false;
@@ -262,7 +273,11 @@ internal sealed class MediaWidget : Border
         {
             var item = await current.TryGetMediaPropertiesAsync();
             if (!IsCurrent(current) || revision != trackRevision) return;
-            if (string.IsNullOrWhiteSpace(item?.Title)) { ShowEmpty(); return; }
+            if (string.IsNullOrWhiteSpace(item?.Title))
+            {
+                ShowEmptyAfterTransition(allowGrace);
+                return;
+            }
 
             var key = (current.SourceAppUserModelId, item.Title, item.Artist, item.AlbumTitle);
             var changed = artKey != key || player.Visibility != Visibility.Visible;
@@ -278,7 +293,7 @@ internal sealed class MediaWidget : Border
             title.ToolTip = item.Title;
             artist.Text = item.Artist;
             trackReady = true;
-            UpdatePlayback(current);
+            UpdatePlayback(current, allowGrace);
             if (changed) ContentChanged?.Invoke();
 
             if (!needsArt || item.Thumbnail is not { } thumbnail) return;
@@ -322,15 +337,28 @@ internal sealed class MediaWidget : Border
     private void ShowEmpty()
     {
         var changed = player.Visibility == Visibility.Visible;
+        emptyDelay.Stop();
         timer.Stop();
         CancelSeek();
+        progress = new MediaProgress();
         links.Visibility = Visibility.Visible;
         player.Visibility = Visibility.Collapsed;
         tint.Visibility = Visibility.Collapsed;
         if (changed) ContentChanged?.Invoke();
     }
 
-    private void UpdatePlayback(GlobalSystemMediaTransportControlsSession current)
+    private void ShowEmptyAfterTransition(bool allowGrace)
+    {
+        if (!allowGrace || player.Visibility != Visibility.Visible)
+        {
+            ShowEmpty();
+            return;
+        }
+        // 곡이 바뀌는 동안 Windows에서 일시적으로 비어 있는 세션이나 재생 상태를 반환함
+        if (!emptyDelay.IsEnabled) emptyDelay.Start();
+    }
+
+    private void UpdatePlayback(GlobalSystemMediaTransportControlsSession current, bool allowGrace = true)
     {
         if (!trackReady) return;
         try
@@ -339,8 +367,7 @@ internal sealed class MediaWidget : Border
             var state = playback?.PlaybackStatus;
             if (state is not (GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused))
             {
-                progress = new MediaProgress();
-                ShowEmpty();
+                ShowEmptyAfterTransition(allowGrace);
                 return;
             }
             var playing = state == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -351,6 +378,7 @@ internal sealed class MediaWidget : Border
                 timeline.MinSeekTime.TotalSeconds, timeline.MaxSeekTime.TotalSeconds, timeline.Position.TotalSeconds, timeline.LastUpdatedTime),
                 playing, double.IsFinite(rate) && rate >= 0 ? rate : 1, capabilities?.IsPlaybackPositionEnabled == true, DateTimeOffset.UtcNow);
 
+            emptyDelay.Stop();
             var changed = player.Visibility != Visibility.Visible;
             player.Visibility = Visibility.Visible;
             links.Visibility = Visibility.Collapsed;

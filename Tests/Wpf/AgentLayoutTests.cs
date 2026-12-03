@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 internal static class AgentLayoutTests
 {
@@ -23,10 +24,34 @@ internal static class AgentLayoutTests
         application.Resources["DayBoxSemiBold"] = new FontFamily(fontPath, "./#NanumSquare Bold");
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+        CheckMediaTransition();
 
         var profile = Directory.CreateTempSubdirectory("daybox-wpf-tests-");
         try { CheckLayout(application, Path.Combine(profile.FullName, "daybox.db")); }
         finally { profile.Delete(recursive: true); }
+    }
+
+    private static void CheckMediaTransition()
+    {
+        var media = Create("MediaWidget");
+        var player = (StackPanel)Field(media, "player").GetValue(media)!;
+        var links = (StackPanel)Field(media, "links").GetValue(media)!;
+        Check(links.Visibility == Visibility.Visible, "처음에 재생 세션이 없으면 바로가기 표시");
+
+        player.Visibility = Visibility.Visible;
+        links.Visibility = Visibility.Collapsed;
+        Call(media, "ShowEmptyAfterTransition", true);
+        Check(player.Visibility == Visibility.Visible && links.Visibility == Visibility.Collapsed,
+            "곡 정보가 잠깐 비면 현재 카드 유지");
+        var delay = (DispatcherTimer)Field(media, "emptyDelay").GetValue(media)!;
+        var frame = new DispatcherFrame();
+        var deadline = new DispatcherTimer { Interval = delay.Interval + TimeSpan.FromMilliseconds(250) };
+        deadline.Tick += (_, _) => { deadline.Stop(); frame.Continue = false; };
+        deadline.Start();
+        Dispatcher.PushFrame(frame);
+        Check(player.Visibility == Visibility.Collapsed && links.Visibility == Visibility.Visible,
+            "대기 이후에도 세션이 없으면 바로가기 표시");
+        Console.WriteLine("PASS 미디어 전환 중 재생 카드 유지 및 실제 세션 종료 뒤 바로가기 복귀");
     }
 
     private static void CheckLayout(Application application, string database)
