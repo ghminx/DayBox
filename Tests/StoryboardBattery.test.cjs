@@ -25,5 +25,6 @@ test('스토리보드 배터리 카드는 기기별 읽기 전용 잔량과 연�
   assert.match(markup, /SteelSeries Arctis Nova 5 배터리" value="15" max="100" data-level="low"/);
   assert.equal((markup.match(/충전 중/g) ?? []).length, 1);
   assert.match(markup, /USB 동글/);
+  assert.match(markup, /USB 유선 · <span class="battery-charging">충전 중<\/span>/);
   assert.doesNotMatch(markup, /<input/);
 });

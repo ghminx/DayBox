@@ -13,8 +13,10 @@ using Microsoft.Win32.SafeHandles;
 namespace DayBox;
 
 internal enum PeripheralKind { Other, Keyboard, Mouse, Headphones }
+internal enum PeripheralConnection { Bluetooth, UsbDongle, UsbCable }
 
-internal sealed record PeripheralBattery(string Name, PeripheralKind Kind, int Percent, bool Usb, bool Charging = false, bool Stale = false);
+internal sealed record PeripheralBattery(string Name, PeripheralKind Kind, int Percent, PeripheralConnection Connection,
+    bool Charging = false, bool Stale = false);
 internal sealed record PeripheralBatteryProbe(string Key, PeripheralBattery? Reading);
 
 internal sealed class PeripheralBatteryList
@@ -38,6 +40,8 @@ internal sealed class PeripheralBatteryList
 
 internal static class WindowsPeripheralBattery
 {
+    private const string MouseReceiverId = "vid_373b&pid_1085";
+    private const string MouseCableId = "vid_3554&pid_f58f";
     private static readonly Guid HidClass = new("4d1e55b2-f16f-11cf-88cb-001111000030");
     private static readonly PropertyKey BatteryLevel = new(new("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), 2);
     private static readonly PropertyKey Connected = new(new("83DA6326-97A6-4088-9453-A1923F573B29"), 15);
@@ -49,10 +53,10 @@ internal static class WindowsPeripheralBattery
     {
         var devices = ReadBluetooth();
         var paths = HidPaths();
-        const string keyboard = "vid_0c45&pid_fefe", mouse = "vid_373b&pid_1085", headset = "vid_1038&pid_2232&mi_03";
+        const string keyboard = "vid_0c45&pid_fefe", headset = "vid_1038&pid_2232&mi_03";
         var usb = await Task.WhenAll(
             ProbeUsb(keyboard, found => ReadUsbAsync(found, keyboard, 0xff60, 0x61, 33, token)),
-            ProbeUsb(mouse, found => ReadUsbAsync(found, mouse, 0xff02, 2, 17, token)),
+            ProbeMouseAsync(paths, (found, id) => ReadUsbAsync(found, id, 0xff02, 2, 17, token)),
             ProbeUsb(headset, found => ReadNova5Async(found, token))).ConfigureAwait(false);
         return [.. devices, .. usb.OfType<PeripheralBatteryProbe>()];
 
@@ -62,6 +66,17 @@ internal static class WindowsPeripheralBattery
             if (!paths.Any(path => path.Contains(id, StringComparison.OrdinalIgnoreCase))) return null;
             return new(id, await read(paths).ConfigureAwait(false));
         }
+    }
+
+    internal static async Task<PeripheralBatteryProbe?> ProbeMouseAsync(string[]? paths, Func<string[], string, Task<PeripheralBattery?>> read)
+    {
+        if (paths is null) return new(MouseReceiverId, null);
+        var hasCable = paths.Any(path => path.Contains(MouseCableId, StringComparison.OrdinalIgnoreCase));
+        if (hasCable && await read(paths, MouseCableId).ConfigureAwait(false) is { } wired)
+            return new(MouseReceiverId, wired with { Connection = PeripheralConnection.UsbCable });
+        if (paths.Any(path => path.Contains(MouseReceiverId, StringComparison.OrdinalIgnoreCase)))
+            return new(MouseReceiverId, await read(paths, MouseReceiverId).ConfigureAwait(false));
+        return hasCable ? new(MouseReceiverId, null) : null;
     }
 
     private static List<PeripheralBatteryProbe> ReadBluetooth()
@@ -105,7 +120,8 @@ internal static class WindowsPeripheralBattery
                 .ThenByDescending(node => node.Connected == true)
                 .ThenByDescending(node => node.Name.Length > 0).FirstOrDefault();
             if (reading.Level is int percent)
-                result.Add(new(group.Key, new(reading.Name.Length != 0 ? reading.Name : "Bluetooth 기기", KindOf(reading.Name), percent, false)));
+                result.Add(new(group.Key, new(reading.Name.Length != 0 ? reading.Name : "Bluetooth 기기", KindOf(reading.Name), percent,
+                    PeripheralConnection.Bluetooth)));
             else if (active) result.Add(new(group.Key, null));
         }
         return result;
@@ -156,7 +172,7 @@ internal static class WindowsPeripheralBattery
                     request[3] = 0x18;
                     reading = await QueryAsync(stream, request, ParseSonixInfo, token).ConfigureAwait(false);
                 }
-                return reading is { } level ? new("AULA F108Pro V2", PeripheralKind.Keyboard, level.Percent, true) : null;
+                return reading is { } level ? new("AULA F108Pro V2", PeripheralKind.Keyboard, level.Percent, PeripheralConnection.UsbDongle) : null;
             }
 
             // CompX 프레임의 잔량 조회와 체크섬
@@ -164,7 +180,7 @@ internal static class WindowsPeripheralBattery
             request[1] = 4;
             request[16] = 85 - 8 - 4;
             var mouse = await QueryAsync(stream, request, ParseCompX, token).ConfigureAwait(false);
-            return mouse is { } battery ? new("무선 마우스", PeripheralKind.Mouse, battery.Percent, true, battery.Charging) : null;
+            return mouse is { } battery ? new("무선 마우스", PeripheralKind.Mouse, battery.Percent, PeripheralConnection.UsbDongle, battery.Charging) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {
@@ -197,7 +213,8 @@ internal static class WindowsPeripheralBattery
             var request = new byte[65];
             request[1] = 0xb0;
             var reading = await QueryAsync(stream, request, ParseNova5, token).ConfigureAwait(false);
-            return reading is { } level ? new("SteelSeries Arctis Nova 5", PeripheralKind.Headphones, level.Percent, true, level.Charging) : null;
+            return reading is { } level ? new("SteelSeries Arctis Nova 5", PeripheralKind.Headphones, level.Percent,
+                PeripheralConnection.UsbDongle, level.Charging) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {

@@ -780,14 +780,14 @@ function brightnessCard() {
     </div></section>`;
 }
 function batteryCard() {
-  const devices = [["AULA F108Pro V2","keyboard",80],["무선 마우스","mouse",45,true],["SteelSeries Arctis Nova 5","headphones",15]];
+  const devices = [["AULA F108Pro V2","keyboard",80,"USB 동글"],["무선 마우스","mouse",45,"USB 유선",true],["SteelSeries Arctis Nova 5","headphones",15,"USB 동글"]];
   return `<section class="card battery-card">
     ${cardHeading("무선 기기 배터리","battery",iconButton("배터리 새로고침","battery-refresh","reset"))}
     <div class="battery-rows" role="region" aria-label="기기 배터리 목록" tabindex="0">
-      ${devices.map(([name,glyph,level,charging])=>`<div class="battery-device">
+      ${devices.map(([name,glyph,level,connection,charging])=>`<div class="battery-device">
         <div class="battery-device-head">${mark(glyph)}<b title="${name}">${name}</b><strong>${level}%</strong></div>
         <progress aria-label="${name} 배터리" value="${level}" max="100" data-level="${level<=20?"low":level<60?"mid":"high"}"></progress>
-        <small>USB 동글${charging ? ' · <span class="battery-charging">충전 중</span>' : ""}</small>
+        <small>${connection}${charging ? ' · <span class="battery-charging">충전 중</span>' : ""}</small>
       </div>`).join("")}
     </div>
   </section>`;

@@ -42,10 +42,11 @@ internal static class PeripheralBatteryTests
             ("online", true, null, "Online Headset"),
             ("online", false, 64, "Online Headset")
         ]);
-        Check(bluetooth is [{ Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Usb: false }]);
+        Check(bluetooth is [{ Name: "Online Headset", Percent: 64, Kind: PeripheralKind.Headphones, Connection: PeripheralConnection.Bluetooth }]);
 
         var cache = new PeripheralBatteryList();
-        var charging = new PeripheralBattery("무선 마우스", PeripheralKind.Mouse, 85, true, Charging: true);
+        var charging = new PeripheralBattery("무선 마우스", PeripheralKind.Mouse, 85, PeripheralConnection.UsbDongle, Charging: true);
+        CheckMouseConnections(charging).GetAwaiter().GetResult();
         Check(cache.Update([new("mouse", charging)]) is [{ Charging: true, Stale: false }]);
         Check(cache.Update([new("mouse", null)]) is [{ Percent: 85, Charging: false, Stale: true }]);
         Check(cache.Update([new("mouse", charging with { Percent = 86 })]) is [{ Percent: 86, Charging: true, Stale: false }]);
@@ -68,6 +69,31 @@ internal static class PeripheralBatteryTests
         Check(reopened.ReadPanelConfiguration().Item2 is [{ Widgets: [{ Kind: HomeWidgetKind.Batteries }] }]);
         Check(WidgetGrid.Arrange([widget], true) is [{ Width: 3, Height: 7 }]);
         Console.WriteLine("PASS 배터리 보고서 검증, 오프라인 응답 제외, 위젯 배치 재실행 복원");
+    }
+
+    private static async Task CheckMouseConnections(PeripheralBattery reading)
+    {
+        const string receiver = "vid_373b&pid_1085";
+        const string cable = "vid_3554&pid_f58f";
+        var requests = new List<string>();
+        var wired = await WindowsPeripheralBattery.ProbeMouseAsync([receiver, cable], (_, id) =>
+        {
+            requests.Add(id);
+            return Task.FromResult<PeripheralBattery?>(reading);
+        });
+        Check(requests.SequenceEqual([cable]));
+        Check(wired is { Reading: { Connection: PeripheralConnection.UsbCable, Percent: 85, Charging: true } });
+
+        requests.Clear();
+        var wireless = await WindowsPeripheralBattery.ProbeMouseAsync([receiver, cable], (_, id) =>
+        {
+            requests.Add(id);
+            return Task.FromResult(id == receiver ? reading : null);
+        });
+        Check(requests.SequenceEqual([cable, receiver]));
+        Check(wireless is { Reading: { Connection: PeripheralConnection.UsbDongle } } && wireless.Key == wired?.Key);
+        Check(await WindowsPeripheralBattery.ProbeMouseAsync([cable], (_, _) => Task.FromResult<PeripheralBattery?>(null)) is { Reading: null });
+        Check(await WindowsPeripheralBattery.ProbeMouseAsync([], (_, _) => throw new InvalidOperationException()) is null);
     }
 
     private static void Check(bool passed)

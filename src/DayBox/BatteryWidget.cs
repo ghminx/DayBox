@@ -124,7 +124,12 @@ internal sealed class BatteryWidget : Border
         });
         AutomationProperties.SetName(progress, $"{device.Name} 배터리");
         content.Children.Add(progress);
-        var connection = device.Usb ? "USB 동글" : "블루투스";
+        var connection = device.Connection switch
+        {
+            PeripheralConnection.UsbCable => "USB 유선",
+            PeripheralConnection.UsbDongle => "USB 동글",
+            _ => "블루투스"
+        };
         var detail = new TextBlock
         {
             Text = device.Stale ? $"{connection} · 마지막 확인" : device.Charging ? $"{connection} · 충전 중" : connection,
