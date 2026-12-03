@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -396,29 +397,53 @@ internal partial class ProductPanel
     {
         var button = TileButton(entry, centered, out var status);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        var originalToolTip = button.ToolTip;
+        var launch = DeckTarget.CanOpen(entry.Action) || entry.Action == DeckAction.Project;
+        int latestRequest = 0;
         button.Click += async (_, _) =>
         {
             if (!button.IsEnabled) return;
+            int request = ++latestRequest;
+            DeckLaunchWindow? window = null;
+            var clear = false;
             button.IsEnabled = false;
             try
             {
+                if (entry.Action == DeckAction.App) window = DeckLaunchWindow.Capture(entry.Target);
                 var result = await DeckRunner.RunAsync(entry);
-                status.Text = result.Message;
-                status.SetResourceReference(ForegroundProperty, result.HasError ? "ErrorBrush" : "SuccessBrush");
+                SetStatus(result.Message, result.HasError ? "ErrorBrush" : "SuccessBrush");
+                clear = launch && !result.HasError;
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
             {
-                status.Text = ex.Message;
-                status.SetResourceReference(ForegroundProperty, "ErrorBrush");
+                SetStatus(ex.Message, "ErrorBrush");
             }
             finally
             {
-                button.ToolTip = status.Text;
-                AutomationProperties.SetHelpText(button, status.Text);
                 button.IsEnabled = true;
             }
+
+            if (!clear) return;
+            if (window is null) await Task.Delay(2000);
+            else if (await window.ObserveAsync() == DeckWindowResult.Reused && request == latestRequest)
+            {
+                SetStatus("이미 열려 있습니다.", "SuccessBrush");
+                await Task.Delay(1500);
+            }
+            if (request != latestRequest) return;
+            SetStatus(DeckDescription(entry), "MutedBrush");
+            button.ToolTip = originalToolTip;
+            AutomationProperties.SetHelpText(button, "");
         };
         return button;
+
+        void SetStatus(string message, string brush)
+        {
+            status.Text = message;
+            status.SetResourceReference(ForegroundProperty, brush);
+            button.ToolTip = message;
+            AutomationProperties.SetHelpText(button, message);
+        }
     }
 
     private static string DeckDescription(DeckEntry entry) => entry.LaunchTargets is { } targets

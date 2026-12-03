@@ -420,6 +420,7 @@ let volume = 42;
 let mute = false;
 let playing = false;
 let deckFeedback = null;
+const demoOpenSettings = new Set();
 let dataFeedback = null;
 
 function notice(message, kind = "ok") {
@@ -2599,9 +2600,22 @@ function launch(item) {
       detail=`열기 요청 ${targets.length-failed.length}/${targets.length}건`;
       if(failed.length) detail+=` · 찾지 못함: ${failed.map(entry=>entry.target).join(", ")}`;
       deckFeedback={id:item.id,kind:failed.length?"error":"ok",text:`${name} · ${detail} (시연)`,detail};
-    } else deckFeedback={id:item.id,kind:"ok",text:`${name} · ${detail} (시연)`,detail:deckKinds[kind][2] ? "열기 요청 (시연)" : detail};
+    } else {
+      const settings=kind==="app" && target.startsWith("ms-settings:");
+      if(deckKinds[kind][2])detail=settings && demoOpenSettings.has(target) ? "이미 열려 있습니다." : "열기 요청을 보냈습니다.";
+      if(settings)demoOpenSettings.add(target);
+      deckFeedback={id:item.id,kind:"ok",text:`${name} · ${detail} (시연)`,detail};
+    }
   }
   render();notice(deckFeedback.text,deckFeedback.kind);
+  if(deckFeedback.kind==="ok" && (deckKinds[kind][2] || kind==="project")){
+    const result=deckFeedback;
+    setTimeout(()=>{
+      if(deckFeedback!==result)return;
+      deckFeedback=null;
+      render();
+    },2000);
+  }
 }
 function deckTargetMissing({kind,target}) {
   const key=target.toLowerCase();
