@@ -42,6 +42,7 @@ internal sealed class App : Application
         Set("WidgetAmberBrush", "#7E5114", "#F4D49F");
         Set("OnAccentBrush", "#FFFFFF", "#211933");
         Set("SelectionBrush", "#EEE8F8", "#362D48");
+        Set("TraySelectionBrush", "#EAECEF", "#383C41");
         Set("FocusBrush", "#8C70D0", "#A890EE");
         Set("SuccessBrush", "#21674F", "#A2DFC8");
         Set("SuccessFill", "#D8F0E5", "#224239");
@@ -150,11 +151,13 @@ internal sealed class App : Application
         var appearance = store.ReadAppearance();
         using var host = new DesktopTile("DayBox.Panel", panel);
         panel.ConnectDesktop(host, appearance);
-        using var menu = new Forms.ContextMenuStrip();
+        using var trayRenderer = new TrayMenuRenderer();
+        using var menu = new TrayMenu(trayRenderer);
+        using var settingsMenu = new TrayMenu(trayRenderer);
         using var trayIconResource = GetResourceStream(new Uri("/DayBox;component/Assets/daybox.ico", UriKind.Relative)).Stream;
         using var trayIcon = new System.Drawing.Icon(trayIconResource);
         using var tray = new Forms.NotifyIcon { Text = "DayBox", Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
-        var visibility = menu.Items.Add("패널 숨기기");
+        var visibility = menu.AddItem("패널 숨기기", "M3 5h18v14H3z M3 10h18 M9 10v9");
         var pendingReminders = new Queue<Schedule>();
         Schedule? activeReminder = null;
         var reminderCheckedAt = DateTime.Now;
@@ -171,21 +174,20 @@ internal sealed class App : Application
                     ShowAndOpen(() => panel.OpenScheduleFromReminder(schedule.Id, schedule.Start));
             });
         };
-        var editPlacement = menu.Items.Add("위치 및 크기 편집", null, (_, _) => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
-        var resetPlacement = menu.Items.Add("위치·크기 초기화", null, (_, _) => ShowAndOpen(panel.ResetPlacement));
-        var reconnect = menu.Items.Add("바탕화면 다시 연결");
-        reconnect.Click += (_, _) => Reconnect(notify: true);
-        var settings = new Forms.ToolStripMenuItem("설정");
-        settings.DropDownItems.Add("달력 설정", null, (_, _) => ShowAndOpen(panel.OpenSettings));
-        settings.DropDownItems.Add("Deck 설정", null, (_, _) => ShowAndOpen(panel.OpenDeckSettings));
-        settings.DropDownItems.Add("데이터", null, (_, _) => ShowAndOpen(panel.OpenDataSettings));
-        settings.DropDownItems.Add("About DayBox", null, (_, _) => panel.OpenAbout());
-        settings.DropDownItems.Add(new Forms.ToolStripSeparator());
-        var startup = new Forms.ToolStripMenuItem("Windows 로그인 시 시작");
+        var editPlacement = menu.AddItem("위치 및 크기 편집", DayBoxIcons.Move, () => ShowAndOpen(panel.OpenLayoutEditor, cancelLayout: false));
+        var resetPlacement = menu.AddItem("위치·크기 초기화", DayBoxIcons.Refresh, () => ShowAndOpen(panel.ResetPlacement));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var settings = menu.AddItem("설정", DayBoxIcons.Gear);
+        settings.DropDown = settingsMenu;
+        settings.DropDownDirection = Forms.ToolStripDropDownDirection.Left;
+        settingsMenu.AddItem("달력 설정", DayBoxIcons.Calendar, () => ShowAndOpen(panel.OpenSettings));
+        settingsMenu.AddItem("Deck 설정", DayBoxIcons.Grid, () => ShowAndOpen(panel.OpenDeckSettings));
+        settingsMenu.AddItem("데이터", DayBoxIcons.Database, () => ShowAndOpen(panel.OpenDataSettings));
+        settingsMenu.AddItem("About DayBox", DayBoxIcons.Info, () => panel.OpenAbout());
+        settingsMenu.Items.Add(new Forms.ToolStripSeparator());
+        var startup = settingsMenu.AddItem("Windows 로그인 시 시작", DayBoxIcons.Monitor);
         startup.Click += (_, _) => ToggleLoginStartup();
-        settings.DropDownItems.Add(startup);
-        menu.Items.Add(settings);
-        var updateNotice = menu.Items.Add("DayBox 업데이트", null, (_, _) => panel.OpenAbout());
+        var updateNotice = menu.AddItem("DayBox 업데이트", DayBoxIcons.Download, () => panel.OpenAbout());
         updateNotice.Visible = false;
         updates.Changed += () =>
         {
@@ -194,7 +196,12 @@ internal sealed class App : Application
         };
         updates.AutomaticOffer += _ =>
             Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(panel.ShowStartupUpdate));
-        menu.Items.Add("DayBox 종료", null, (_, _) => Shutdown());
+        menu.AddItem("DayBox 종료", DayBoxIcons.Power, Shutdown);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var reconnect = menu.AddItem("바탕화면 연결 대기 · 다시 연결", DayBoxIcons.Refresh);
+        var connectedStatus = menu.AddItem("바탕화면 연결됨", "");
+        connectedStatus.Enabled = false;
+        reconnect.Click += (_, _) => Reconnect(notify: true);
         visibility.Click += (_, _) => TogglePanel();
         tray.DoubleClick += (_, _) => TogglePanel();
         panel.HideRequested += TogglePanel;
@@ -300,8 +307,8 @@ internal sealed class App : Application
             }
             var connected = host.IsConnected;
             editPlacement.Enabled = resetPlacement.Enabled = connected;
-            reconnect.Enabled = !connected;
-            reconnect.Text = connected ? "바탕화면 연결됨" : "바탕화면 연결 대기 · 다시 연결";
+            reconnect.Available = !connected;
+            connectedStatus.Available = connected;
             tray.Text = connected ? "DayBox" : "DayBox · 바탕화면 연결 대기";
         }
 
