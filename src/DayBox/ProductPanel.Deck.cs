@@ -85,6 +85,11 @@ internal partial class ProductPanel
     private void UpdateHomeTimer()
     {
         UpdateHomeTick();
+        UpdateHomeWidgetActivity();
+    }
+
+    private void UpdateHomeWidgetActivity()
+    {
         UpdateResourceSampling();
         UpdateAgentSampling();
         UpdateWeatherSampling();

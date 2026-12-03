@@ -148,15 +148,7 @@ internal partial class ProductPanel
                 HomeCards.Children.Add(controls);
             }
         }
-        UpdateResourceSampling();
-        UpdateAgentSampling();
-        UpdateWeatherSampling();
-        UpdateProcessSampling();
-        UpdateBrightnessWidget();
-        UpdateBatteryWidget();
-        UpdateDeckAudio();
-        UpdateMediaWidget();
-        UpdateHomeAssistantWidget();
+        UpdateHomeWidgetActivity();
     }
 
     private double WidgetAreaWidth => Math.Max(HomeCards.MinWidth,

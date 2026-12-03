@@ -363,7 +363,7 @@ internal partial class ProductPanel : UserControl
         if (page == DeckPage) RenderDeck();
         if (page == HomePage) RenderHome();
         RenderTabStrip();
-        UpdateHomeTimer();
+        if (page != HomePage) UpdateHomeTimer();
     }
 
     private void UpdateTabHighlights()
