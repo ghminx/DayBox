@@ -20,13 +20,15 @@ namespace DayBox;
 internal sealed class ProcessWidget : Border
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer actionStatusTimer = new();
     private readonly StackPanel rows = new();
     private readonly TextBlock summary = Label("측정 중…", 11, "MutedBrush");
     private readonly TextBlock status = CalendarDialogs.ErrorText();
     private readonly (RadioButton Button, TextBlock Heading, TextBlock Usage) cpuHeading = SortButton("CPU", selected: true);
     private readonly (RadioButton Button, TextBlock Heading, TextBlock Usage) memoryHeading = SortButton("메모리", selected: false);
+    // 공통 입력 템플릿의 테두리와 스크롤 영역에 중복 적용되는 가로 여백 보정
     private readonly TextBox search = new() { FontSize = 12, MinHeight = 30,
-        Padding = new Thickness(27, 3, 30, 3), VerticalContentAlignment = VerticalAlignment.Center };
+        Padding = new Thickness(12.5, 3, 15, 3), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly Dictionary<string, (string? Name, string? Publisher, ImageSource? Icon)> appPresentation = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> rowButtons = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase);
@@ -59,6 +61,7 @@ internal sealed class ProcessWidget : Border
         DockPanel.SetDock(header, Dock.Top);
         content.Children.Add(header);
         status.FontSize = 11;
+        status.Margin = new Thickness(0, 5, 0, 0);
         status.Visibility = Visibility.Collapsed;
         DockPanel.SetDock(status, Dock.Bottom);
         content.Children.Add(status);
@@ -79,6 +82,12 @@ internal sealed class ProcessWidget : Border
             scroll.ScrollToTop();
         };
         timer.Tick += async (_, _) => await RefreshAsync();
+        actionStatusTimer.Tick += (_, _) =>
+        {
+            actionStatusTimer.Stop();
+            status.Text = "";
+            status.Visibility = Visibility.Collapsed;
+        };
         SizeChanged += (_, e) =>
         {
             if ((e.PreviousSize.Width < 320) == (e.NewSize.Width < 320) &&
@@ -348,11 +357,21 @@ internal sealed class ProcessWidget : Border
                 ProcessActionResult.NoWindow => "닫을 창 없음",
                 _ => "Windows 권한으로 처리할 수 없음"
             }} {group.Count()}개");
-            status.Text = $"{name} · {string.Join(" · ", parts)}";
-            status.Visibility = Visibility.Visible;
+            ShowActionStatus($"{name} · {string.Join(" · ", parts)}",
+                results.Any(result => result is not (ProcessActionResult.Requested or ProcessActionResult.Exited)));
         }
         finally { operating = false; }
         await RefreshAsync();
+    }
+
+    private void ShowActionStatus(string message, bool error)
+    {
+        actionStatusTimer.Stop();
+        status.Text = message;
+        status.SetResourceReference(TextBlock.ForegroundProperty, error ? "ErrorBrush" : "MutedBrush");
+        status.Visibility = Visibility.Visible;
+        actionStatusTimer.Interval = TimeSpan.FromSeconds(error ? 7 : 4);
+        actionStatusTimer.Start();
     }
 
     private static (RadioButton Button, TextBlock Heading, TextBlock Usage) SortButton(string label, bool selected)

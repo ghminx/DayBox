@@ -212,6 +212,7 @@ let processQuery = "";
 const expandedProcesses = new Set();
 const endedProcesses = new Set();
 let processMessage = "";
+let processMessageTimer;
 const widgetColumns = {wide:6,narrow:3};
 const widgetEdges = {n:"위",s:"아래",w:"왼쪽",e:"오른쪽",nw:"왼쪽 위",ne:"오른쪽 위",sw:"왼쪽 아래",se:"오른쪽 아래"};
 const widgetRow = 32, widgetGap = 8, maxWidgetRows = 640;
@@ -1040,6 +1041,12 @@ function changeProcessDemo(selection, force) {
   const targets = selection.entries.filter(entry=>force || entry.hasWindow);
   for (const target of targets) endedProcesses.add(target.pid);
   processMessage = `${selection.name} · ${force ? "종료" : "닫기"} ${targets.length}개 (시연)`;
+  clearTimeout(processMessageTimer);
+  processMessageTimer = setTimeout(()=>{
+    processMessage="";
+    const message=canvas.querySelector(".process-message");
+    if(message){message.textContent="";message.hidden=true;}
+  },4000);
   render();
 }
 function renderHome() {
@@ -3928,7 +3935,7 @@ const actions={
   "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
     state=defaults();restoreLayout(null);editing=false;beforeEdit=null;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
-    expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";processQuery="";
+    expandedProcesses.clear();endedProcesses.clear();clearTimeout(processMessageTimer);processMessage="";processSort="cpu";processQuery="";
     brightnessDisplays=clone(brightnessExamples);
     mediaDemoState="paused";
     mediaTrackIndex=0;mediaElapsed=84;

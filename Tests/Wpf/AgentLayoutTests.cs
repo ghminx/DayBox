@@ -52,6 +52,24 @@ internal static class AgentLayoutTests
         widget.Arrange(new Rect(size));
         var search = Elements(widget).OfType<TextBox>().Single();
         var rows = (Panel)Field(widget, "rows").GetValue(widget)!;
+        var searchRow = (Grid)search.Parent;
+        var hint = searchRow.Children.OfType<TextBlock>().Single();
+        var searchIcon = searchRow.Children.OfType<System.Windows.Shapes.Path>().Single();
+        foreach (var width in new[] { 690, 276 })
+        {
+            var available = new Size(width, 192);
+            search.Clear();
+            widget.Measure(available);
+            widget.Arrange(new Rect(available));
+            var hintX = hint.TranslatePoint(new Point(), searchRow).X;
+            var iconRight = searchIcon.TranslatePoint(new Point(searchIcon.ActualWidth, 0), searchRow).X;
+            search.Text = "chrome";
+            widget.Measure(available);
+            widget.Arrange(new Rect(available));
+            var textX = search.TranslatePoint(search.GetRectFromCharacterIndex(0).TopLeft, searchRow).X;
+            Check(Math.Abs(textX - hintX) <= 1 && textX - iconRight is >= 4 and <= 8, $"폭 {width}에서 검색어와 안내 문구 위치 정렬");
+        }
+        search.Clear();
         var usage = Create("PcResourceSnapshot", 14d, 42UL, 100UL, Array.CreateInstance(TypeOf("GraphicsUsage"), 0));
         Call(widget, "ShowUsage", usage);
         Call(widget, "RenderRows");
@@ -72,6 +90,20 @@ internal static class AgentLayoutTests
         var clear = Elements(widget).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "검색 지우기");
         clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(search.Text.Length == 0 && rows.Children.Count == 2, "검색 지우기로 전체 목록 복원");
+        Call(widget, "ShowActionStatus", "시험 앱 · 종료 요청 1개", false);
+        var status = (TextBlock)Field(widget, "status").GetValue(widget)!;
+        var statusTimer = (DispatcherTimer)Field(widget, "actionStatusTimer").GetValue(widget)!;
+        Check(status.Visibility == Visibility.Visible && statusTimer.Interval == TimeSpan.FromSeconds(4), "종료 요청 안내 표시");
+        var frame = new DispatcherFrame();
+        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        statusTimer.Tick += (_, _) => frame.Continue = false;
+        statusTimer.Interval = TimeSpan.FromMilliseconds(20);
+        timeout.Start();
+        Dispatcher.PushFrame(frame);
+        timeout.Stop();
+        Check(status.Visibility == Visibility.Collapsed && status.Text.Length == 0 && !statusTimer.IsEnabled,
+            "종료 요청 안내 자동 숨김");
         Console.WriteLine("PASS WPF 프로세스 이름·게시자·실행 파일·PID 검색, PID 작업 범위, 전체 사용률과 검색 지우기");
 
         string[] Buttons() => Elements(rows).OfType<Button>().Select(AutomationProperties.GetName).ToArray();
