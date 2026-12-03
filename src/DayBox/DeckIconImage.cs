@@ -13,8 +13,10 @@ namespace DayBox;
 internal static class DeckIconImage
 {
     public const string Automatic = "app-icon:";
+    internal const string WindowsTerminalAppId = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
     private const string Prefix = "data:image/png;base64,";
     private const int IconPixels = 128;
+    private static readonly Lazy<string> TerminalAliasIcon = new(() => FromInstalledApp(WindowsTerminalAppId));
 
     public static bool IsAutomatic(string value) => value.StartsWith(Automatic, StringComparison.Ordinal);
 
@@ -32,7 +34,12 @@ internal static class DeckIconImage
         return Encode(source);
     }
 
-    public static string FromProgram(string path) => DeckTarget.TryInstalledApp(path, out var appId) ? FromInstalledApp(appId) :
+    internal static bool IsWindowsTerminalAlias(string path) =>
+        string.Equals(Path.GetFileName(path), "wt.exe", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetDirectoryName(path)?.EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase) == true;
+
+    public static string FromProgram(string path) => IsWindowsTerminalAlias(path) ? TerminalAliasIcon.Value :
+        DeckTarget.TryInstalledApp(path, out var appId) ? FromInstalledApp(appId) :
         File.Exists(path) ? FromShellItem(path) : Automatic;
 
     internal static string FromInstalledApp(string appId) => FromShellItem(@"shell:AppsFolder\" + appId);
@@ -45,6 +52,7 @@ internal static class DeckIconImage
 
     internal static BitmapSource? ReadAppListIcon(string path)
     {
+        if (IsWindowsTerminalAlias(path)) return Read(TerminalAliasIcon.Value);
         if (!DeckTarget.TryInstalledApp(path, out _) && !File.Exists(path)) return null;
         try { return ReadShellIcon(path, 32); }
         catch (Exception ex) when (IsImageError(ex)) { return null; }

@@ -83,10 +83,13 @@ internal static class DeckDialogs
 
     internal static FrameworkElement Icon(DeckEntry entry, int size, bool tile = false)
     {
-        var option = Icons.FirstOrDefault(icon => icon.Value == entry.Icon) ?? Icons.First(icon => icon.Value == "app");
+        var terminal = entry.Action == DeckAction.App && DeckIconImage.IsAutomatic(entry.Icon) && DeckIconImage.IsWindowsTerminalAlias(entry.Target);
+        var imageKey = terminal ? DeckIconImage.FromProgram(entry.Target) : entry.Icon;
+        var fallback = terminal ? "terminal" : "app";
+        var option = Icons.FirstOrDefault(icon => icon.Value == imageKey) ?? Icons.First(icon => icon.Value == fallback);
         var border = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(8) };
         if (!tile) border.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        if (DeckIconImage.Read(entry.Icon) is { } image)
+        if (DeckIconImage.Read(imageKey) is { } image)
         {
             border.Child = new Image { Source = image, Margin = new Thickness(3), Stretch = Stretch.Uniform };
             return border;
@@ -148,7 +151,9 @@ internal static class DeckDialogs
         Button? saveButton = null;
         var selectedColor = entry?.Color ?? Colors[0].Value;
         var customColor = new DayBoxColorField(selectedColor, "AccentBrush") { Width = 36 };
-        var hex = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold, Margin = new Thickness(8, 0, 0, 0) };
+        var hex = CalendarDialogs.Input(selectedColor, 34);
+        hex.Margin = new Thickness(5, 0, 0, 0);
+        var syncingColor = false;
         var iconButtons = new Dictionary<string, Button>();
         var colorButtons = new Dictionary<string, Button>();
         var automaticButton = new Button
@@ -295,20 +300,29 @@ internal static class DeckDialogs
         foreach (var option in Colors)
         {
             var swatch = new Border { Width = 19, Height = 19, CornerRadius = new CornerRadius(4), Background = ProductPanel.BrushFrom(option.Value) };
-            var button = AppearanceButton(option.Label, swatch, () => { selectedColor = option.Value; RefreshAppearance(); });
+            var button = AppearanceButton(option.Label, swatch, () => SetTileColor(option.Value, updateText: true));
             button.MinWidth = button.MinHeight = button.Width = button.Height = 22;
             button.Margin = new Thickness(0, 0, 0, 4);
             colorButtons.Add(option.Value, button);
             colorGrid.Children.Add(button);
         }
         AutomationProperties.SetName(customColor, "사용자 지정 색상");
-        var customColorRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var customColorRow = new DockPanel();
+        DockPanel.SetDock(customColor, Dock.Left);
         customColorRow.Children.Add(customColor);
         customColorRow.Children.Add(hex);
-        customColor.ColorChanged += (_, _) => { selectedColor = customColor.Value!; RefreshAppearance(); };
+        customColor.ColorChanged += (_, _) =>
+        {
+            if (!syncingColor && customColor.Value is { } code) SetTileColor(code, updateText: true);
+        };
+        hex.TextChanged += (_, _) =>
+        {
+            if (!syncingColor && DayBoxColorField.NormalizeCode(hex.Text) is { } code) SetTileColor(code, updateText: false);
+        };
         var colorField = new StackPanel();
         colorField.Children.Add(colorGrid);
         CalendarDialogs.AddField(colorField, "사용자 지정 색상", customColorRow);
+        AutomationProperties.SetName(hex, "사용자 지정 색상 코드");
         previewBox.SetResourceReference(FrameworkElement.StyleProperty, "PanelCard");
         var previewColumn = new StackPanel();
         var previewCard = Section("버튼 미리보기", previewBox, raised: true);
@@ -342,6 +356,12 @@ internal static class DeckDialogs
             var destination = targetRow.Visibility == Visibility.Visible ? target.Text.Trim() : "";
             var invalid = title.Length == 0 ? "버튼 이름을 입력하세요." : DeckRunner.ValidateTarget(currentAction, destination);
             if (invalid is not null) { error.Text = invalid; Keyboard.Focus(title.Length == 0 ? name : DeckRunner.HasPath(currentAction) ? browse : target); return; }
+            if (DayBoxColorField.NormalizeCode(hex.Text) is not { } tileColor)
+            {
+                error.Text = DayBoxColorField.InvalidCodeMessage;
+                Keyboard.Focus(hex);
+                return;
+            }
             if (currentAction == DeckAction.Project && targets.Count < 2)
             {
                 error.Text = "프로젝트 런처에 대상을 두 개 이상 추가하세요.";
@@ -349,7 +369,7 @@ internal static class DeckDialogs
                 return;
             }
             result = new DeckEntry(entry?.Id ?? 0, title, currentAction, destination, selectedIcon,
-                selectedColor, favorite.IsChecked == true, currentAction == DeckAction.Project ? targets.ToArray() : null);
+                tileColor, favorite.IsChecked == true, currentAction == DeckAction.Project ? targets.ToArray() : null);
             window.DialogResult = true;
         });
         saveButton = (Button)actions.Children[1];
@@ -392,6 +412,17 @@ internal static class DeckDialogs
             RefreshAppearance();
         }
 
+        void SetTileColor(string code, bool updateText)
+        {
+            selectedColor = code;
+            syncingColor = true;
+            if (customColor.Value != code) customColor.Value = code;
+            if (updateText) hex.Text = code;
+            syncingColor = false;
+            if (error.Text == DayBoxColorField.InvalidCodeMessage) error.Text = "";
+            RefreshAppearance();
+        }
+
         void RefreshAppearance()
         {
             var automatic = DeckIconImage.IsAutomatic(selectedIcon);
@@ -405,12 +436,10 @@ internal static class DeckDialogs
             if (saveButton is not null) saveButton.IsEnabled = !readingIcon;
             foreach (var (key, button) in iconButtons) Highlight(button, key == selectedIcon);
             foreach (var (key, button) in colorButtons) Highlight(button, string.Equals(key, selectedColor, StringComparison.OrdinalIgnoreCase));
-            if (customColor.Value != selectedColor) customColor.Value = selectedColor;
-            hex.Text = selectedColor;
             preview.Children.Clear();
             previewBox.Background = TileFill(selectedColor);
             previewBox.BorderBrush = TileTint(selectedColor, "OutlineBrush", .30);
-            var sample = new DeckEntry(0, name.Text.Trim(), currentAction, "", selectedIcon, selectedColor, false);
+            var sample = new DeckEntry(0, name.Text.Trim(), currentAction, target.Text.Trim(), selectedIcon, selectedColor, false);
             preview.Children.Add(Icon(sample, 31, tile: true));
             preview.Children.Add(new TextBlock { Text = sample.Name.Length == 0 ? "버튼 이름" : sample.Name, FontWeight = FontWeights.Bold,
                 Margin = new Thickness(0, 7, 0, 3), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
@@ -718,7 +747,7 @@ internal static class DeckDialogs
         WindowsTool? selected = null;
         var tools = WindowsTools.Where(tool => File.Exists(tool.Executable)).ToList();
         if (FindWindowsTerminal() is { } terminal)
-            tools.Add(new("Windows Terminal", terminal, "terminal", PackageId: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"));
+            tools.Add(new("Windows Terminal", terminal, "terminal", PackageId: DeckIconImage.WindowsTerminalAppId));
         var build = Environment.OSVersion.Version.Build;
         var settingsTools = DeckWindowsSettings.Pages.Where(page => page.IsAvailableOn(build)).Select(page =>
             new WindowsTool(page.Label, page.Target, "monitor", page.Description,

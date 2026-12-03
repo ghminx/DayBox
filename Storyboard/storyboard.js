@@ -1002,11 +1002,13 @@ function renderDeckSettings() {
 function settingsChoice(key,label,values,value,glyph) {
   return choiceField(`calendar-${key}`,label,Object.entries(values).map(([entry,text])=>[entry,text,glyph]),String(value),key);
 }
-function colorField(label,name,value) {
+function colorField(label,name,value,pickerAction) {
   const key=`hex-${name}`;
   return `<div class="field hex-field"><label for="${key}"><span>${label}</span></label><div class="hex-control">
-    <input type="color" class="hex-swatch" value="${value}" aria-label="${label} 팔레트">
-    <input type="text" id="${key}" name="${name}" value="${value}" inputmode="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required data-hex-color spellcheck="false">
+    ${pickerAction
+      ? `<button type="button" class="deck-color-swatch" data-action="${pickerAction}" style="--swatch:${value}" aria-label="색상 선택" aria-haspopup="dialog"></button>`
+      : `<input type="color" class="hex-swatch" value="${value}" aria-label="${label} 팔레트">`}
+    <input type="text" id="${key}" name="${name}" value="${value}" inputmode="text" ${pickerAction ? 'pattern="\\s*#?[0-9A-Fa-f]{6}\\s*"' : 'maxlength="7" pattern="#[0-9A-Fa-f]{6}"'} required data-hex-color spellcheck="false">
   </div></div>`;
 }
 function choiceField(key,label,items,value,name) {
@@ -2403,12 +2405,13 @@ function editDeckItem(item) {
         <section class="tile-preview"><h3>버튼 미리보기</h3><div id="tile-preview" inert></div></section>
         <section class="deck-appearance-section deck-color-fields" aria-labelledby="deck-color-heading"><h3 id="deck-color-heading">타일 색상</h3>
           <div class="swatch-picker">${Object.entries(tileColors).map(([hex,label])=>`<button type="button" class="swatch" style="--swatch:${hex}" data-action="choose-color" data-choice="${hex}" aria-label="${label}" title="${label}" aria-pressed="false"></button>`).join("")}</div>
-          ${colorField("사용자 지정 색상","color",color(item?.color ?? Object.keys(tileColors)[0]))}</section>
+          ${colorField("사용자 지정 색상","color",color(item?.color ?? Object.keys(tileColors)[0]),"open-deck-color")}</section>
       </div>
     </div>
     ${check("홈 즐겨찾기","favorite",item?.favorite)}
     <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")} 저장</button></div>
-  </form><dialog id="deck-target-picker" class="app-dialog deck-target-picker" aria-labelledby="deck-picker-title"></dialog>`,data=>{
+  </form><dialog id="deck-target-picker" class="app-dialog deck-target-picker" aria-labelledby="deck-picker-title"></dialog>
+  <dialog id="deck-color-picker" class="app-dialog deck-color-picker" aria-labelledby="deck-color-title"></dialog>`,data=>{
     const name=data.get("name").trim();
     const kind=data.get("kind");
     const target=deckKinds[kind][2] ? data.get("target").trim() : "";
@@ -2426,7 +2429,7 @@ function editDeckItem(item) {
     if(kind==="project" && (targets.length<2 || targets.some(entry=>!entry.target||(entry.kind==="url"&&!/^https?:\/\/[^/\s]+/i.test(entry.target))))){notice("프로젝트 대상 두 개 이상과 웹 주소 형식을 확인하세요.","error");return;}
     const delta=Number(data.get("delta"));
     if(kind==="volume" && (!Number.isInteger(delta)||delta===0||Math.abs(delta)>100)){notice("볼륨 변화량은 0이 아닌 -100~100 사이의 정수를 입력하세요.","error");return;}
-    const next={id:item?.id||id(),name,kind,target,icon:data.get("icon"),image:data.get("image"),color:data.get("color"),favorite:data.has("favorite"),missing:/\\missing\\/i.test(target)};
+    const next={id:item?.id||id(),name,kind,target,icon:data.get("icon"),image:data.get("image"),color:normalizeDeckColor(data.get("color")),favorite:data.has("favorite"),missing:/\\missing\\/i.test(target)};
     if(kind==="app" && data.get("autoIcon")==="true")next.autoIcon=true;
     if(kind==="project") next.targets=targets;
     if(kind==="volume") next.delta=delta;
@@ -2455,6 +2458,65 @@ function deckEditorError(message) {
   const error=$("deck-target-error");
   error.textContent=message;
   error.hidden=!message;
+}
+
+function normalizeDeckColor(text) {
+  const trimmed=text.trim();
+  const value=trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  return isColor(value) ? value.toUpperCase() : null;
+}
+
+function openDeckColorPicker() {
+  const fieldColor=$("deck-form").elements.color;
+  const initial=normalizeDeckColor(fieldColor.value) ?? fieldColor.dataset.lastValid;
+  const picker=$("deck-color-picker");
+  picker.innerHTML=`<div class="dialog-content">
+    <header class="dialog-head"><h2 id="deck-color-title">색상 선택</h2>${iconButton("닫기","close-deck-color","x")}</header>
+    <form novalidate>
+      <div class="deck-color-preview" aria-hidden="true"></div>
+      ${field("색상 코드",`<input name="hex" value="${initial}" spellcheck="false" autocomplete="off" aria-describedby="deck-color-error" autofocus>`)}
+      ${["빨강","초록","파랑"].map((label,index)=>field(label,
+        `<input type="range" name="channel-${index}" min="0" max="255" step="1">`)).join("")}
+      <p id="deck-color-error" class="event-error" role="alert" hidden></p>
+      <div class="dialog-actions">${button("취소","close-deck-color","x")}
+        <button type="submit" class="action-button">${icon("check")} 색상 적용</button></div>
+    </form></div>`;
+  const form=picker.querySelector("form");
+  const hex=form.elements.hex;
+  const channels=Array.from(form.querySelectorAll('input[type="range"]'));
+  const preview=form.querySelector(".deck-color-preview");
+  const error=$("deck-color-error");
+
+  function update(value) {
+    preview.style.backgroundColor=value;
+    channels.forEach((channel,index)=>{channel.value=parseInt(value.slice(1+2*index,3+2*index),16);});
+    error.hidden=true;
+    hex.removeAttribute("aria-invalid");
+  }
+  update(initial);
+  form.addEventListener("input", event=>{
+    if(channels.includes(event.target))
+      hex.value="#"+channels.map(channel=>Number(channel.value).toString(16).padStart(2,"0")).join("").toUpperCase();
+    const value=normalizeDeckColor(hex.value);
+    if(value)update(value);
+  });
+  form.addEventListener("submit", event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    const value=normalizeDeckColor(hex.value);
+    if(!value){
+      error.textContent="색상 코드를 #RRGGBB 형식으로 입력하세요.";
+      error.hidden=false;
+      hex.setAttribute("aria-invalid","true");
+      hex.focus();
+      return;
+    }
+    fieldColor.value=value;
+    updateTilePreview();
+    picker.close();
+  });
+  picker.showModal();
+  hex.select();
 }
 function updateDeckTargetDisplay() {
   const label=$("deck-selected-target");
@@ -2533,6 +2595,9 @@ function updateTilePreview() {
   if(!form)return;
   updateDeckTargetDisplay();
   const {name,kind,icon,color,image,autoIcon}=form.elements;
+  const tileColor=normalizeDeckColor(color.value) ?? color.dataset.lastValid;
+  color.dataset.lastValid=tileColor;
+  form.querySelector(".deck-color-swatch").style.setProperty("--swatch",tileColor);
   const app=kind.value==="app", automatic=app && autoIcon.value==="true" && !image.value;
   const target=form.elements.target?.value ?? "";
   const programOptions=$("deck-program-icon");
@@ -2540,9 +2605,9 @@ function updateTilePreview() {
   programOptions.querySelector("button").setAttribute("aria-pressed",String(automatic));
   $("program-icon-status").textContent=automatic ? (programIcon(target) ? "선택한 프로그램의 아이콘 · 시연" :
     target.trim() ? "아이콘을 읽을 수 없어 DayBox 기본 아이콘을 표시합니다 · 시연" : "프로그램을 고르면 아이콘을 미리 볼 수 있습니다.") : "";
-  $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,target,icon:icon.value,color:color.value,image:image.value,autoIcon:automatic},"tile-preview");
+  $("tile-preview").innerHTML=renderLaunchTile({id:"preview",name:name.value||"버튼 이름",kind:kind.value,target,icon:icon.value,color:tileColor,image:image.value,autoIcon:automatic},"tile-preview");
   form.querySelectorAll("[data-action=choose-icon]").forEach(option=>option.setAttribute("aria-pressed",String(!automatic&&!image.value&&option.dataset.choice===icon.value)));
-  form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice.toLowerCase()===color.value.toLowerCase())));
+  form.querySelectorAll("[data-action=choose-color]").forEach(option=>option.setAttribute("aria-pressed",String(option.dataset.choice.toUpperCase()===tileColor)));
 }
 function updateDeckKind(value) {
   const form=$("deck-form");
@@ -3607,6 +3672,8 @@ const actions={
   },
   "open-deck-target":openDeckTargetPicker,
   "close-deck-target":()=>$("deck-target-picker").close(),
+  "open-deck-color":openDeckColorPicker,
+  "close-deck-color":()=>$("deck-color-picker").close(),
   "select-deck-target":({targetIndex})=>selectDeckTarget(Number(targetIndex)),
   "browse-deck-app":()=>$("deck-native-app").click(),
   "choose-icon":({choice})=>{const form=$("deck-form");form.elements.icon.value=choice;form.elements.autoIcon.value="false";delete form.elements.icon.dataset.suggested;form.elements.image.value="";$("deck-image").value="";updateTilePreview();},
@@ -3796,8 +3863,12 @@ document.addEventListener("input",event=>{
     return;
   }
   if(event.target.matches("[data-hex-color]")){
-    if(!isColor(event.target.value))return;
-    event.target.previousElementSibling.value=event.target.value;
+    if(event.target.closest("#deck-form")){
+      if(!normalizeDeckColor(event.target.value))return;
+    }else{
+      if(!isColor(event.target.value))return;
+      event.target.previousElementSibling.value=event.target.value;
+    }
   }
   if(scene==="settings"&&canvas.contains(event.target))updatePrefs(event.target);
   if(event.target.closest("#deck-form")&&["name","color"].includes(event.target.name))updateTilePreview();

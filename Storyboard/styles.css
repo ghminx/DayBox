@@ -622,6 +622,12 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .icon-picker .icon-button{width:32px;height:32px}
 .swatch-picker{display:grid;grid-template-columns:repeat(5,22px);gap:5px;margin-bottom:6px}
 .deck-color-fields .hex-field{width:100%;min-width:0}
+.hex-control .deck-color-swatch{position:absolute;inset:50% auto auto 3px;width:28px;height:28px;min-height:0;padding:0;transform:translateY(-50%);display:grid;place-items:center;border:1px solid var(--outline);border-radius:7px;background:var(--raised);cursor:pointer}
+.deck-color-swatch::before{content:"";width:16px;height:16px;border-radius:4px;background:var(--swatch)}
+.deck-color-picker.app-dialog{width:min(380px,calc(100vw - 24px))}
+.deck-color-picker .dialog-head{padding-bottom:12px;border-bottom:1px solid var(--outline);align-items:center}
+.deck-color-preview{height:38px;border-radius:7px}
+.deck-color-picker .event-error{margin:0;font-size:12px}
 .image-tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .image-tools{margin-top:7px}
 .icon-picker .icon-button[aria-pressed=true],.swatch[aria-pressed=true]{outline:2px solid var(--focus);outline-offset:1px}
