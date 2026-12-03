@@ -558,8 +558,7 @@ internal sealed partial class HomeAssistantWidget : Border
             if (editorGesture is null) DrawCards(editing.Cards);
             return;
         }
-        var selected = selection.Select(tile => (tile, entity: entities.GetValueOrDefault(tile.EntityId) ??
-            new HomeAssistantEntity(tile.EntityId, "unavailable", default))).ToArray();
+        var selected = selection.Select(tile => (tile, entity: Entity(tile.EntityId))).ToArray();
         var key = JsonSerializer.Serialize(new { wide, available, savedCards, selected = selected.Select(item => new
         {
             item.tile, item.entity.State, attributes = item.entity.Attributes.ValueKind == JsonValueKind.Object ? item.entity.Attributes.GetRawText() : null,
@@ -584,13 +583,11 @@ internal sealed partial class HomeAssistantWidget : Border
 
     private sealed record ClimateReadings(string? Temperature, string? Humidity, string? TemperatureSensor, string? HumiditySensor);
 
-    private static UniformGrid ClimateMetrics(ClimateReadings readings, bool showMissing = false)
+    private static UniformGrid ClimateMetrics(ClimateReadings readings)
     {
         var metrics = PairedPanel(195);
-        if (readings.Temperature is not null || showMissing)
-            metrics.Children.Add(MetricCell("현재 온도", readings.Temperature ?? "—", ThermometerIcon, "WidgetAmberBrush"));
-        if (readings.Humidity is not null || showMissing)
-            metrics.Children.Add(MetricCell("현재 습도", readings.Humidity ?? "—", HumidityIcon, "WidgetSkyBrush"));
+        metrics.Children.Add(MetricCell("현재 온도", readings.Temperature ?? "—", ThermometerIcon, "WidgetAmberBrush"));
+        metrics.Children.Add(MetricCell("현재 습도", readings.Humidity ?? "—", HumidityIcon, "WidgetSkyBrush"));
         return metrics;
     }
 

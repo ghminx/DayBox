@@ -389,7 +389,7 @@ internal sealed partial class HomeAssistantWidget
                 line.Children.Add(Label(card.Anchor is null && card.Parts.Length == 1 ? State(entity) : $"{label} · {State(entity)}", true));
                 return ControlSurface(line);
             case HomeAssistantPartKind.Readings:
-                return ClimateMetrics(ReadClimate(entity), true);
+                return ClimateMetrics(ReadClimate(entity));
             case HomeAssistantPartKind.Mode:
                 return ChoiceOrState(entity, label, "mode", entity.State, entity.Options("hvac_modes").Where(mode => mode != "off").ToArray(), enabled && powered, actionHeight);
             case HomeAssistantPartKind.Fan:
