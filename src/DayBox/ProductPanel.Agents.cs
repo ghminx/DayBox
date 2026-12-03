@@ -122,7 +122,7 @@ internal partial class ProductPanel
                 AgentReading? claudeReading = null;
                 if (codex is not null)
                 {
-                    try { codexReading = await CodexUsageReader.ReadAsync(codex, sessions, sessions, token).ConfigureAwait(false); }
+                    try { codexReading = await CodexUsageReader.ReadAsync(codex, sessions, token).ConfigureAwait(false); }
                     catch (Exception ex) when (ex is IOException or JsonException or Win32Exception or InvalidOperationException or UnauthorizedAccessException)
                     { codexReading = new([], [], null, "Codex 조회 불가"); }
                 }
@@ -517,7 +517,7 @@ internal partial class ProductPanel
         }
     }
 
-    private static void OpenAgent(string? executable, AgentSession? session, bool claude)
+    private static void OpenAgent(string? executable, AgentSession session, bool claude)
     {
         try
         {

@@ -37,21 +37,18 @@ internal static class AgentExecutables
         using var process = Process.Start(new ProcessStartInfo(CodexDesktopLink(sessionId).AbsoluteUri) { UseShellExecute = true });
     }
 
-    public static void Open(string executable, AgentSession? session, bool claude)
+    public static void Open(string executable, AgentSession session, bool claude)
     {
-        if (session is not null && (!Path.IsPathFullyQualified(session.Folder) || !Directory.Exists(session.Folder)))
+        if (!Path.IsPathFullyQualified(session.Folder) || !Directory.Exists(session.Folder))
             throw new InvalidOperationException("세션의 작업 폴더를 찾을 수 없습니다.");
         var start = new ProcessStartInfo(executable) { UseShellExecute = true };
         // 데스크톱 패키지에 포함된 CLI는 독립 실행용 데몬 구성요소 없이 배포됨
         if (!claude && IsCodexDesktopExecutable(executable)) start.ArgumentList.Add("--no-daemon");
-        if (session is not null)
-        {
-            if (!Guid.TryParseExact(session.Id, "D", out var id))
-                throw new InvalidOperationException("올바른 세션 ID를 확인할 수 없습니다.");
-            start.WorkingDirectory = session.Folder;
-            start.ArgumentList.Add(claude ? "--resume" : "resume");
-            start.ArgumentList.Add(id.ToString());
-        }
+        if (!Guid.TryParseExact(session.Id, "D", out var id))
+            throw new InvalidOperationException("올바른 세션 ID를 확인할 수 없습니다.");
+        start.WorkingDirectory = session.Folder;
+        start.ArgumentList.Add(claude ? "--resume" : "resume");
+        start.ArgumentList.Add(id.ToString());
         using var process = Process.Start(start);
     }
 

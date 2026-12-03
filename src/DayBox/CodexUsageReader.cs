@@ -10,7 +10,7 @@ namespace DayBox;
 
 internal static class CodexUsageReader
 {
-    public static async Task<AgentReading> ReadAsync(string executable, bool showSessions, bool showCompleted, CancellationToken cancellation)
+    public static async Task<AgentReading> ReadAsync(string executable, bool showSessions, CancellationToken cancellation)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
@@ -57,15 +57,12 @@ internal static class CodexUsageReader
                 var threads = await ReadResponse(threadRequest);
                 sessions = AgentWidgetData.CodexSessions(threads);
                 if (threads.ValueKind == JsonValueKind.Undefined) notice = "세션 조회 불가";
-                if (showCompleted)
+                phase = "응답 완료 조회";
+                for (var index = 0; index < Math.Min(4, sessions.Length); index++)
                 {
-                    phase = "응답 완료 조회";
-                    for (var index = 0; index < Math.Min(4, sessions.Length); index++)
-                    {
-                        var session = sessions[index];
-                        var turns = await Request("thread/turns/list", new { threadId = session.Id, limit = 4, itemsView = "notLoaded" });
-                        sessions[index] = session with { CompletedAt = AgentWidgetData.CodexCompleted(turns) };
-                    }
+                    var session = sessions[index];
+                    var turns = await Request("thread/turns/list", new { threadId = session.Id, limit = 4, itemsView = "notLoaded" });
+                    sessions[index] = session with { CompletedAt = AgentWidgetData.CodexCompleted(turns) };
                 }
             }
             return new(limits, sessions, measuredAt, notice);
