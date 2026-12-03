@@ -2066,10 +2066,16 @@ function showHaLocalThingsRegistration() {
 }
 
 function showHaMiniBig(message = "") {
+  const bridge = state.prefs.haDemoBluetoothBridge === true;
   modal("미니빅 연결하기","",`<div class="fields">
     <div class="ha-setup-step"><p>Marketplace에서 MiniBig을 설치하세요. 재시작 안내가 나오면 Home Assistant를 재시작하세요.</p>
       ${button("설치 페이지 열기","ha-minibig-install","download","quiet-button")}</div>
-    <div class="ha-setup-step"><p>Home Assistant에서 사용할 Bluetooth 어댑터 또는 프록시를 연결한 뒤, 발견된 푸시미니를 선택하세요.</p>
+    <div class="ha-setup-step"><p>이 PC의 Bluetooth를 쓰려면 브리지를 설치하세요. Home Assistant에 이미 Bluetooth가 연결돼 있으면 다음 단계로 넘어가세요.</p>
+      ${bridge ? `<p>브리지가 실행 중입니다. Home Assistant의 ESPHome에서 등록하고 암호화 키를 붙여넣으세요.</p>
+        ${button("ESPHome 연결 열기","ha-minibig-esphome","external","quiet-button")}
+        ${button("암호화 키 복사","ha-minibig-bridge-key",null,"quiet-button")}` :
+        button("Bluetooth 브리지 설치 및 실행","ha-minibig-bridge-install","download","quiet-button")}</div>
+    <div class="ha-setup-step"><p>Bluetooth 연결 후 발견된 푸시미니를 선택하세요.</p>
       ${button("기기 등록 열기","ha-minibig-register","plus","quiet-button")}</div></div>
     ${message ? feedback({text:message}) : ""}
     <div class="dialog-actions">${button("취소","close-dialog","x")}${button("기기 목록 갱신","ha-device-return","reset","action-button")}</div>`,
@@ -3562,6 +3568,13 @@ const actions={
     persist();
     showHaMiniBig("설치가 완료됐습니다. 기기 등록을 진행하세요.");
   },
+  "ha-minibig-bridge-install":()=>{
+    state.prefs.haDemoBluetoothBridge = true;
+    persist();
+    showHaMiniBig("브리지를 설치했습니다. 이제 Home Assistant에서 ESPHome으로 등록하세요.");
+  },
+  "ha-minibig-bridge-key":()=>showHaMiniBig("예시 암호화 키 복사"),
+  "ha-minibig-esphome":()=>showHaMiniBig("Home Assistant의 ESPHome 등록 화면 열기"),
   "ha-minibig-register":showHaMiniBigRegistration,
   "ha-minibig-registered":()=>{
     state.prefs.haDemoMiniBigRegistered = true;

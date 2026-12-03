@@ -17,19 +17,67 @@ internal static class AgentLayoutTests
     {
         if (HomeAssistantSetupTests.RunMock(args)) return;
         HomeAssistantSetupTests.RunAsync().GetAwaiter().GetResult();
+        CheckBluetoothBridgeArchive();
         UpdateRegistrationTests.Run();
-        var application = new Application();
+        var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var fontPath = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
         application.Resources["DayBoxFont"] = new FontFamily(fontPath, "./#NanumSquare");
         application.Resources["DayBoxSemiBold"] = new FontFamily(fontPath, "./#NanumSquare Bold");
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+        CheckMiniBigDialog(application);
         CheckMediaTransition();
         CheckMediaLayoutStability();
 
         var profile = Directory.CreateTempSubdirectory("daybox-wpf-tests-");
         try { CheckLayout(application, Path.Combine(profile.FullName, "daybox.db")); }
         finally { profile.Delete(recursive: true); }
+    }
+
+    private static void CheckMiniBigDialog(Application application)
+    {
+        var client = Create("HomeAssistantClient", new Uri("http://127.0.0.1:8123/"), "fixture");
+        var setup = TypeOf("HomeAssistantWidget").GetMethod("ShowMiniBigSetup", Members)!;
+        var visible = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            var dialog = application.Windows.OfType<Window>().Single(window => window.Title == "DayBox · 미니빅 연결하기");
+            var buttons = Elements(dialog).OfType<Button>().Where(button => button.IsVisible).ToArray();
+            visible = buttons.Any(button => button.Content is string text && text.StartsWith("Bluetooth 브리지", StringComparison.Ordinal)) &&
+                buttons.Any(button => Equals(button.Content, "기기 등록 열기"));
+            dialog.Close();
+        };
+        timer.Start();
+        setup.Invoke(null, [null, client]);
+        Check(visible, "미니빅 등록 화면에서 Bluetooth 브리지 설치와 기기 등록을 표시함");
+        Console.WriteLine("PASS Windows 미니빅 연결 화면과 브리지 설치 진입점");
+    }
+
+    private static void CheckBluetoothBridgeArchive()
+    {
+        var install = TypeOf("WindowsBluetoothBridge").GetMethod("InstallArchive", Members)!;
+        var folder = Directory.CreateTempSubdirectory("daybox-bridge-package-");
+        var destination = Path.Combine(folder.FullName, "bridge");
+        try
+        {
+            try
+            {
+                install.Invoke(null, [new byte[] { 1, 2, 3 }, destination]);
+                throw new InvalidOperationException("Bluetooth 브리지가 검증되지 않은 파일을 설치함");
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException) { }
+            Check(!Directory.Exists(destination), "변조된 Bluetooth 브리지 패키지에 파일을 쓰지 않음");
+            Console.WriteLine("PASS 변조된 Bluetooth 브리지 패키지 차단");
+
+            if (Environment.GetEnvironmentVariable("DAYBOX_BRIDGE_TEST_ARCHIVE") is not { } path) return;
+            install.Invoke(null, [File.ReadAllBytes(path), destination]);
+            Check(File.Exists(Path.Combine(destination, "btproxy.exe")) && File.Exists(Path.Combine(destination, "LICENSE")),
+                "공식 Bluetooth 브리지 실행 파일과 라이선스 설치");
+            Console.WriteLine("PASS 공식 Bluetooth 브리지 패키지 검증 후 지정 경로에 설치");
+        }
+        finally { folder.Delete(recursive: true); }
     }
 
     private static void CheckMediaTransition()

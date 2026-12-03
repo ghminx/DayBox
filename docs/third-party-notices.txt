@@ -26,3 +26,8 @@ https://aka.ms/WinSDKLicenseURL
 NanumSquare
 Copyright (c) 2016 NAVER Corporation. SIL Open Font License 1.1.
 See Assets/Fonts/NanumSquare-OFL.txt in the Windows app output.
+
+btproxy (optional download for MiniBig Bluetooth setup)
+Copyright (c) 2026 yuzi-co. MIT License.
+https://github.com/yuzi-co/btproxy/releases/tag/v0.9.2
+The downloaded archive and installed bridge include the upstream LICENSE.

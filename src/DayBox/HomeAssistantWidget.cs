@@ -498,10 +498,7 @@ internal sealed partial class HomeAssistantWidget : Border
         });
         var miniBig = CalendarDialogs.DialogButton("미니빅 연결하기", () =>
         {
-            if (ShowIntegrationSetup(window, "미니빅 연결하기",
-                ("Marketplace에서 MiniBig을 설치하세요. 재시작 안내가 나오면 Home Assistant를 재시작하세요.", "설치 페이지 열기", source.MiniBigInstallPage),
-                ("Home Assistant에서 사용할 Bluetooth 어댑터 또는 프록시를 연결한 뒤, 발견된 푸시미니를 선택하세요.", "기기 등록 열기", source.MiniBigRegistrationPage)))
-                window.DialogResult = true;
+            if (ShowMiniBigSetup(window, source)) window.DialogResult = true;
         });
         var other = CalendarDialogs.DialogButton("기기 연동하기", () =>
         {

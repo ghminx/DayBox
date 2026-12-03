@@ -48,7 +48,7 @@
 | Daily planning | **Today's Schedule**, **Clock**, **Favorites**, and **Sticky Notes**. Today's Schedule reads from Calendar, and Favorites reads from Deck. |
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** and **Processes** display Windows metrics such as CPU, memory, and dedicated GPU usage where available. |
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows, selected USB receivers, and a supported wired mouse. |
-| Smart home | Connect the **Home Assistant** widget to your server to display and arrange lights, switches, appliances, and sensors. The widget links to Samsung and MiniBig setup. Device integrations and Bluetooth are configured in Home Assistant. |
+| Smart home | Connect the **Home Assistant** widget to your server to control lights, switches, and appliances and view sensor readings. To use this PC’s Bluetooth with MiniBig, install the optional bridge from **Add device → Connect MiniBig**. Register the bridge as an ESPHome device in Home Assistant, then add your PushMini. |
 | Music and sound | Pause playback or skip tracks with **Media**. If your player supports it, you can also seek to another point in the track. Use **Default Audio Device** to choose speakers or headphones and a microphone. |
 | Wake a PC | Register a computer on the same network with its wired network adapter's MAC address and send a wake signal using **Wake-on-LAN**. |
 | Weather | **Weather** shows Open-Meteo forecasts after you allow location access. |
