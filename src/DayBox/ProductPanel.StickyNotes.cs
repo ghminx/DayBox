@@ -142,11 +142,6 @@ internal partial class ProductPanel
             updated = (HomeWidget[])widgets.Clone();
             updated[index] = existing with { NoteText = text, NoteFormat = format };
         }
-        if (tab is not null) SaveUserTabWidgets(tab, updated);
-        else
-        {
-            store.SaveHomeWidgets(updated);
-            homeWidgets = updated;
-        }
+        SaveTabWidgets(tab, updated);
     }
 }

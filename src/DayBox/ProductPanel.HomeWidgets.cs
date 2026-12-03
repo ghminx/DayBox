@@ -50,15 +50,7 @@ internal partial class ProductPanel
             HomeWidgetNotice.Text = WidgetSpaceError;
             return;
         }
-        if (!CalendarDialogs.TrySave(HomeWidgetNotice, () =>
-        {
-            if (ActiveUserTab is { } tab) SaveUserTabWidgets(tab, draft);
-            else
-            {
-                store.SaveHomeWidgets(draft);
-                homeWidgets = draft;
-            }
-        })) return;
+        if (!CalendarDialogs.TrySave(HomeWidgetNotice, () => SaveTabWidgets(ActiveUserTab, draft))) return;
         CancelWidgetSettings_Click(sender, e);
     }
 
@@ -312,8 +304,7 @@ internal partial class ProductPanel
             if (tabId is not null && tab is null) return;
             var next = (tab?.Widgets ?? homeWidgets).Select(item => item.Kind == HomeWidgetKind.HomeAssistant
                 ? item with { DeviceTiles = tiles, DeviceCards = cards } : item).ToArray();
-            if (tab is not null) SaveUserTabWidgets(tab, next);
-            else { store.SaveHomeWidgets(next); homeWidgets = next; }
+            SaveTabWidgets(tab, next);
             RenderHome();
         });
         return homeAssistantWidget;
@@ -410,8 +401,15 @@ internal partial class ProductPanel
         RenderHome();
     }
 
-    private void SaveUserTabWidgets(UserTab tab, HomeWidget[] widgets)
+    private void SaveTabWidgets(UserTab? tab, HomeWidget[] widgets)
     {
+        if (tab is null)
+        {
+            store.SaveHomeWidgets(widgets);
+            homeWidgets = widgets;
+            return;
+        }
+
         var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = widgets } : item).ToArray();
         store.SaveUserTabs(nextTabs);
         userTabs = nextTabs;
