@@ -41,8 +41,12 @@ internal sealed partial class HomeAssistantWidget
 
     private HomeAssistantCard[] DefaultCards(HomeAssistantTile[] tiles)
     {
-        var entries = tiles.Select(tile => (Tile: tile, Entity: Entity(tile.EntityId))).ToArray();
-        var climateSensors = entries.Where(item => item.Entity.Domain == "climate").Select(item => ReadClimate(item.Entity))
+        var entries = tiles.Select(tile =>
+        {
+            var entity = Entity(tile.EntityId);
+            return (Tile: tile, Entity: entity, Readings: entity.Domain == "climate" ? ReadClimate(entity) : null);
+        }).ToArray();
+        var climateSensors = entries.Select(item => item.Readings).OfType<ClimateReadings>()
             .SelectMany(item => new[] { item.TemperatureSensor, item.HumiditySensor }).Where(id => id is not null).ToHashSet();
         var groups = entries.Where(item => item.Tile.Content is not (HomeAssistantTileContent.SeparateChoice or HomeAssistantTileContent.Readings) &&
                 Registration(item.Entity)?.DeviceId is not null && (!IsSummary(item.Tile, item.Entity) || !climateSensors.Contains(item.Entity.Id)))
@@ -52,7 +56,7 @@ internal sealed partial class HomeAssistantWidget
         var groupsAdded = new Dictionary<string, int>(StringComparer.Ordinal);
         var overview = new List<HomeAssistantPart>();
         var overviewIndex = -1;
-        foreach (var (tile, entity) in entries)
+        foreach (var (tile, entity, readings) in entries)
         {
             if (tile.Content == HomeAssistantTileContent.Readings)
             {
@@ -61,7 +65,7 @@ internal sealed partial class HomeAssistantWidget
             }
             var summary = IsSummary(tile, entity);
             if (summary && climateSensors.Contains(entity.Id)) continue;
-            var parts = DefaultParts(tile, entity);
+            var parts = DefaultParts(tile, entity, readings);
             var deviceId = tile.Content == HomeAssistantTileContent.SeparateChoice ? null : Registration(entity)?.DeviceId;
             if (deviceId is not null && groups.GetValueOrDefault(deviceId) is { } anchor)
             {
@@ -92,7 +96,7 @@ internal sealed partial class HomeAssistantWidget
         return [.. cards];
     }
 
-    private HomeAssistantPart[] DefaultParts(HomeAssistantTile tile, HomeAssistantEntity entity)
+    private static HomeAssistantPart[] DefaultParts(HomeAssistantTile tile, HomeAssistantEntity entity, ClimateReadings? readings)
     {
         var parts = new List<HomeAssistantPart>();
         var features = (int)(entity.Number("supported_features") ?? 0);
@@ -102,9 +106,9 @@ internal sealed partial class HomeAssistantWidget
             parts.Add(new(entity.Id, HomeAssistantPartKind.Power));
         if (entity.Domain == "climate")
         {
-            var readings = ReadClimate(entity);
-            if (tile.Content == HomeAssistantTileContent.Default && (readings.Temperature is not null || readings.Humidity is not null ||
-                readings.TemperatureSensor is not null || readings.HumiditySensor is not null))
+            if (tile.Content == HomeAssistantTileContent.Default && readings is not null &&
+                (readings.Temperature is not null || readings.Humidity is not null ||
+                 readings.TemperatureSensor is not null || readings.HumiditySensor is not null))
                 parts.Add(new(entity.Id, HomeAssistantPartKind.Readings));
             if (modes.Any(mode => mode != "off")) parts.Add(new(entity.Id, HomeAssistantPartKind.Mode));
             if (entity.Number("temperature") is not null) parts.Add(new(entity.Id, HomeAssistantPartKind.Temperature));
