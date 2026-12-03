@@ -124,7 +124,7 @@ internal partial class ProductPanel
             card.BorderBrush = DeckDialogs.TileTint(accent, "OutlineBrush", .13);
             HomeCards.Children.Add(card);
             renderedWidgetCards[index] = card;
-            ApplyWidgetDensity(widget.Kind, density, width / columns * cell.Width - 8, render: false);
+            ApplyWidgetDensity(widget.Kind, density, render: false);
         }
         UpdateHomeTime(refreshAgenda: true);
         if (HomeFavoritesCard.Parent is not null) RenderHomeFavorites();
@@ -194,7 +194,7 @@ internal partial class ProductPanel
                 : cell.AutoHeight ? Fit(index, cell.Width).Height : double.NaN;
             var visibleHeight = double.IsNaN(height) ? gridHeight : height;
             var density = WidgetDensity(widget.Kind, cardWidth, visibleHeight, cell.AutoHeight);
-            ApplyWidgetDensity(widget.Kind, density, cardWidth, render: true);
+            ApplyWidgetDensity(widget.Kind, density, render: true);
             if (widget.Kind == HomeWidgetKind.Agents) FitAgents(cardWidth, visibleHeight, cell.AutoHeight);
             if (card is MediaWidget media) media.ApplySize(cardWidth, visibleHeight, cell.AutoHeight);
             if (widget.Kind == HomeWidgetKind.Weather) FitWeather(cardWidth, visibleHeight, cell.AutoHeight);
@@ -209,7 +209,7 @@ internal partial class ProductPanel
     private WidgetGrid.Measurement MeasureWidget(HomeWidget widget, Border card, double slotWidth)
     {
         var width = Math.Max(1, slotWidth - 8);
-        ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, width, 0, automatic: true), width, render: true);
+        ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, width, 0, automatic: true), render: true);
         if (widget.Kind == HomeWidgetKind.Favorites) HomeFavorites.Columns = width >= 320 ? 2 : 1;
         if (widget.Kind == HomeWidgetKind.Audio) ArrangeAudioFields(width);
         if (card is MediaWidget media) media.MeasureForWidth(width);

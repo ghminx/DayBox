@@ -135,7 +135,7 @@ internal partial class ProductPanel
         foreach (var entry in entries.Take(visibleCount)) HomeFavorites.Children.Add(RunTile(entry));
     }
 
-    private void ApplyWidgetDensity(HomeWidgetKind kind, WidgetSize size, double cardWidth, bool render)
+    private void ApplyWidgetDensity(HomeWidgetKind kind, WidgetSize size, bool render)
     {
         switch (kind)
         {

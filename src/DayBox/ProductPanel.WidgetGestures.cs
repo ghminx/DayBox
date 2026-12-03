@@ -189,7 +189,7 @@ internal partial class ProductPanel
                 reset.Visibility = next.AutoHeight && !next.ManualWidth ? Visibility.Collapsed : Visibility.Visible;
                 var height = WidgetRowHeight * next.Height - 8;
                 ApplyWidgetDensity(widget.Kind, WidgetDensity(widget.Kind, slotWidth - 8,
-                    height, next.AutoHeight), slotWidth - 8, render: true);
+                    height, next.AutoHeight), render: true);
                 if (widget.Kind == HomeWidgetKind.Agents) FitAgents(slotWidth - 8, measurement?.Height ?? height, next.AutoHeight);
                 return true;
             }
