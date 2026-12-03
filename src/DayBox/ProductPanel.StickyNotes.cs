@@ -23,11 +23,12 @@ internal partial class ProductPanel
         var title = DayBoxIcons.WidgetLabel(name, DayBoxIcons.Edit, HomeWidgetKind.Note);
         header.Children.Add(title);
         content.Children.Add(header);
+        var empty = note.NoteFormat is null && string.IsNullOrWhiteSpace(note.NoteText);
+        var document = StickyNoteDocument.Create(empty ? "편집을 눌러 메모를 작성하세요." : note.NoteText!, note.NoteFormat);
+        if (empty) document.FontSize = 14;
         var preview = new FlowDocumentScrollViewer
         {
-            Document = note.NoteFormat is null && string.IsNullOrWhiteSpace(note.NoteText)
-                ? StickyNoteDocument.Create("편집을 눌러 메모를 작성하세요.", null)
-                : StickyNoteDocument.Create(note.NoteText!, note.NoteFormat),
+            Document = document,
             IsSelectionEnabled = false, Focusable = false,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled

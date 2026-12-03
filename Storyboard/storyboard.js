@@ -1792,9 +1792,10 @@ function widgetCard(widget) {
   if(widget.key==="media")return `<section class="card media-card" aria-label="미디어">${mediaContent()}</section>`;
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
+    const empty=!widget.text?.trim() && !widget.format;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
       `<div class="note-actions">${iconButton("메모 편집","note-edit","edit",attrs)}${iconButton("메모 삭제","page-widget-remove","x",attrs)}</div>`)}
-      <div class="note-body" tabindex="0" role="region" aria-label="메모 내용">${noteMarkup(widget.text?.trim() || widget.format ? widget.text : "메모를 작성하세요.",widget.format)}</div></section>`;
+      <div class="note-body${empty ? " note-hint" : ""}" tabindex="0" role="region" aria-label="메모 내용">${empty ? "편집을 눌러 메모를 작성하세요." : noteMarkup(widget.text,widget.format)}</div></section>`;
   }
   if(widget.key==="weather-summary")return `<section class="card weather-card">${weatherContent()}</section>`;
   return homeCards(widget)[widget.key];

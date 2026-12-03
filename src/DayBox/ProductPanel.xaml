@@ -174,7 +174,7 @@
                         <TextBlock x:Name="HomeWidgetNotice" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <Grid>
-                    <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                         <Grid x:Name="HomeCards">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <Border x:Name="DeckAudioCard" Style="{DynamicResource PanelCard}" Margin="0,2,0,8"
