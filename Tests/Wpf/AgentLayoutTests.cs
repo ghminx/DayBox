@@ -25,6 +25,7 @@ internal static class AgentLayoutTests
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
         CheckMediaTransition();
+        CheckMediaLayoutStability();
 
         var profile = Directory.CreateTempSubdirectory("daybox-wpf-tests-");
         try { CheckLayout(application, Path.Combine(profile.FullName, "daybox.db")); }
@@ -44,14 +45,67 @@ internal static class AgentLayoutTests
         Check(player.Visibility == Visibility.Visible && links.Visibility == Visibility.Collapsed,
             "곡 정보가 잠깐 비면 현재 카드 유지");
         var delay = (DispatcherTimer)Field(media, "emptyDelay").GetValue(media)!;
-        var frame = new DispatcherFrame();
-        var deadline = new DispatcherTimer { Interval = delay.Interval + TimeSpan.FromMilliseconds(250) };
-        deadline.Tick += (_, _) => { deadline.Stop(); frame.Continue = false; };
-        deadline.Start();
-        Dispatcher.PushFrame(frame);
+        var gap = TimeSpan.FromMilliseconds(2100);
+        Pump(gap);
+        Check(player.Visibility == Visibility.Visible && links.Visibility == Visibility.Collapsed,
+            "다음 곡을 받는 동안 2초 넘게 정보가 비어도 바로가기 숨김");
+        Pump(delay.Interval - gap + TimeSpan.FromMilliseconds(250));
         Check(player.Visibility == Visibility.Collapsed && links.Visibility == Visibility.Visible,
             "대기 이후에도 세션이 없으면 바로가기 표시");
         Console.WriteLine("PASS 미디어 전환 중 재생 카드 유지 및 실제 세션 종료 뒤 바로가기 복귀");
+
+        static void Pump(TimeSpan duration)
+        {
+            var frame = new DispatcherFrame();
+            var deadline = new DispatcherTimer { Interval = duration };
+            deadline.Tick += (_, _) => { deadline.Stop(); frame.Continue = false; };
+            deadline.Start();
+            Dispatcher.PushFrame(frame);
+        }
+    }
+
+    private static void CheckMediaLayoutStability()
+    {
+        foreach (var (width, height) in new[] { (350d, 184d), (350d, 300d), (252d, 184d) })
+        {
+            var media = Create("MediaWidget");
+            var player = (StackPanel)Field(media, "player").GetValue(media)!;
+            var art = (Image)Field(media, "art").GetValue(media)!;
+            var title = (TextBlock)Field(media, "title").GetValue(media)!;
+            var artist = (TextBlock)Field(media, "artist").GetValue(media)!;
+            title.Text = "이전 곡";
+            artist.Text = "가수";
+            art.Source = new DrawingImage(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(new Rect(0, 0, 1, 1))));
+            Field(media, "trackReady").SetValue(media, true);
+            var progress = Field(media, "progress").GetValue(media)!;
+            var now = DateTimeOffset.UtcNow;
+            var timeline = Create("MediaTimeline", 0d, 180d, 0d, 180d, 15d, now);
+            Call(progress, "Update", timeline, true, 1d, true, now);
+            Call(media, "RenderPosition");
+            player.Visibility = Visibility.Visible;
+            var playing = Measure();
+
+            Call(media, "ShowEmptyAfterTransition", true);
+            Check(Measure() == playing, $"{width}×{height} 곡 전환 중 높이와 제목 위치 유지");
+
+            title.Text = "새 곡";
+            artist.Text = "";
+            art.Source = null;
+            Field(media, "trackReady").SetValue(media, true);
+            Field(media, "progress").SetValue(media, Create("MediaProgress"));
+            Call(media, "RenderPosition");
+            Check(Measure() == playing, $"{width}×{height} 새 곡의 표지와 길이 지연 중 배치 유지");
+            Call(media, "ShowEmpty");
+
+            (double Height, Point Title) Measure()
+            {
+                Call(media, "ApplySize", width, height, false);
+                player.Measure(new Size(width - 20, double.PositiveInfinity));
+                player.Arrange(new Rect(0, 0, width - 20, player.DesiredSize.Height));
+                return (player.DesiredSize.Height, title.TranslatePoint(new Point(), player));
+            }
+        }
+        Console.WriteLine("PASS 미디어 전환에서 카드 높이 및 곡 제목 위치 유지");
     }
 
     private static void CheckLayout(Application application, string database)

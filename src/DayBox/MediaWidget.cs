@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -22,7 +23,7 @@ internal sealed class MediaWidget : Border
     private const string Play = "M8 5l12 7-12 7z";
     private const string Pause = "M9 5v14 M15 5v14";
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly DispatcherTimer emptyDelay = new() { Interval = TimeSpan.FromMilliseconds(850) };
+    private readonly DispatcherTimer emptyDelay = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly StackPanel links = new();
     private readonly UniformGrid shortcuts = new();
     private readonly StackPanel player = new();
@@ -34,14 +35,15 @@ internal sealed class MediaWidget : Border
     private readonly TextBlock status = new() { FontSize = 11 };
     private readonly TextBlock error = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Image art = new() { Width = 54, Height = 54, Stretch = Stretch.UniformToFill, Margin = new Thickness(0, 0, 9, 0) };
-    private readonly ProgressBar time = new() { Height = 5, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 7, 0, 0) };
+    private readonly Grid positionBar = new();
+    private readonly ProgressBar time = new() { Height = 5, Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock elapsed = new() { FontSize = 11 };
     private readonly Slider seek = new() { MinHeight = 24, SmallChange = 5, LargeChange = 15 };
     private readonly Button retry;
     private readonly Button previous, toggle, next;
     private GlobalSystemMediaTransportControlsSessionManager? manager;
     private GlobalSystemMediaTransportControlsSession? session;
-    private (string App, string Title, string Artist, string Album)? artKey;
+    private (string App, string Title, string Artist, string Album)? trackKey;
     private bool active, trackReady, controlling, dragging, updatingSeek, automaticHeight;
     private int activation, trackRevision;
     private MediaProgress progress = new();
@@ -84,7 +86,11 @@ internal sealed class MediaWidget : Border
         toggle = AddControl("재생", Play, Command.Toggle);
         toggle.SetResourceReference(StyleProperty, "PrimaryButton");
         next = AddControl("다음 곡", "M7 5l9 7-9 7z M19 5v14", Command.Next);
-        player.Children.Add(time); player.Children.Add(seek); player.Children.Add(elapsed);
+        positionBar.Height = seek.MinHeight;
+        positionBar.Children.Add(time);
+        positionBar.Children.Add(seek);
+        player.Children.Add(positionBar);
+        player.Children.Add(elapsed);
         content.Children.Add(player);
         error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
         content.Children.Add(error);
@@ -129,8 +135,7 @@ internal sealed class MediaWidget : Border
         emptyDelay.Tick += (_, _) =>
         {
             emptyDelay.Stop();
-            if (session is { } current) _ = ReadTrackAsync(current, allowGrace: false);
-            else ShowEmpty();
+            BindCurrent(allowGrace: false);
         };
         Unloaded += (_, _) => SetActive(false);
         ShowEmpty();
@@ -205,14 +210,15 @@ internal sealed class MediaWidget : Border
     private void SessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs _) =>
         Post(() => { if (active && ReferenceEquals(manager, sender)) BindCurrent(); });
 
-    private void BindCurrent()
+    private void BindCurrent(bool allowGrace = true)
     {
         try
         {
             var current = manager?.GetCurrentSession();
             if (ReferenceEquals(session, current))
             {
-                if (current is null) ShowEmptyAfterTransition(allowGrace: true);
+                if (current is null) ShowEmptyAfterTransition(allowGrace);
+                else if (!allowGrace) _ = ReadTrackAsync(current, allowGrace: false);
                 return;
             }
             Unbind();
@@ -220,7 +226,7 @@ internal sealed class MediaWidget : Border
             timer.Stop();
             if (current is null)
             {
-                ShowEmptyAfterTransition(allowGrace: true);
+                ShowEmptyAfterTransition(allowGrace);
                 return;
             }
             session = current;
@@ -231,8 +237,8 @@ internal sealed class MediaWidget : Border
         }
         catch (Exception ex) when (IsMediaFailure(ex))
         {
-            ShowEmpty();
-            ShowError("Windows 재생 세션을 읽을 수 없습니다.");
+            ShowEmptyAfterTransition(allowGrace);
+            if (!emptyDelay.IsEnabled) ShowError("Windows 재생 세션을 읽을 수 없습니다.");
         }
     }
 
@@ -250,8 +256,13 @@ internal sealed class MediaWidget : Border
     private void TrackChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args) =>
         Post(() => { if (IsCurrent(sender)) _ = ReadTrackAsync(sender); });
 
-    private void PlaybackChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs _) =>
-        Post(() => { if (IsCurrent(sender)) UpdatePlayback(sender); });
+    private void PlaybackChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args) =>
+        Post(() =>
+        {
+            if (!IsCurrent(sender)) return;
+            if (trackReady) UpdatePlayback(sender);
+            else _ = ReadTrackAsync(sender);
+        });
 
     private void TimelineChanged(GlobalSystemMediaTransportControlsSession sender, TimelinePropertiesChangedEventArgs _) =>
         Post(() => { if (IsCurrent(sender)) UpdatePlayback(sender); });
@@ -266,52 +277,54 @@ internal sealed class MediaWidget : Border
     private async Task ReadTrackAsync(GlobalSystemMediaTransportControlsSession current, bool allowGrace = true)
     {
         var revision = ++trackRevision;
-        trackReady = false;
-        CancelSeek();
-        Fit(ActualWidth, ActualHeight);
+        var trackRendered = false;
         try
         {
             var item = await current.TryGetMediaPropertiesAsync();
             if (!IsCurrent(current) || revision != trackRevision) return;
-            if (string.IsNullOrWhiteSpace(item?.Title))
+            var playback = current.GetPlaybackInfo();
+            if (string.IsNullOrWhiteSpace(item?.Title) || !CanShowTrack(playback))
             {
                 ShowEmptyAfterTransition(allowGrace);
                 return;
             }
 
             var key = (current.SourceAppUserModelId, item.Title, item.Artist, item.AlbumTitle);
-            var changed = artKey != key || player.Visibility != Visibility.Visible;
-            var needsArt = artKey != key || art.Source is null;
-            if (artKey != key)
+            var changed = trackKey != key;
+            if (changed)
             {
-                artKey = key;
+                trackKey = key;
                 art.Source = null;
                 tint.Background = null;
+                CancelSeek();
                 progress = new MediaProgress();
             }
             title.Text = item.Title;
             title.ToolTip = item.Title;
             artist.Text = item.Artist;
+            if (!trackReady) ShowError("");
             trackReady = true;
-            UpdatePlayback(current, allowGrace);
+            RenderPlayback(current, playback);
+            trackRendered = true;
             if (changed) ContentChanged?.Invoke();
 
-            if (!needsArt || item.Thumbnail is not { } thumbnail) return;
+            // 브라우저가 같은 곡에 앱 아이콘을 먼저 전달한 뒤 표지를 보내는 경우 반영
+            if (item.Thumbnail is not { } thumbnail) return;
             var bitmap = await ReadArtAsync(thumbnail);
             if (!IsCurrent(current) || revision != trackRevision || bitmap is null) return;
-            art.Source = bitmap;
             var pixel = new byte[4];
             var converted = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
             converted.CopyPixels(new Int32Rect(bitmap.PixelWidth / 2, bitmap.PixelHeight / 2, 1, 1), pixel, 4, 0);
+            art.Source = bitmap;
             tint.Background = new LinearGradientBrush(Color.FromArgb(46, pixel[2], pixel[1], pixel[0]), Colors.Transparent, 90);
             Fit(ActualWidth, ActualHeight);
             ContentChanged?.Invoke();
         }
         catch (Exception ex) when (IsMediaFailure(ex))
         {
-            if (!IsCurrent(current) || revision != trackRevision || trackReady) return;
-            ShowEmpty();
-            ShowError("곡 정보를 읽을 수 없습니다.");
+            if (!IsCurrent(current) || revision != trackRevision || trackRendered) return;
+            ShowEmptyAfterTransition(allowGrace);
+            if (!emptyDelay.IsEnabled) ShowError("곡 정보를 읽을 수 없습니다.");
         }
     }
 
@@ -340,6 +353,10 @@ internal sealed class MediaWidget : Border
         emptyDelay.Stop();
         timer.Stop();
         CancelSeek();
+        trackReady = false;
+        trackKey = null;
+        art.Source = null;
+        tint.Background = null;
         progress = new MediaProgress();
         links.Visibility = Visibility.Visible;
         player.Visibility = Visibility.Collapsed;
@@ -354,57 +371,69 @@ internal sealed class MediaWidget : Border
             ShowEmpty();
             return;
         }
+        trackReady = false;
+        timer.Stop();
+        CancelSeek();
+        previous.IsEnabled = toggle.IsEnabled = next.IsEnabled = false;
+        Fit(ActualWidth, ActualHeight);
         // 곡이 바뀌는 동안 Windows에서 일시적으로 비어 있는 세션이나 재생 상태를 반환함
         if (!emptyDelay.IsEnabled) emptyDelay.Start();
     }
 
-    private void UpdatePlayback(GlobalSystemMediaTransportControlsSession current, bool allowGrace = true)
+    private static bool CanShowTrack([NotNullWhen(true)] GlobalSystemMediaTransportControlsSessionPlaybackInfo? playback) =>
+        playback?.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
+
+    private void UpdatePlayback(GlobalSystemMediaTransportControlsSession current)
     {
         if (!trackReady) return;
         try
         {
             var playback = current.GetPlaybackInfo();
-            var state = playback?.PlaybackStatus;
-            if (state is not (GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused))
+            if (!CanShowTrack(playback))
             {
-                ShowEmptyAfterTransition(allowGrace);
+                ShowEmptyAfterTransition(allowGrace: true);
                 return;
             }
-            var playing = state == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-            var capabilities = playback?.Controls;
-            var timeline = current.GetTimelineProperties();
-            var rate = playback?.PlaybackRate ?? 1;
-            progress.Update(new MediaTimeline(timeline.StartTime.TotalSeconds, timeline.EndTime.TotalSeconds,
-                timeline.MinSeekTime.TotalSeconds, timeline.MaxSeekTime.TotalSeconds, timeline.Position.TotalSeconds, timeline.LastUpdatedTime),
-                playing, double.IsFinite(rate) && rate >= 0 ? rate : 1, capabilities?.IsPlaybackPositionEnabled == true, DateTimeOffset.UtcNow);
-
-            emptyDelay.Stop();
-            var changed = player.Visibility != Visibility.Visible;
-            player.Visibility = Visibility.Visible;
-            links.Visibility = Visibility.Collapsed;
-            previous.IsEnabled = capabilities?.IsPreviousEnabled == true;
-            toggle.IsEnabled = playing ? capabilities?.IsPauseEnabled == true : capabilities?.IsPlayEnabled == true;
-            next.IsEnabled = capabilities?.IsNextEnabled == true;
-            status.Text = playing ? "재생 중" : "일시정지";
-            status.SetResourceReference(TextBlock.ForegroundProperty, playing ? "SuccessBrush" : "MutedBrush");
-            var label = playing ? "일시정지" : "재생";
-            if (!Equals(toggle.ToolTip, label))
-            {
-                AutomationProperties.SetName(toggle, label);
-                toggle.ToolTip = label;
-                toggle.Content = DayBoxIcons.Draw(playing ? Pause : Play, 15);
-            }
-            if (dragging && !progress.CanSeek) CancelSeek();
-            timer.IsEnabled = playing && progress.Duration > 0;
-            RenderPosition();
-            Fit(ActualWidth, ActualHeight);
-            if (changed) ContentChanged?.Invoke();
+            RenderPlayback(current, playback);
         }
         catch (Exception ex) when (IsMediaFailure(ex))
         {
-            ShowEmpty();
-            ShowError("재생 상태를 읽을 수 없습니다.");
+            ShowEmptyAfterTransition(allowGrace: true);
+            if (!emptyDelay.IsEnabled) ShowError("재생 상태를 읽을 수 없습니다.");
         }
+    }
+
+    private void RenderPlayback(GlobalSystemMediaTransportControlsSession current, GlobalSystemMediaTransportControlsSessionPlaybackInfo playback)
+    {
+        var playing = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        var capabilities = playback.Controls;
+        var timeline = current.GetTimelineProperties();
+        var rate = playback.PlaybackRate ?? 1;
+        progress.Update(new MediaTimeline(timeline.StartTime.TotalSeconds, timeline.EndTime.TotalSeconds,
+            timeline.MinSeekTime.TotalSeconds, timeline.MaxSeekTime.TotalSeconds, timeline.Position.TotalSeconds, timeline.LastUpdatedTime),
+            playing, double.IsFinite(rate) && rate >= 0 ? rate : 1, capabilities?.IsPlaybackPositionEnabled == true, DateTimeOffset.UtcNow);
+
+        emptyDelay.Stop();
+        var changed = player.Visibility != Visibility.Visible;
+        player.Visibility = Visibility.Visible;
+        links.Visibility = Visibility.Collapsed;
+        previous.IsEnabled = capabilities?.IsPreviousEnabled == true;
+        toggle.IsEnabled = playing ? capabilities?.IsPauseEnabled == true : capabilities?.IsPlayEnabled == true;
+        next.IsEnabled = capabilities?.IsNextEnabled == true;
+        status.Text = playing ? "재생 중" : "일시정지";
+        status.SetResourceReference(TextBlock.ForegroundProperty, playing ? "SuccessBrush" : "MutedBrush");
+        var label = playing ? "일시정지" : "재생";
+        if (!Equals(toggle.ToolTip, label))
+        {
+            AutomationProperties.SetName(toggle, label);
+            toggle.ToolTip = label;
+            toggle.Content = DayBoxIcons.Draw(playing ? Pause : Play, 15);
+        }
+        if (dragging && !progress.CanSeek) CancelSeek();
+        timer.IsEnabled = playing && progress.Duration > 0;
+        RenderPosition();
+        Fit(ActualWidth, ActualHeight);
+        if (changed) ContentChanged?.Invoke();
     }
 
     private void RenderPosition()
@@ -451,15 +480,18 @@ internal sealed class MediaWidget : Border
         Grid.SetColumnSpan(art, tall ? 2 : 1);
         art.Width = art.Height = tall ? Math.Clamp(Math.Min(height - 144, width - 40), 96, 184) : 54;
         art.Margin = tall ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 9, 0);
-        art.Visibility = artwork ? Visibility.Visible : Visibility.Collapsed;
+        // 곡 정보가 순서대로 도착해도 표지와 진행 상태의 공간 유지
+        art.Visibility = !showDetails ? Visibility.Collapsed : artwork ? Visibility.Visible : Visibility.Hidden;
         tint.Visibility = tall && artwork && player.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-        artist.Visibility = width >= 232 && (automaticHeight || height >= 120) && !string.IsNullOrWhiteSpace(artist.Text) ? Visibility.Visible : Visibility.Collapsed;
-        var timeline = showDetails && progress.Duration > 0;
-        var interactive = timeline && trackReady && progress.CanSeek;
-        seek.Visibility = interactive ? Visibility.Visible : Visibility.Collapsed;
-        time.Visibility = timeline && !interactive ? Visibility.Visible : Visibility.Collapsed;
-        elapsed.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
-        if (dragging && !interactive) CancelSeek();
+        artist.Visibility = width >= 232 && (automaticHeight || height >= 120) ? Visibility.Visible : Visibility.Collapsed;
+        positionBar.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
+        var timeline = progress.Duration > 0;
+        var seekable = progress.CanSeek;
+        seek.Visibility = seekable ? Visibility.Visible : Visibility.Collapsed;
+        seek.IsEnabled = trackReady;
+        time.Visibility = timeline && !seekable ? Visibility.Visible : Visibility.Collapsed;
+        elapsed.Visibility = !showDetails ? Visibility.Collapsed : timeline ? Visibility.Visible : Visibility.Hidden;
+        if (dragging && (!showDetails || !trackReady || !seekable)) CancelSeek();
     }
 
     private void SeekMove(MouseEventArgs args)
