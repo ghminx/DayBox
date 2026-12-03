@@ -7,6 +7,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace DayBox;
@@ -222,17 +225,23 @@ internal partial class ProductPanel
         var divider = new Border { Height = 1, Margin = new Thickness(0, 14, 0, 9) };
         divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
         body.Children.Add(divider);
-        var actions = CalendarDialogs.AddActions(body, window, "업데이트", async () =>
+        var actions = CalendarDialogs.ActionButtons("업데이트", window.Close, async () =>
         {
             if (updates.ManualRequired) OpenAboutTarget(release.Page.AbsoluteUri, error, "릴리스 페이지를 열 수 없습니다.");
             else await InstallUpdateAsync(updates, error);
         });
+        body.Children.Add(actions);
         var later = (Button)actions.Children[0];
         var apply = (Button)actions.Children[1];
         DayBoxIcons.SetButtonLabel(later, "나중에", DayBoxIcons.Close);
-        apply.IsDefault = false;
         window.ContentRendered += (_, _) => later.Focus();
         window.Closing += (_, args) => args.Cancel = updates.Installing;
+        window.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            args.Handled = true;
+            window.Close();
+        };
 
         var initialStatus = updates.Status;
         void Refresh()
@@ -249,9 +258,31 @@ internal partial class ProductPanel
         }
 
         Refresh();
+        var closed = false;
         updates.Changed += Refresh;
-        try { window.ShowDialog(); }
-        finally { updates.Changed -= Refresh; }
+        ComponentDispatcher.EnterThreadModal += HideForDialog;
+        ComponentDispatcher.LeaveThreadModal += ResumeAfterDialog;
+        window.Closed += (_, _) =>
+        {
+            closed = true;
+            updates.Changed -= Refresh;
+            ComponentDispatcher.EnterThreadModal -= HideForDialog;
+            ComponentDispatcher.LeaveThreadModal -= ResumeAfterDialog;
+        };
+        ShowWhenAvailable();
+
+        void HideForDialog(object? sender, EventArgs args)
+        {
+            if (window.IsVisible) window.Hide();
+        }
+
+        void ResumeAfterDialog(object? sender, EventArgs args) =>
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(ShowWhenAvailable));
+
+        void ShowWhenAvailable()
+        {
+            if (!closed && !ComponentDispatcher.IsThreadModal && !window.IsVisible) window.Show();
+        }
     }
 
     private async Task InstallUpdateAsync(PortableUpdateController updates, TextBlock error)
@@ -319,8 +350,9 @@ internal partial class ProductPanel
                 if (updates.Release is { } release)
                     OpenAboutTarget(release.Page.AbsoluteUri, error, "릴리스 페이지를 열 수 없습니다.");
             });
-            releasePage.Margin = new Thickness(0, 0, 5, 5);
+            releasePage.Margin = new Thickness(0, 0, 5, 0);
             var install = CalendarDialogs.DialogButton("업데이트하고 다시 시작", async () => await InstallUpdateAsync(updates, error));
+            install.Margin = new Thickness(0);
             install.SetResourceReference(StyleProperty, "PrimaryButton");
             actions.Children.Add(releasePage);
             actions.Children.Add(install);

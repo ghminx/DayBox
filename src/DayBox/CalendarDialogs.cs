@@ -838,7 +838,7 @@ internal static class CalendarDialogs
         return actions;
     }
 
-    private static StackPanel ActionButtons(string label, Action onCancel, Action save)
+    internal static StackPanel ActionButtons(string label, Action onCancel, Action save)
     {
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = DialogButton("취소", onCancel);

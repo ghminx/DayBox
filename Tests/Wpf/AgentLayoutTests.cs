@@ -30,8 +30,81 @@ internal static class AgentLayoutTests
         CheckMediaLayoutStability();
 
         var profile = Directory.CreateTempSubdirectory("daybox-wpf-tests-");
-        try { CheckLayout(application, Path.Combine(profile.FullName, "daybox.db")); }
+        try
+        {
+            var database = Path.Combine(profile.FullName, "daybox.db");
+            CheckStartupUpdateDialog(application, database);
+            CheckLayout(application, database);
+        }
         finally { profile.Delete(recursive: true); }
+    }
+
+    private static void CheckStartupUpdateDialog(Application application, string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        using var updates = (IDisposable)Create("PortableUpdateController", database, true, (Action)(() => { }));
+        var release = Create("DayBoxRelease", new Version(9, 0, 0), false, new Uri("https://example.org/release"), null, 0L, null);
+        updates.GetType().GetProperty("Release", Members)!.SetValue(updates, release);
+        var panel = Create("ProductPanel", store);
+        panel.GetType().GetProperty("Updates", Members)!.SetValue(panel, updates);
+        Window? Offer() => application.Windows.OfType<Window>()
+            .SingleOrDefault(window => window.Title == "DayBox · 업데이트가 있습니다");
+
+        var overlapped = false;
+        OpenSettings(() =>
+        {
+            // 이전 구현에서 중첩된 업데이트 창까지 닫아 설정 창의 테스트를 계속 진행
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                if (!application.Windows.OfType<Window>().Any(window => window is { Title: "DayBox · 설정", IsVisible: true })) return;
+                if (Offer() is not { IsVisible: true } overlapping) return;
+                overlapped = true;
+                overlapping.Close();
+            }));
+            Call(panel, "ShowStartupUpdate");
+        });
+        Pump();
+        Check(!overlapped, "설정 창 위에 자동 업데이트 창을 띄움");
+        var popup = Offer();
+        Check(popup is { IsVisible: true }, "설정 창을 닫은 뒤 자동 업데이트 창 표시");
+        OpenSettings(() => Check(popup is { IsVisible: false }, "설정 창을 다시 열면 자동 업데이트 창을 가림"));
+        Pump();
+        Check(popup is { IsVisible: true }, "설정 창을 닫으면 자동 업데이트 창 복귀");
+        var later = Elements(popup!).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "나중에");
+        later.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Check(Offer() is null, "닫은 업데이트 창을 다시 띄우지 않음");
+        Console.WriteLine("PASS 자동 업데이트 창과 설정 창을 여는 두 순서에서 겹침 방지");
+
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            var about = application.Windows.OfType<Window>().Single(window => window.Title == "DayBox · About DayBox");
+            try
+            {
+                var buttons = Elements(about).OfType<Button>().ToArray();
+                var releasePage = buttons.Single(button => Equals(button.Content, "릴리스 보기"));
+                var install = buttons.Single(button => Equals(button.Content, "업데이트하고 다시 시작"));
+                Check(releasePage.TranslatePoint(new Point(), about).Y == install.TranslatePoint(new Point(), about).Y &&
+                    releasePage.ActualHeight == install.ActualHeight && install.IsEnabled,
+                    "About 업데이트 버튼의 상단 위치와 높이를 릴리스 보기 버튼에 맞춤");
+            }
+            finally { about.Close(); }
+        }));
+        Call(panel, "OpenAbout");
+        Console.WriteLine("PASS About 업데이트 버튼과 릴리스 보기 버튼 정렬");
+
+        void OpenSettings(Action duringSettings)
+        {
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                var settings = application.Windows.OfType<Window>().Single(window => window.Title == "DayBox · 설정");
+                try { duringSettings(); }
+                finally { settings.Close(); }
+            }));
+            Call(panel, "Settings_Click", panel, new RoutedEventArgs());
+        }
+
+        static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
     private static void CheckMiniBigDialog(Application application)
