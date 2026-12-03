@@ -293,7 +293,7 @@ input[type=color]::-moz-color-swatch{border:1px solid var(--outline);border-radi
 .resize-handle.sw{bottom:-6px;left:-6px;cursor:nesw-resize}.resize-handle.se{bottom:-6px;right:-6px;cursor:nwse-resize}
 .app-dialog{color:var(--text);color-scheme:inherit;background:var(--ink);border:1px solid var(--outline);border-radius:14px;padding:0;width:min(470px,calc(100vw - 30px));max-height:88dvh;box-shadow:0 20px 85px var(--shadow)}
 .app-dialog::backdrop{background:#18152d65;backdrop-filter:blur(3px)}
-.app-dialog.day-list-dialog{position:fixed;inset:auto 12px 12px auto;margin:0;width:min(420px,calc(100vw - 24px));z-index:10}
+.app-dialog.day-list-dialog{position:fixed;inset:var(--day-list-top,12px) auto auto var(--day-list-left,12px);margin:0;width:min(420px,calc(100vw - 24px));z-index:10}
 .dialog-content{padding:19px;display:grid;gap:12px}
 .dialog-head{display:flex;align-items:start;justify-content:space-between;gap:8px}
 .dialog-head h2{font-size:21px;margin:0;letter-spacing:-.055em}

@@ -274,16 +274,13 @@ internal partial class ProductPanel : UserControl
         if (PresentationSource.FromVisual(this) is null) return;
         var first = PointToScreen(new Point());
         var last = PointToScreen(new Point(ActualWidth, ActualHeight));
-        var work = System.Windows.Forms.Screen.FromPoint(new((int)((first.X + last.X) / 2), (int)((first.Y + last.Y) / 2))).WorkingArea;
+        var center = new Point((first.X + last.X) / 2, (first.Y + last.Y) / 2);
+        var work = System.Windows.Forms.Screen.FromPoint(new((int)center.X, (int)center.Y)).WorkingArea;
         var origin = window.PointToScreen(new Point());
         var size = window.PointToScreen(new Point(window.ActualWidth, window.ActualHeight)) - origin;
-        const int gap = 12;
-        var right = last.X + gap;
-        var left = first.X - gap - size.X;
-        var beside = right + size.X <= work.Right || left >= work.Left;
-        var x = right + size.X <= work.Right ? right : left >= work.Left ? left : work.Right - size.X - gap;
-        var y = beside ? first.Y : work.Bottom - Math.Max(size.Y, 420 * VisualTreeHelper.GetDpi(window).DpiScaleY) - gap;
-        var offset = window.PointFromScreen(new Point(Math.Max(work.Left, x), Math.Max(work.Top, Math.Min(y, work.Bottom - size.Y))));
+        var x = Math.Max(work.Left, Math.Min(center.X - size.X / 2, work.Right - size.X));
+        var y = Math.Max(work.Top, Math.Min(center.Y - size.Y / 2, work.Bottom - size.Y));
+        var offset = window.PointFromScreen(new Point(x, y));
         window.Left += offset.X;
         window.Top += offset.Y;
     }

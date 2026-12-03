@@ -2098,6 +2098,7 @@ const deckColumnCount=width=>Math.max(1,Math.floor((width-44)/136));
 function updateGeometry() {
   if (!rect) return;
   Object.assign(panel.style,{left:`${rect.x}px`,top:`${rect.y}px`,width:`${rect.w}px`,height:`${rect.h}px`});
+  if (dialog.open && dialog.classList.contains("day-list-dialog")) positionDayList();
   panel.style.setProperty("--panel-height",`${rect.h}px`);
   panel.style.setProperty("--widget-row",`${widgetRow}px`);
   const band=widgetBand(), mode=band==="wide"?"넓은 위젯 배치":"좁은 위젯 배치";
@@ -2210,8 +2211,19 @@ function openDay(date,matchId=null) {
   modal(dateLabel(date),`일정 ${list.length}건`,`
     <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}${event.repeatMonthly ? "<small>매달 반복</small>" : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
     <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`,undefined,undefined,"닫기",true);
+  positionDayList();
   priorFocus=canvas.querySelector(".cal-cell.selected") ?? priorFocus;
   (dialog.querySelector(".search-match") || dialog.querySelector(".day-agenda-row, [data-action=event-new]")).focus();
+}
+
+function positionDayList() {
+  const {left,top,width,height} = panel.getBoundingClientRect();
+  const list = dialog.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const x = clamp(left + (width - list.width) / 2, 12, viewport.clientWidth - list.width - 12);
+  const y = clamp(top + (height - list.height) / 2, 12, viewport.clientHeight - list.height - 12);
+  dialog.style.setProperty("--day-list-left",`${x}px`);
+  dialog.style.setProperty("--day-list-top",`${y}px`);
 }
 
 function searchCalendar() {
