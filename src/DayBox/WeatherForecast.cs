@@ -53,13 +53,6 @@ internal sealed record WeatherForecast(WeatherReading Current, WeatherReading[] 
         return new(new(at, temperature, Integer(Get(current, "weather_code")), null), hourly.ToArray(), daily.ToArray(), offset.Value);
     }
 
-    internal static string Condition(int? code) => code switch
-    {
-        0 => "맑음", 1 or 2 => "구름 조금", 3 => "흐림", 45 or 48 => "안개",
-        >= 51 and <= 67 or >= 80 and <= 82 => "비", >= 71 and <= 77 or 85 or 86 => "눈", >= 95 and <= 99 => "뇌우",
-        _ => "날씨 상태 없음"
-    };
-
     private static JsonElement Get(JsonElement obj, string name) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) ? value : default;
 

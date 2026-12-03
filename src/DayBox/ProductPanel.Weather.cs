@@ -219,15 +219,16 @@ internal partial class ProductPanel
         var stale = WeatherStale(now) || weatherError is not null;
         if (forecast is { } reading)
         {
+            var condition = WeatherCondition(reading.Current.Code);
             var main = new DockPanel { Margin = new Thickness(0, 0, 0, gap) };
             var icon = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(8),
-                VerticalAlignment = VerticalAlignment.Center, Child = DayBoxIcons.Draw(WeatherIcon(reading.Current.Code), 21, "SuccessBrush") };
+                VerticalAlignment = VerticalAlignment.Center, Child = DayBoxIcons.Draw(condition.Icon, 21, "SuccessBrush") };
             icon.SetResourceReference(Border.BackgroundProperty, "SuccessFill");
             main.Children.Add(icon);
             main.Children.Add(new TextBlock { Text = Temperature(reading.Current.Temperature), FontSize = 30,
                 Margin = new Thickness(7, 0, 8, 0), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(new TextBlock { Text = WeatherForecast.Condition(reading.Current.Code), FontWeight = FontWeights.Bold,
+            labels.Children.Add(new TextBlock { Text = condition.Label, FontWeight = FontWeights.Bold,
                 TextTrimming = TextTrimming.CharacterEllipsis });
             if (reading.Daily.FirstOrDefault(day => day.LocalTime.Date == reading.Today(now)) is { } today &&
                 (today.High is not null || today.Low is not null))
@@ -276,7 +277,7 @@ internal partial class ProductPanel
         {
             var piece = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             piece.Children.Add(WeatherDetail($"{hour.LocalTime:HH:mm}"));
-            var condition = DayBoxIcons.Draw(WeatherIcon(hour.Code), 13, "SuccessBrush");
+            var condition = DayBoxIcons.Draw(WeatherCondition(hour.Code).Icon, 13, "SuccessBrush");
             var temperature = new TextBlock { Text = Temperature(hour.Temperature), FontSize = 11, FontWeight = FontWeights.Bold,
                 TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             if (compact)
@@ -316,9 +317,10 @@ internal partial class ProductPanel
             var day = reading.Daily[index];
             var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 4, MinHeight = 16 };
             row.Children.Add(WeatherDetail(day.LocalTime == today ? "오늘" : $"{day.LocalTime:M/d}"));
-            var condition = DayBoxIcons.Draw(WeatherIcon(day.Code), 13, "SuccessBrush");
-            condition.ToolTip = WeatherForecast.Condition(day.Code);
-            row.Children.Add(condition);
+            var condition = WeatherCondition(day.Code);
+            var icon = DayBoxIcons.Draw(condition.Icon, 13, "SuccessBrush");
+            icon.ToolTip = condition.Label;
+            row.Children.Add(icon);
             row.Children.Add(WeatherDetail($"{Temperature(day.Low)} / {Temperature(day.High)}"));
             row.Children.Add(WeatherDetail(Chance(day.RainChance)));
             Grid.SetRow(row, index % rows);
@@ -337,12 +339,15 @@ internal partial class ProductPanel
 
     private static string Temperature(double? value) => value is { } temperature ? $"{temperature:0}°" : "–";
     private static string Chance(int? value) => value is { } chance ? $"{chance}%" : "–";
-    private static string WeatherIcon(int? code) => code switch
+    private static (string Icon, string Label) WeatherCondition(int? code) => code switch
     {
-        0 => DayBoxIcons.WeatherSun,
-        >= 51 and <= 67 or >= 80 and <= 82 => DayBoxIcons.WeatherRain,
-        >= 71 and <= 77 or 85 or 86 => DayBoxIcons.WeatherSnow,
-        >= 95 and <= 99 => DayBoxIcons.Spark,
-        _ => DayBoxIcons.WeatherCloud
+        0 => (DayBoxIcons.WeatherSun, "맑음"),
+        1 or 2 => (DayBoxIcons.WeatherCloud, "구름 조금"),
+        3 => (DayBoxIcons.WeatherCloud, "흐림"),
+        45 or 48 => (DayBoxIcons.WeatherCloud, "안개"),
+        >= 51 and <= 67 or >= 80 and <= 82 => (DayBoxIcons.WeatherRain, "비"),
+        >= 71 and <= 77 or 85 or 86 => (DayBoxIcons.WeatherSnow, "눈"),
+        >= 95 and <= 99 => (DayBoxIcons.Spark, "뇌우"),
+        _ => (DayBoxIcons.WeatherCloud, "날씨 상태 없음")
     };
 }
