@@ -42,13 +42,19 @@ internal sealed record HomeAssistantClient(Uri BaseUri, string Token)
 
     internal static HomeAssistantClient FromInput(string address, string token)
     {
-        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
-            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-            throw new InvalidDataException("Home Assistant의 HTTP 또는 HTTPS 서버 주소를 입력하세요.");
+        var uri = ParseAddress(address);
         var trimmed = token.Trim();
         if (trimmed.Length is 0 or > 4096 || trimmed.Any(c => c < '!' || c > '~'))
             throw new InvalidDataException("Home Assistant의 장기 액세스 토큰을 입력하세요.");
-        return new(new Uri(uri.AbsoluteUri.TrimEnd('/') + '/'), trimmed);
+        return new(uri, trimmed);
+    }
+
+    internal static Uri ParseAddress(string address)
+    {
+        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
+            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+            throw new InvalidDataException("Home Assistant의 HTTP 또는 HTTPS 서버 주소를 입력하세요.");
+        return new Uri(uri.AbsoluteUri.TrimEnd('/') + '/');
     }
 
     internal Uri Page(string route) => new(BaseUri, route);

@@ -168,7 +168,7 @@ internal sealed partial class HomeAssistantWidget : Border
     private void ShowConnection()
     {
         var form = new StackPanel { Margin = new Thickness(18) };
-        var address = CalendarDialogs.Input(client?.BaseUri.AbsoluteUri ?? "http://127.0.0.1:8123/", height: 34);
+        var address = CalendarDialogs.Input(client?.BaseUri.AbsoluteUri ?? HomeAssistantSetup.LocalAddress.AbsoluteUri, height: 34);
         address.Margin = new Thickness(0, 4, 0, 4);
         var addressHint = Label("다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.", true);
         addressHint.FontSize = 12;
@@ -176,12 +176,30 @@ internal sealed partial class HomeAssistantWidget : Border
         var token = new PasswordBox { Password = client?.Token ?? "", Margin = new Thickness(0, 4, 0, 10) };
         AutomationProperties.SetName(address, "서버 주소");
         AutomationProperties.SetName(token, "장기 액세스 토큰");
+        var setup = new StackPanel();
+        if (client is null) form.Children.Add(setup);
         form.Children.Add(Label("서버 주소"));
         form.Children.Add(address);
         form.Children.Add(addressHint);
         form.Children.Add(Label("장기 액세스 토큰"));
         form.Children.Add(token);
         var (window, error) = CalendarDialogs.CreateWindow("Home Assistant 연결", form, 470, Window.GetWindow(this));
+        var tokenHelp = CalendarDialogs.DialogButton("토큰 발급 화면 열기", () =>
+        {
+            error.Visibility = Visibility.Visible;
+            error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+            try
+            {
+                var profile = new Uri(HomeAssistantClient.ParseAddress(address.Text), "profile/security");
+                if (TryOpenSetupPage(profile, error)) error.Visibility = Visibility.Collapsed;
+            }
+            catch (InvalidDataException ex) { error.Text = ex.Message; }
+        });
+        tokenHelp.HorizontalAlignment = HorizontalAlignment.Left;
+        form.Children.Add(tokenHelp);
+        var tokenHint = Label("Home Assistant에 로그인한 뒤 프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 붙여넣으세요.", true);
+        tokenHint.Margin = new Thickness(0, 4, 0, 0);
+        form.Children.Add(tokenHint);
         error.Margin = new Thickness(0, 0, 0, 8);
         error.Visibility = Visibility.Collapsed;
         form.Children.Add(error);
@@ -195,6 +213,7 @@ internal sealed partial class HomeAssistantWidget : Border
 
         using var lifetime = new CancellationTokenSource();
         window.Closed += (_, _) => lifetime.Cancel();
+        if (client is null) InitializeServerSetup(window, address, setup, lifetime.Token);
         connect.Click += async (_, _) =>
         {
             address.IsEnabled = token.IsEnabled = connect.IsEnabled = false;

@@ -1706,10 +1706,15 @@ function homeAssistantTile(device,span,rowStart,editing,climateDisplay,choices =
     <strong class="ha-value">${current}</strong>${control}</div>`;
 }
 
-function showHaConnection() {
-  modal("Home Assistant 연결","시연용 연결",`<form>${field("서버 주소",'<input name="address" type="url" value="http://127.0.0.1:8123/" required autofocus>')}
+function showHaConnection(local="missing") {
+  const found=local==="running";
+  modal("Home Assistant 연결","시연용 연결",`<form>
+    ${!state.prefs.haDemoConnected ? `<div class="ha-setup-step ha-first-setup"><p role="status">${found ? "Home Assistant를 찾았습니다. 토큰을 발급해 연결하세요." : local==="stopped" ? "Home Assistant 가상 머신이 꺼져 있습니다." : "실행 중인 Home Assistant를 찾지 못했습니다."}</p>
+      ${found ? "" : local==="stopped" ? button("가상 머신 켜기","ha-connect-local","power") : button("이 PC에 설치","ha-install-server","plus")}</div>` : ""}
+    ${field("서버 주소",'<input name="address" type="url" value="http://127.0.0.1:8123/" required autofocus>')}
     <p class="ha-connection-hint">다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.</p>
     ${field("장기 액세스 토큰",'<input name="token" type="password" value="demo-token" required autocomplete="off">')}
+    <div class="ha-token-help">${button("토큰 발급 화면 열기","ha-token-help","external")}<p class="ha-connection-hint">Home Assistant에 로그인한 뒤 프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 붙여넣으세요.</p></div>
     ${choiceField("ha-connection-result","연결 결과 시연",[
       ["success","정상 연결","check"],["only-system","기본 항목만 있는 서버","info"],["unreachable","서버 응답 없음","info"],["denied","토큰 거부","info"],
       ["offline","연결 후 서버 끊김","info"]
@@ -1741,6 +1746,15 @@ function showHaConnection() {
       render();
     },240);
   });
+}
+
+function showHaServerSetup() {
+  modal("이 PC에 Home Assistant 설치","시연용 설치",`<div class="fields">
+    <div class="ha-setup-step"><p>VirtualBox를 설치합니다.</p><a class="quiet-button" href="https://www.oracle.com/virtualization/technologies/vm/downloads/virtualbox-downloads.html" target="_blank" rel="noopener">VirtualBox 받기</a></div>
+    <div class="ha-setup-step"><p>Home Assistant OS 이미지를 받아 가상 머신을 만든 뒤 시작합니다.</p><a class="quiet-button" href="https://www.home-assistant.io/installation/windows/" target="_blank" rel="noopener">Windows 설치 안내</a></div>
+    <p class="ha-connection-hint">가상 머신이 켜지면 브라우저에서 Home Assistant를 열어 계정을 만드세요.</p>
+    <div class="dialog-actions">${button("뒤로","ha-connect")}${button("설치 후 다시 찾기","ha-connect-installed","reset","action-button")}</div>
+    </div>`,undefined,()=>showHaConnection());
 }
 
 let haDeviceDraft;
@@ -3342,7 +3356,12 @@ function showMapWidget(phase="") {
       });
 }
 const actions={
-  "ha-connect":showHaConnection,
+  "ha-connect":()=>showHaConnection(),
+  "ha-install-server":showHaServerSetup,
+  "ha-connect-installed":()=>showHaConnection("stopped"),
+  "ha-connect-local":()=>showHaConnection("running"),
+  "ha-token-help":()=>modal("토큰 발급","Home Assistant 화면 시연",`<p class="muted">프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 복사하세요.</p>
+    <div class="dialog-actions">${button("DayBox로 돌아가기","ha-connect-local")}</div>`,undefined,()=>showHaConnection("running")),
   "ha-device-add":()=>showHaDevices(),
   "ha-device-refresh":()=>showHaDevices(new FormData(dialog.querySelector("form")).getAll("device")),
   "ha-new-device":()=>{
