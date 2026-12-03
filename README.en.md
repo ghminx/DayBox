@@ -26,7 +26,7 @@
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - Windows release files are currently unsigned. SmartScreen may warn on first run, and Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.0-win-x64.zip' -Algorithm SHA256`.
+- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.1-win-x64.zip' -Algorithm SHA256`.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
@@ -37,7 +37,7 @@
 | **Home** | Arrange today's schedule, a clock, weather, favorites, notes, and other widgets. Use the suggested layout or edit it yourself. DayBox stores layouts for wide and narrow panels independently. |
 | **Calendar** | Browse a continuous view of several weeks around today or switch to a monthly view. The continuous view shows month boundaries, and you can set the first day of the week, background, fonts, and highlight colors. |
 | **Deck** | Launch installed apps, portable executables, documents, folders, and websites. Open several targets in order with a project launcher, and customize tile icons, colors, and order. |
-| **Custom tabs** | Add tabs for work, monitoring, or any other set of widgets. Each tab has its own widgets and layout. DayBox supports light, dark, and system themes. |
+| **Custom tabs** | Open the pencil icon in the top bar to add tabs. Drag to reorder them, or right-click to rename or delete a tab. Each tab has its own widgets and layout. |
 
 ![DayBox storyboard showing a calendar month boundary and a grid of launch tiles](docs/showcase/daybox-calendar-deck.png)
 
@@ -49,10 +49,11 @@
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** and **Processes** display Windows metrics such as CPU, memory, and dedicated GPU usage where available. |
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows, selected USB receivers, and a supported wired mouse. |
 | Smart home | Connect the **Home Assistant** widget to your server to display and arrange lights, switches, appliances, and sensors. The widget links to Samsung and MiniBig setup. Device integrations and Bluetooth are configured in Home Assistant. |
-| Playback and audio | **Media** controls compatible Windows media sessions. **Default Audio Device** lets you choose your output and input devices. |
-| Weather and maps | **Weather** shows Open-Meteo forecasts after you allow location access. Add **Naver Maps** on Home or any custom tab. Naver Maps uses the WebView2 Runtime and an internet connection. |
+| Music and sound | Pause playback or skip tracks with **Media**. If your player supports it, you can also seek to another point in the track. Use **Default Audio Device** to choose speakers or headphones and a microphone. |
+| Wake a PC | Register a computer on the same network with its wired network adapter's MAC address and send a wake signal using **Wake-on-LAN**. |
+| Weather | **Weather** shows Open-Meteo forecasts after you allow location access. |
 
-If WebView2 is missing from the PC, install it from the [official Microsoft download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download).
+Add frequently visited sites such as Naver Maps to **Deck** as web shortcuts to open them in your browser.
 
 [AI Usage setup (Korean)](docs/ai-agent-widget.md) · [Supported devices and widget details (Korean)](docs/개발설계서.md)
 
@@ -75,7 +76,7 @@ Saving an event or applying a widget layout updates `%LOCALAPPDATA%\DayBox\daybo
 
 Export opens the Windows Save dialog, and Import opens the Windows Open dialog. Move the file with a USB drive or a shared folder. You can also copy an existing automatic `.daybox` backup and select it in **Import all data** or **Import schedules**. Review the scope before confirming. DayBox saves the receiving PC's prior state to `%LOCALAPPDATA%\DayBox\Backups` and provides **가져오기 전으로 되돌리기** (Undo import).
 
-Full backups omit Windows startup registration, WebView2 sign-in sessions, and the original files that Deck shortcuts point to. When moving recurring events, use versions that support recurrence on both PCs.
+Full backups omit Windows startup registration and the original files that Deck shortcuts point to. When moving recurring events, use versions that support recurrence on both PCs.
 
 ## Run from source
 

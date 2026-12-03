@@ -1,104 +1,98 @@
 <p align="center"><img src="Storyboard/assets/daybox-mark.svg" width="76" alt="DayBox 로고"></p>
 <h1 align="center">DayBox</h1>
 <p align="center"><strong>한국어</strong> · <a href="README.en.md">English</a></p>
-<p align="center"><strong>오늘 일정, 내가 고른 위젯, 자주 여는 도구를 Windows 바탕화면 한곳에.</strong></p>
+<p align="center">일정과 위젯을 확인하고, 자주 쓰는 앱과 파일을 Windows 바탕화면에서 바로 여세요.</p>
 
 <p align="center">
-  <a href="#빠른-시작"><img src="https://img.shields.io/badge/Windows%2011-x64-8d76ed?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64"></a>
+  <a href="#설치와-업데이트"><img src="https://img.shields.io/badge/Windows%2011-x64-8d76ed?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64"></a>
   <a href="#소스에서-실행"><img src="https://img.shields.io/badge/.NET%2010-WPF-6b52b4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10과 WPF"></a>
   <a href="https://github.com/ghminx/DayBox/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-Windows%20x64-87d1bb?style=flat-square&logo=github&logoColor=white" alt="GitHub Releases Windows x64 배포 파일"></a>
 </p>
 
-![일정, 날씨, AI Usage, PC Status가 배치된 DayBox Home 스토리보드 소개 이미지](docs/showcase/daybox-cover.png)
+![오늘 일정, 날씨, AI Usage, PC 상태를 배치한 DayBox 홈 화면](docs/showcase/daybox-cover.png)
 
-**DayBox**는 Windows 바탕화면에 띄우는 개인 대시보드임. Home에서 일정과 PC 상태를 확인하고, Calendar에서 일정을 정리하며, Deck에서 작업에 필요한 도구를 실행할 수 있음. 일정과 화면 설정은 PC에 저장됨.
+DayBox는 Windows 바탕화면에 붙여 쓰는 패널입니다. **Home**에서 필요한 정보를 한눈에 보고, **Calendar**에서 일정을 관리하고, **Deck**에서 자주 쓰는 도구를 열 수 있습니다. 일정과 설정은 내 PC에 저장됩니다.
 
-[빠른 시작](#빠른-시작) · [화면과 기능](#화면과-기능) · [위젯과 연동](#위젯과-연동) · [데이터 관리](#데이터-관리) · [스토리보드](Storyboard/README.md)
+[설치와 업데이트](#설치와-업데이트) · [화면과 기능](#화면과-기능) · [위젯](#위젯) · [백업과 복원](#백업과-복원) · [스토리보드](Storyboard/README.md)
 
-## 빠른 시작
+## 설치와 업데이트
 
-1. Windows 11 x64에서 `DayBox-<버전>-x64-Setup.exe`를 실행해 현재 계정에 설치함. 기존 DayBox가 열려 있으면 먼저 트레이에서 종료함. [공개 릴리스](https://github.com/ghminx/DayBox/releases)에 ZIP만 있는 버전은 ZIP 전체를 전용 폴더에 풀고 `DayBox.exe`를 실행함.
-2. 설치 폴더를 선택하고 완료 화면 또는 시작 메뉴에서 **DayBox**를 실행함. .NET 데스크톱 런타임이 포함됨. Windows **설정 → 앱 → 설치된 앱 → DayBox → 제거**로 프로그램을 제거해도 일정·설정·백업은 같은 계정에 보존됨.
-3. 작업 표시줄의 알림 영역에서 **DayBox** 아이콘을 우클릭해 패널 표시·숨김, 위치 및 크기 편집, 종료를 선택함.
+1. Windows 11 x64에서 최신 릴리스의 `DayBox-<버전>-x64-Setup.exe`를 실행합니다. 이미 DayBox가 열려 있다면 작업 표시줄의 알림 영역에서 DayBox를 종료한 뒤 설치하세요. .NET 데스크톱 런타임은 설치 파일에 들어 있습니다. [DayBox 다운로드](https://github.com/ghminx/DayBox/releases)
+2. 설치를 마치면 시작 메뉴에서 **DayBox**를 엽니다. 작업 표시줄의 DayBox 아이콘을 우클릭하면 패널을 표시하거나 숨기고, 위치와 크기를 바꾸거나 앱을 종료할 수 있습니다.
+3. 설치 없이 쓰려면 Windows용 ZIP의 내용 전체를 전용 폴더에 풀고 `DayBox.exe`를 실행합니다. 같은 Windows 계정에서는 설치 방식과 관계없이 기존 일정과 설정을 불러옵니다.
 
-- **첫 일정**은 Calendar에서 날짜를 한 번 누른 뒤 목록의 **일정 추가**로 등록함. 종일·시간 일정, D-Day, 알림, 매달 같은 날짜 반복을 지원함.
-- 월간 반복은 지정한 날짜가 없는 달에는 그달 말일에 표시함. 예를 들어 매달 31일 일정은 2월에는 28일 또는 29일, 4월에는 30일에 표시함.
-- **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
-- **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
-- 현재 Windows 배포 파일은 코드 서명 없이 제공함. SmartScreen이 첫 실행 시 경고를 표시할 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- GitHub 릴리스의 첨부 목록에서 ZIP 옆에 표시되는 SHA-256 값과 `Get-FileHash -LiteralPath 'DayBox-1.0.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
-- v0.2.0에서 처음 올릴 때는 **설정 → About DayBox → 업데이트 확인 → 업데이트하고 다시 시작**을 선택함. v0.3.0부터는 시작 확인을 켜면 새 버전이 있을 때 화면에 업데이트 팝업을 표시함.
-- v0.1.0에서는 기존 앱을 종료하고 새 ZIP 전체를 비어 있는 전용 `DayBox` 폴더에 풀어 한 번 수동으로 교체함. 같은 Windows 계정에서 실행하면 기존 일정과 설정을 읽음.
+**설정 → About DayBox → 업데이트 확인**에서 새 버전을 확인할 수 있습니다. **시작할 때 업데이트 확인**을 켜 두면 새 버전이 있을 때 앱을 열면서 안내가 뜹니다. v0.1.0을 사용 중이라면 기존 앱을 종료하고 최신 ZIP을 비어 있는 전용 폴더에 푼 뒤 실행하세요.
+
+설치 파일은 코드 서명 없이 배포합니다. 첫 실행 시 SmartScreen 경고가 표시될 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있습니다. [SmartScreen 안내](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control 안내](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+
+ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-FileHash -LiteralPath 'DayBox-1.0.1-win-x64.zip' -Algorithm SHA256`을 실행한 결과를 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)
 
 ## 화면과 기능
 
-| 화면 | 주요 기능 |
+| 화면 | 사용 방법 |
 | --- | --- |
-| **Home** | 오늘 일정·시계·날씨·즐겨찾기·메모 등을 조합함. 추천 배치 또는 직접 편집을 지원하며, 넓은 창과 좁은 창의 배치를 각각 저장함. |
-| **Calendar** | 오늘을 기준으로 여러 주를 이어 보거나 월간 보기로 전환함. 이어 보기에서 월 경계를 표시하며, 주 시작 요일·배경·글꼴·강조 색상을 설정할 수 있음. |
-| **Deck** | 설치된 앱, 포터블 실행 파일, 문서, 폴더, 웹 주소를 실행함. 프로젝트 런처로 여러 대상을 순서대로 열고, 타일의 아이콘·색상·순서를 편집할 수 있음. |
-| **사용자 탭** | 업무나 모니터링 용도의 탭을 추가함. 탭마다 위젯 구성과 배치를 저장함. 화이트·다크·시스템 테마를 지원함. |
+| **Home** | **위젯 추가**에서 필요한 카드를 고르세요. **위젯 편집**에서 카드를 끌어 옮기고, 가장자리나 모서리를 끌어 크기를 조절할 수 있습니다. 추천 배치를 사용하거나 넓은 화면과 좁은 화면을 각각 꾸밀 수 있습니다. |
+| **Calendar** | 날짜를 눌러 하루 일정을 보고 **일정 추가**로 등록합니다. 여러 주를 이어 보거나 월간 보기로 전환할 수 있습니다. 종일 일정, 시간 일정, D-Day, Windows 알림, 매달 반복을 지원합니다. 매달 31일로 설정한 일정은 31일이 없는 달에 말일로 표시됩니다. |
+| **Deck** | **Deck 설정 → 버튼 추가**에서 앱·Windows 설정·파일·폴더·웹 주소를 등록합니다. 프로젝트 런처로 여러 항목을 차례로 열 수 있고, 아이콘과 색상, 타일 순서도 바꿀 수 있습니다. |
+| **사용자 탭** | 위쪽의 연필 아이콘으로 **탭 관리**를 열고 탭을 추가합니다. 목록에서 끌어 순서를 바꾸고 우클릭으로 이름을 바꾸거나 삭제한 뒤 **적용**을 누르세요. 각 탭의 위젯과 배치는 따로 저장됩니다. |
 
-![월이 바뀌는 Calendar 화면과 실행 타일이 배치된 Deck 화면을 소개하는 스토리보드 예시](docs/showcase/daybox-calendar-deck.png)
+화면 테마는 **설정 → 화면 테마**에서 화이트, 다크, 시스템 중 고를 수 있습니다.
 
-## 위젯과 연동
+![월 경계를 표시한 Calendar와 바로가기를 배치한 Deck](docs/showcase/daybox-calendar-deck.png)
 
-| 용도 | 위젯 및 조건 |
+## 위젯
+
+| 용도 | 위젯 |
 | --- | --- |
-| 하루 정리 | **오늘 일정**, **시계**, **즐겨찾기**, **스티커 메모**. 일정은 Calendar와, 즐겨찾기는 Deck과 연결됨. |
-| 개발과 PC 상태 | **AI Usage**에서 연결한 Codex·Claude Code 사용량과 세션을 표시함. **PC Status**와 **프로세스**에서 CPU·메모리·외장 GPU 등 Windows에서 읽을 수 있는 지표를 확인함. |
-| 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글·유선 마우스를 지원함. |
-| 스마트홈 | **Home Assistant** 위젯에 서버를 연결해 조명·스위치·가전·센서 카드를 표시하고 편집함. 삼성 가전과 미니빅 등록 화면에 바로 접근할 수 있음. 기기 연동 및 Bluetooth 설정은 Home Assistant에서 수행함. |
-| 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
-| 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. Home과 사용자 탭에서 추가하는 **네이버 지도**는 WebView2 런타임 및 인터넷 연결을 사용함. |
+| 오늘 할 일 | **오늘 일정**에서 Calendar에 등록한 일정을 확인합니다. **시계**, **스티커 메모**, Deck에서 고정한 **즐겨찾기** 버튼도 배치할 수 있습니다. |
+| AI와 PC 상태 | **AI Usage**에서 Codex와 Claude Code의 사용량과 최근 세션을 확인합니다. **PC Status**는 CPU·메모리·외장 그래픽카드·드라이브 사용량을, **프로세스**는 앱별 CPU와 메모리 사용량을 보여줍니다. |
+| 음악과 소리 | **미디어**에서 재생 중인 음악을 멈추거나 이전·다음 곡으로 넘길 수 있습니다. 플레이어가 지원하면 재생 위치도 바꿀 수 있습니다. **기본 오디오 장치**에서 소리가 나올 스피커와 사용할 마이크를 고릅니다. |
+| 모니터와 배터리 | **화면 밝기**에서 지원되는 모니터의 밝기를 슬라이더나 단축키로 조절합니다. **무선 기기 배터리**는 잔량을 확인할 수 있는 Bluetooth 기기, 일부 USB 동글과 유선으로 연결한 마우스를 지원합니다. |
+| 스마트홈 | **Home Assistant**를 연결하면 조명·스위치·가전을 조작하고 센서 상태를 볼 수 있습니다. 삼성 가전과 미니빅 등록 화면으로 이동할 수 있으며, 기기 등록과 Bluetooth 설정은 Home Assistant에서 진행합니다. |
+| 다른 PC 켜기 | **Wake-on-LAN**에 같은 네트워크의 PC를 등록하고, 해당 PC의 유선 랜 MAC 주소로 켜기 신호를 보냅니다. |
+| 날씨 | 위치 사용을 허용하면 **날씨**에서 현재 기온과 시간별·주간 예보를 볼 수 있습니다. 예보는 Open-Meteo에서 가져옵니다. |
 
-대상 PC에 WebView2 런타임이 없으면 [Microsoft 공식 페이지](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)에서 설치할 수 있음.
+네이버 지도처럼 자주 여는 사이트는 **Deck → 버튼 추가 → 웹 주소**로 등록하면 브라우저에서 바로 열 수 있습니다.
 
-[AI Usage 연결 안내](docs/ai-agent-widget.md) · [지원 기기와 위젯 상세](docs/개발설계서.md)
+[AI Usage 연결 안내](docs/ai-agent-widget.md) · [위젯별 지원 범위](docs/개발설계서.md)
 
-## 데이터 관리
+## 백업과 복원
 
-일정을 저장하거나 위젯 배치를 적용하면 원본 데이터 `%LOCALAPPDATA%\DayBox\daybox.db`에 바로 반영됨. 같은 Windows 계정에서 새 ZIP으로 교체해도 이 데이터를 그대로 읽음.
+일정·Deck·탭·위젯 변경은 `%LOCALAPPDATA%\DayBox\daybox.db`에 저장됩니다. DayBox를 제거해도 같은 Windows 계정의 일정과 설정, 백업 파일은 남습니다.
 
 ### 자동 백업 찾기
 
-- 일정·Deck·탭·위젯 설정을 저장하면 당일 자동 백업을 갱신함. 탭 이동과 패널 표시 변경만 연달아 발생하면 잠시 묶어서 반영함. **설정 → 데이터 → 자동 전체 백업**에서 최근 백업 시각 또는 오류를 확인할 수 있음.
-- 파일 탐색기 주소창에 `%LOCALAPPDATA%\DayBox\Backups\Automatic`을 입력하면 `자동-YYYY-MM-DD.daybox`를 찾을 수 있음. 최근 백업 날짜 7개를 보관하며, 더 최신 DayBox 형식의 백업 파일은 별도로 보호함.
-- 별도 보관용 파일은 **설정 → 데이터 → 전체 내보내기**에서 저장 위치를 고를 수 있음.
+- 일정이나 설정을 저장하면 그날의 자동 백업이 갱신됩니다. 탭 이동과 패널 표시만 연달아 바뀌면 잠시 모아서 기록합니다. **설정 → 데이터 → 자동 전체 백업**에서 최근 백업 시각을 확인하세요.
+- 파일 탐색기 주소창에 `%LOCALAPPDATA%\DayBox\Backups\Automatic`을 입력하면 `자동-YYYY-MM-DD.daybox` 파일을 찾을 수 있습니다. 백업은 최근 7일분을 보관하며, 더 최신 DayBox 형식의 파일도 그대로 보존합니다.
+- 다른 위치에 백업을 남기려면 **설정 → 데이터 → 전체 내보내기**에서 폴더를 선택하세요.
 
-### 다른 PC로 옮기기
+### 다른 PC로 옮기거나 이전 상태로 돌아가기
 
-| 옮길 범위 | 보내는 PC에서 저장 | 받는 PC에서 적용 |
+| 옮길 데이터 | 파일 만들기 | 파일 불러오기 |
 | --- | --- | --- |
-| **일정만** | **설정 → 데이터 → 일정 내보내기**로 `.daybox-schedules` 저장 | **설정 → 데이터 → 일정 가져오기**에서 파일 선택. 받는 PC의 일정을 교체하며 Deck·위젯·화면 설정은 유지함. |
-| **일정과 설정 전체** | **설정 → 데이터 → 전체 내보내기**로 `.daybox` 저장 | **설정 → 데이터 → 전체 가져오기**에서 파일 선택. 일정·Deck·사용자 탭·위젯 배치·스티커 메모·화면 설정을 백업 시점으로 되돌림. 같은 PC를 복구할 때도 이 메뉴를 사용함. |
+| **일정만** | **설정 → 데이터 → 일정 내보내기**에서 `.daybox-schedules` 파일을 저장합니다. | **일정 가져오기**에서 파일을 선택하면 기존 일정이 교체됩니다. Deck·위젯·화면 설정은 유지됩니다. |
+| **일정과 설정 전체** | **설정 → 데이터 → 전체 내보내기**에서 `.daybox` 파일을 저장합니다. 자동 백업 파일을 사용할 수도 있습니다. | **전체 가져오기**에서 파일을 선택하면 일정, Deck, 사용자 탭, 위젯 배치, 스티커 메모, 화면 설정을 백업 시점으로 되돌립니다. |
 
-내보내기는 Windows 저장 창, 가져오기는 Windows 열기 창으로 바로 연결됨. 저장한 파일을 USB나 공유 폴더로 옮김. 이미 만들어진 자동 백업 `.daybox`를 복사해 **전체 가져오기**에 쓰거나 **일정 가져오기**에서 일정만 불러올 수도 있음. 받을 PC에서는 적용 범위를 확인한 뒤 진행함. 앱은 적용 직전의 상태를 `%LOCALAPPDATA%\DayBox\Backups`에 보관하며, 적용 후 **가져오기 전으로 되돌리기**를 제공함.
-
-전체 백업에 Windows 시작 등록, WebView2 로그인 세션, Deck이 가리키는 파일 원본은 포함되지 않음. 반복 일정을 옮길 때에는 양쪽에서 반복 일정을 지원하는 버전을 사용함.
+DayBox는 가져오기 직전의 데이터를 `%LOCALAPPDATA%\DayBox\Backups`에 보관합니다. 적용 후 **가져오기 전으로 되돌리기**를 선택할 수 있습니다. Windows 로그인 시 자동 실행 설정과 Deck 바로가기가 가리키는 원본 파일은 각 PC에서 따로 관리합니다.
 
 ## 소스에서 실행
 
-Windows와 .NET 10 SDK가 필요함.
+Windows에 .NET 10 SDK를 설치한 뒤 저장소 루트에서 실행하세요.
 
 ```powershell
 dotnet run --project src/DayBox/DayBox.csproj
 ```
 
-저장소 루트의 `DayBox.slnx`를 열거나 `dotnet build`로 앱과 테스트를 빌드할 수 있음.
+앱과 테스트는 `DayBox.slnx`를 열거나 `dotnet build`로 빌드할 수 있습니다.
 
-- `src/DayBox/` — Windows 앱 소스와 리소스
-- `Storyboard/` — 브라우저 시연과 화면 설계
-- `Tests/` — 앱과 스토리보드의 자동 검증
-- `docs/` — 개발 설계서·구현 기능 체크리스트·연동 안내
+- `src/DayBox/`에 Windows 앱 소스와 리소스가 있습니다.
+- `Storyboard/index.html`을 브라우저에서 열면 예시 데이터로 화면을 조작할 수 있습니다.
+- `Tests/`에 앱과 스토리보드 테스트가 있습니다.
 
-브라우저에서는 `Storyboard/index.html`을 열어 예시 데이터로 화면과 조작을 확인할 수 있음. [스토리보드 사용법](Storyboard/README.md) · [개발 설계서](docs/개발설계서.md) · [구현 기능과 남은 검증](docs/구현기능_체크리스트.md)
+[스토리보드 사용법](Storyboard/README.md) · [개발 설계서](docs/개발설계서.md) · [구현 기능과 남은 검증](docs/구현기능_체크리스트.md)
 
-## 참고 자료
+## 참고 자료와 라이선스
 
-- 대시보드와 실행 타일의 구성은 [PhoneBox](https://github.com/ersinkoc/phonebox), 달력의 날짜 중심 흐름은 CalendarTask를 참고함. [PhoneBox 원본 고지](docs/phonebox-v0.9.32/LICENSE.txt)
-- DayBox의 화면에 사용된 나눔스퀘어는 [폰트 라이선스](src/DayBox/Assets/Fonts/NanumSquare-OFL.txt)로 확인 가능함.
+대시보드와 Deck 구성은 PhoneBox를, 날짜를 중심으로 일정을 관리하는 방식은 CalendarTask를 참고했습니다. 화면에는 나눔스퀘어를 사용합니다. [PhoneBox](https://github.com/ersinkoc/phonebox) · [PhoneBox 원본 고지](docs/phonebox-v0.9.32/LICENSE.txt) · [나눔스퀘어 라이선스](src/DayBox/Assets/Fonts/NanumSquare-OFL.txt)
 
-## 라이선스
-
-DayBox는 [MIT License](LICENSE.txt)로 배포함. 포함된 라이브러리, 글꼴, 참고 이미지에는 각 원본 라이선스가 적용됨. [제3자 고지](docs/third-party-notices.txt) · [PhoneBox 참고 이미지 고지](docs/phonebox-v0.9.32/LICENSE.txt)
+DayBox는 MIT 라이선스로 배포합니다. 함께 배포하는 라이브러리, 글꼴, 참고 이미지에는 각 원본 라이선스가 적용됩니다. [MIT 라이선스](LICENSE.txt) · [외부 라이브러리와 자료 고지](docs/third-party-notices.txt)
