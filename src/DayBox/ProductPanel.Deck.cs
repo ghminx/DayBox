@@ -180,11 +180,13 @@ internal partial class ProductPanel
         HomeAgenda.Children.Clear();
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
         var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 3, _ => 2 };
+        var rowGap = agendaSize == WidgetSize.Large ? 5 : 2;
         foreach (var item in items.Take(visibleCount))
         {
-            var row = new DockPanel();
-            var badge = new Border { Child = row, Margin = new Thickness(0, 0, 0, 2), Padding = new Thickness(6, 2, 6, 2),
-                CornerRadius = new CornerRadius(6), ToolTip = Describe(item, today) };
+            var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+            var badge = new Border { Child = row, Margin = new Thickness(0, HomeAgenda.Children.Count == 0 ? 0 : rowGap, 0, 0),
+                Padding = new Thickness(7, 4, 7, 4),
+                MinHeight = 26, CornerRadius = new CornerRadius(6), ToolTip = Describe(item, today) };
             badge.SetResourceReference(Border.BackgroundProperty, item == items[0] ? "SelectionBrush" : "PanelBrush");
             var time = new TextBlock
             {

@@ -788,10 +788,10 @@ function homeCards(widget) {
 function agendaCard() {
   const events=eventsFor(demoDate);
   const countLabel=limit=>events.length>limit ? `외 ${events.length-limit}건` : "일정 보기";
-  return `<section class="card home-agenda"${!events.length ? ' data-agenda-empty="true"' : ""}>${cardHeading("오늘 일정","calendar")}
-    ${events.length ? `<ul class="home-agenda-list">${events.slice(0,3).map(event=>`<li><span>${event.time ? event.date===demoDate ? esc(event.time) : "계속" : "종일"}</span><b title="${esc(event.title)}">${esc(event.title)}</b></li>`).join("")}</ul>
-      ${button([1,2,3].map(limit=>`<span data-agenda-count="${limit}">${countLabel(limit)}</span>`).join(""),
-        "day-list",null,"quiet-button widget-action",`data-date="${demoDate}"`)}` : '<p class="muted agenda-empty">오늘 등록된 일정이 없습니다.</p>'}
+  const action=events.length ? button([1,2,3].map(limit=>`<span data-agenda-count="${limit}">${countLabel(limit)}</span>`).join(""),
+    "day-list",null,"quiet-button widget-action",`data-date="${demoDate}"`) : "";
+  return `<section class="card home-agenda"${!events.length ? ' data-agenda-empty="true"' : ""}>${cardHeading("오늘 일정","calendar",action)}
+    ${events.length ? `<ul class="home-agenda-list">${events.slice(0,3).map(event=>`<li><span>${event.time ? event.date===demoDate ? esc(event.time) : "계속" : "종일"}</span><b title="${esc(event.title)}">${esc(event.title)}</b></li>`).join("")}</ul>` : '<p class="muted agenda-empty">오늘 등록된 일정이 없습니다.</p>'}
   </section>`;
 }
 function agentUsage(tool, period, used, reset, sessions, refresh) {
@@ -2113,9 +2113,9 @@ function weatherContent() {
   const last = stale || status === "forecast-error";
   const stamp = `${Number(current.time.slice(5,7))}/${Number(current.time.slice(8,10))} ${current.time.slice(11)}`;
   const messages = {
-    sample:"예시 데이터 · 위치 사용 가능", loading:stale ? `갱신 중 · ${stamp} 예보` : "날씨 불러오는 중",
+    sample:"예시 데이터 · 위치 사용 가능", loading:"날씨 불러오는 중",
     denied:"위치 권한이 꺼져 있음 · 예시", "location-error":"위치 확인 실패 · 예시",
-    "forecast-error":live ? `조회 실패 · ${stamp} 예보` : "날씨 조회 실패 · 예시"
+    "forecast-error":live ? "날씨를 조회하지 못했습니다." : "날씨 조회 실패 · 예시"
   };
   const temperature = value => value === null ? "–" : `${Math.round(value)}°`;
   const currentDay = daily.find(entry=>entry.time===today);
@@ -2125,15 +2125,22 @@ function weatherContent() {
   const action = iconButton(refresh ? "현재 위치 날씨 새로고침" : "현재 위치 사용","weather-refresh",refresh ? "reset" : "locate",
     status === "loading" ? 'aria-disabled="true"' : "");
   const dayLabel = time => time === today ? "오늘" : `${Number(time.slice(5,7))}/${Number(time.slice(8,10))}`;
-  return `${cardHeading("날씨","sun",action)}
+  const reference = `<span class="weather-reference" data-weather-date="${today}" data-weather-stale="${stale}">${live ?
+    `${stamp} ${last ? "이전 예보" : "기준"}` : ""}</span>`;
+  return `${cardHeading("날씨","sun",`<div class="weather-heading-actions">${reference}${action}</div>`)}
     <div class="weather-now">
       ${conditionIcon(current.condition)}<strong>${temperature(current.temperature)}</strong>
       <div class="weather-now-label"><b>${current.condition.label}</b>
         ${currentDay && (currentDay.high!==null || currentDay.low!==null) ? `<span>최고 ${temperature(currentDay.high)} · 최저 ${temperature(currentDay.low)}</span>` : ""}
-        <span>${live ? (last ? "마지막 조회 위치" : "현재 위치") : "예시 지역"}</span></div>
+        <div class="weather-now-meta">
+          <span>${live ? (last ? "마지막 조회 위치" : "현재 위치") : "예시 지역"}</span>
+          ${hourly.length ? `<span class="weather-hours-label">${last && live ? "마지막 시간별 예보" :
+            `<span class="weather-six-hour-label">앞으로 ${hourly.length}시간</span><span class="weather-three-hour-label">앞으로 ${Math.min(3,hourly.length)}시간</span>`}</span>` : ""}
+          ${live ? '<a href="https://open-meteo.com/en/licence" aria-label="예보 출처 · Open-Meteo (CC BY 4.0)" target="_blank" rel="noopener noreferrer">Open-Meteo</a>' : ""}
+        </div>
+      </div>
     </div>
     <section class="weather-hourly" aria-label="시간별 예보">
-      <h4>${last && live ? "마지막 시간별 예보" : ""}<span class="weather-six-hour-label" ${last && live ? "hidden" : ""}>앞으로 ${hourly.length || 6}시간</span><span class="weather-three-hour-label" ${last && live ? "hidden" : ""}>앞으로 ${Math.min(3,hourly.length || 3)}시간</span></h4>
       ${hourly.length ? `<ul>${hourly.map(entry=>`<li><time>${entry.time.slice(11)}</time>
         ${conditionIcon(entry.condition)}<b>${temperature(entry.temperature)}</b><small aria-label="강수확률 ${chance(entry.chance)}">${chance(entry.chance)}</small></li>`).join("")}</ul>` : '<p class="muted">시간별 예보를 받을 수 없습니다.</p>'}
     </section>
@@ -2143,23 +2150,23 @@ function weatherContent() {
         ${conditionIcon(entry.condition)}<span class="weather-range"><span>${temperature(entry.low)}</span><b>${temperature(entry.high)}</b></span>
         <small aria-label="최대 강수확률 ${chance(entry.chance)}">${chance(entry.chance)}</small></li>`).join("")}</ul>` : '<p class="muted">일별 예보를 받을 수 없습니다.</p>'}
     </section>
-    <footer class="weather-footer" data-weather-date="${today}" data-weather-stale="${stale}"><span role="status">${messages[status] ?? `${stamp} ${stale ? "이전 예보" : "기준"}`}</span>
-      ${live ? '<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>' : ""}</footer>`;
+    ${messages[status] ? `<footer class="weather-footer" role="status">${messages[status]}</footer>` : ""}`;
 }
 function updateWeatherCard(card) {
   if (!card) return;
-  const restoreFocus = card.contains(document.activeElement);
+  const focused = document.activeElement;
+  const focusTarget = card.contains(focused) && (focused.matches("a") ? "a" : "[data-action=weather-refresh]");
   if(card.closest('[data-height-mode="auto"]'))refreshWidgetGrid();
   else card.innerHTML = weatherContent();
-  if (restoreFocus) canvas.querySelector(".weather-card [data-action=weather-refresh]")?.focus({preventScroll:true});
+  if (focusTarget) canvas.querySelector(`.weather-card ${focusTarget}`)?.focus({preventScroll:true});
 }
 async function restoreWeather() {
   const visibleCard = () => !document.hidden && !hiddenPanel && !editing && !widgetDraft && scene !== "settings" && canvas.querySelector(".weather-card");
   const card = visibleCard();
   if (!card) return;
   const {today,stale} = weatherSource.view;
-  const footer = card.querySelector(".weather-footer");
-  if (footer.dataset.weatherDate !== today || footer.dataset.weatherStale !== String(stale)) updateWeatherCard(card);
+  const reference = card.querySelector(".weather-reference");
+  if (reference.dataset.weatherDate !== today || reference.dataset.weatherStale !== String(stale)) updateWeatherCard(card);
   if (!weatherLocationAllowed || !weatherSource.shouldRefresh() || !navigator.permissions || !navigator.geolocation) return;
   const permission = await navigator.permissions.query({name:"geolocation"}).catch(()=>null);
   if (permission?.state === "granted" && visibleCard() && weatherSource.shouldRefresh()) void weatherSource.refresh();

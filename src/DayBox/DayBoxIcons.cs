@@ -97,11 +97,11 @@ internal static class DayBoxIcons
         _ => "AccentBrush"
     };
 
-    internal static DockPanel WidgetLabel(string text, string data, HomeWidgetKind kind)
+    internal static DockPanel WidgetLabel(string text, string data, HomeWidgetKind kind, double badgeVerticalMargin = 6)
     {
         var accent = WidgetAccent(kind);
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        var badge = new Grid { Width = 23, Height = 23, Margin = new Thickness(0, 6, 6, 6) };
+        var badge = new Grid { Width = 23, Height = 23, Margin = new Thickness(0, badgeVerticalMargin, 6, badgeVerticalMargin) };
         var tint = new Border { CornerRadius = new CornerRadius(6), Opacity = .15 };
         tint.SetResourceReference(Border.BackgroundProperty, accent);
         badge.Children.Add(tint);

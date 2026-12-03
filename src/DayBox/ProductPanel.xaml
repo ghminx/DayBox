@@ -213,10 +213,13 @@
                             <Border x:Name="HomeAgendaCard" Style="{DynamicResource PanelCard}" Padding="10"
                                     AutomationProperties.AutomationId="HomeWidgetAgenda">
                                 <StackPanel>
-                                    <ContentControl x:Name="WidgetAgendaTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,5" />
-                                    <StackPanel x:Name="HomeAgenda" />
-                                    <Button x:Name="TodayAgendaButton" Content="일정 보기" Style="{DynamicResource PrimaryButton}"
-                                            HorizontalAlignment="Left" Margin="0,5,0,0" Padding="7,2" MinHeight="23" Click="HomeAgenda_Click" />
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button x:Name="TodayAgendaButton" DockPanel.Dock="Right" Content="일정 보기"
+                                                Style="{DynamicResource PrimaryButton}" VerticalAlignment="Center"
+                                                Margin="8,0,0,0" Padding="7,2" MinHeight="23" Click="HomeAgenda_Click" />
+                                        <ContentControl x:Name="WidgetAgendaTitle" FontSize="16" FontWeight="Bold" />
+                                    </DockPanel>
+                                    <StackPanel x:Name="HomeAgenda" TextElement.FontSize="14" />
                                 </StackPanel>
                             </Border>
                             <Border x:Name="HomeFavoritesCard" Style="{DynamicResource PanelCard}" Padding="10"

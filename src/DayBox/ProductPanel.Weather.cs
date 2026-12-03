@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using Windows.Devices.Geolocation;
 
@@ -43,7 +44,7 @@ internal partial class ProductPanel
         var content = new StackPanel();
         var card = new Border { Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
         card.SetResourceReference(StyleProperty, "PanelCard");
-        card.Padding = new Thickness(10, 7, 10, 7);
+        card.Padding = new Thickness(10, 6, 10, 6);
         weatherPanel = content;
         weatherSize = size;
         weatherShowHourly = size == WidgetSize.Medium;
@@ -66,7 +67,7 @@ internal partial class ProductPanel
         var hourCount = !automatic && columns == 3 && height < 218 ? 3 : 6;
         var hourly = width >= 205 && (automatic || height >= (columns == 6 ? 152 : 178)) &&
             (!daily || !automatic && height >= (compact ? 250 : 365));
-        var compactHours = hourly && !automatic && columns == 6 && height < 185;
+        var compactHours = hourly && !automatic && height < 185;
         var next = daily ? WidgetSize.Large : hourly ? WidgetSize.Medium : WidgetSize.Small;
         if (next == weatherSize && hourly == weatherShowHourly && compact == weatherCompactDays &&
             compactHours == weatherCompactHours && columns == weatherHourColumns && hourCount == weatherHourCount) return;
@@ -200,7 +201,9 @@ internal partial class ProductPanel
     {
         if (weatherPanel is not { } panel) return;
         panel.Children.Clear();
-        var gap = weatherCompactHours ? 0 : 3;
+        var now = DateTimeOffset.UtcNow;
+        var stale = WeatherStale(now) || weatherError is not null;
+        var gap = weatherCompactHours ? 2 : 4;
         var title = new DockPanel { Margin = new Thickness(0, 0, 0, gap) };
         var command = weatherAllowed ? "날씨 새로고침" : "현재 위치 사용";
         var refresh = CommandButton("", command, ChooseWeatherLocation);
@@ -208,15 +211,23 @@ internal partial class ProductPanel
         refresh.MinWidth = 26;
         refresh.MinHeight = 24;
         refresh.Padding = new Thickness(0);
+        if (weatherCompactHours) refresh.Margin = new Thickness(0);
         refresh.IsEnabled = weatherLoad is null;
         refresh.ToolTip = command;
         DockPanel.SetDock(refresh, Dock.Right);
         title.Children.Add(refresh);
-        title.Children.Add(DayBoxIcons.WidgetLabel("날씨", DayBoxIcons.WeatherSun, HomeWidgetKind.Weather));
+        if (forecast is { } latest)
+        {
+            var reference = WeatherDetail($"{latest.Current.LocalTime:M/d HH:mm} {(stale ? "이전 예보" : "기준")}");
+            reference.VerticalAlignment = VerticalAlignment.Center;
+            reference.Margin = new Thickness(4, 0, 4, 0);
+            DockPanel.SetDock(reference, Dock.Right);
+            title.Children.Add(reference);
+        }
+        title.Children.Add(DayBoxIcons.WidgetLabel("날씨", DayBoxIcons.WeatherSun, HomeWidgetKind.Weather,
+            badgeVerticalMargin: weatherCompactHours ? 1 : 6));
         panel.Children.Add(title);
 
-        var now = DateTimeOffset.UtcNow;
-        var stale = WeatherStale(now) || weatherError is not null;
         if (forecast is { } reading)
         {
             var condition = WeatherCondition(reading.Current.Code);
@@ -232,45 +243,50 @@ internal partial class ProductPanel
                 TextTrimming = TextTrimming.CharacterEllipsis });
             if (reading.Daily.FirstOrDefault(day => day.LocalTime.Date == reading.Today(now)) is { } today &&
                 (today.High is not null || today.Low is not null))
-                labels.Children.Add(WeatherDetail($"최고 {Temperature(today.High)} · 최저 {Temperature(today.Low)}"));
-            labels.Children.Add(WeatherDetail(stale ? "마지막 조회 위치" : "현재 위치"));
+            {
+                var range = WeatherDetail($"최고 {Temperature(today.High)} · 최저 {Temperature(today.Low)}");
+                range.Margin = new Thickness(0, 1, 0, 0);
+                labels.Children.Add(range);
+            }
+            var metadata = new WrapPanel { Margin = new Thickness(0, 1, 0, 0) };
+            var location = WeatherDetail(stale ? "마지막 조회 위치" : "현재 위치");
+            location.Margin = new Thickness(0, 0, 7, 0);
+            metadata.Children.Add(location);
+            if (weatherShowHourly && reading.Hourly.Length > 0)
+            {
+                var hours = WeatherDetail(stale ? "마지막 시간별 예보" : $"앞으로 {Math.Min(weatherHourCount, reading.Hourly.Length)}시간");
+                hours.Margin = new Thickness(0, 0, 7, 0);
+                metadata.Children.Add(hours);
+            }
+            var attribution = WeatherDetail("");
+            var source = new Hyperlink(new Run("Open-Meteo")) { ToolTip = "예보 출처 · Open-Meteo (CC BY 4.0)" };
+            source.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
+            AutomationProperties.SetName(source, "예보 출처 · Open-Meteo (CC BY 4.0)");
+            source.Click += (_, _) =>
+            {
+                try { using var process = Process.Start(new ProcessStartInfo("https://open-meteo.com/en/licence") { UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception) { }
+            };
+            attribution.Inlines.Add(source);
+            metadata.Children.Add(attribution);
+            labels.Children.Add(metadata);
             main.Children.Add(labels);
             panel.Children.Add(main);
-            if (weatherShowHourly) ShowHours(panel, reading, stale, weatherHourColumns, weatherHourCount, weatherCompactHours);
+            if (weatherShowHourly) ShowHours(panel, reading, weatherHourColumns, weatherHourCount, weatherCompactHours);
             if (weatherSize == WidgetSize.Large) ShowDays(panel, reading, now, weatherCompactDays);
         }
 
         var status = weatherLoad is not null ? "날씨 불러오는 중" : weatherError;
-        var reference = forecast is { } latest ? $"{latest.Current.LocalTime:M/d HH:mm} {(stale ? "이전 예보" : "기준")}" : null;
-        var footer = new DockPanel { Margin = new Thickness(0, weatherCompactHours ? 0 : 2, 0, 0) };
-        if (forecast is not null)
-        {
-            var source = CalendarDialogs.DialogButton("Open-Meteo", () =>
-            {
-                try { using var process = Process.Start(new ProcessStartInfo("https://open-meteo.com/") { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception) { }
-            });
-            source.Padding = new Thickness(3, 0, 3, 0);
-            source.MinHeight = 17;
-            source.FontSize = 10;
-            source.Margin = new Thickness(0);
-            source.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(source, Dock.Right);
-            footer.Children.Add(source);
-        }
-        var line = WeatherDetail(status is null ? reference ?? "현재 위치를 연결해 주변 예보를 확인하세요." :
-            reference is null ? status : $"{status} · {reference}");
+        if (status is null && forecast is not null) return;
+        var line = WeatherDetail(status ?? "현재 위치를 연결해 주변 예보를 확인하세요.");
         line.TextWrapping = TextWrapping.Wrap;
-        line.VerticalAlignment = VerticalAlignment.Center;
-        line.Margin = new Thickness(0, 0, 5, 0);
+        line.Margin = new Thickness(0, 5, 0, 0);
         AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
-        footer.Children.Add(line);
-        panel.Children.Add(footer);
+        panel.Children.Add(line);
     }
 
-    private static void ShowHours(Panel panel, WeatherForecast reading, bool stale, int columns, int count, bool compact)
+    private static void ShowHours(Panel panel, WeatherForecast reading, int columns, int count, bool compact)
     {
-        panel.Children.Add(WeatherDetail(stale ? "마지막 시간별 예보" : $"앞으로 {Math.Min(count, reading.Hourly.Length)}시간"));
         if (reading.Hourly.Length == 0) { panel.Children.Add(WeatherDetail("시간별 예보를 받을 수 없습니다.")); return; }
         var hours = new System.Windows.Controls.Primitives.UniformGrid { Columns = columns };
         foreach (var hour in reading.Hourly.Take(count))
@@ -304,7 +320,9 @@ internal partial class ProductPanel
 
     private static void ShowDays(Panel panel, WeatherForecast reading, DateTimeOffset now, bool compact)
     {
-        panel.Children.Add(WeatherDetail("7일 예보 · 최저 / 최고 · 최대 강수확률"));
+        var heading = WeatherDetail("7일 예보 · 최저 / 최고 · 최대 강수확률");
+        heading.Margin = new Thickness(0, 2, 0, 3);
+        panel.Children.Add(heading);
         if (reading.Daily.Length == 0) { panel.Children.Add(WeatherDetail("일별 예보를 받을 수 없습니다.")); return; }
         var today = reading.Today(now);
         var list = new Grid();

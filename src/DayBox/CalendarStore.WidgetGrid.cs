@@ -324,7 +324,11 @@ internal static class WidgetGrid
         return cells;
     }
 
-    internal static WidgetSize Density(double width, double height, HomeWidgetKind? kind = null) =>
-        width >= 304 && height >= 239 ? WidgetSize.Large :
-        width >= 224 && height >= (kind == HomeWidgetKind.Weather ? 175 : 151) ? WidgetSize.Medium : WidgetSize.Small;
+    internal static WidgetSize Density(double width, double height, HomeWidgetKind? kind = null)
+    {
+        if (kind == HomeWidgetKind.Agenda)
+            return height switch { >= 152 => WidgetSize.Large, >= 132 => WidgetSize.Medium, _ => WidgetSize.Small };
+        return width >= 304 && height >= 239 ? WidgetSize.Large :
+            width >= 224 && height >= (kind == HomeWidgetKind.Weather ? 175 : 151) ? WidgetSize.Medium : WidgetSize.Small;
+    }
 }

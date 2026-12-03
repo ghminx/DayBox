@@ -35,6 +35,8 @@ internal static class AgentLayoutTests
         {
             var database = Path.Combine(profile.FullName, "daybox.db");
             CheckStartupUpdateDialog(application, database);
+            CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
+            CheckWeatherLayout(application, database);
             CheckLayout(application, database);
         }
         finally { profile.Delete(recursive: true); }
@@ -309,6 +311,100 @@ internal static class AgentLayoutTests
             }
         }
         Console.WriteLine("PASS 미디어 전환에서 카드 높이 및 곡 제목 위치 유지");
+    }
+
+    private static void CheckAgendaLayout(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var today = DateTime.Today;
+        var noReminder = Enum.Parse(TypeOf("ScheduleReminder"), "None");
+        Save("종일 일정", true, today, today.AddDays(1));
+        Save("오전 일정", false, today.AddHours(9), today.AddHours(10));
+        Save(new string('A', 180), false, today.AddHours(15), today.AddHours(16));
+        var panel = Create("ProductPanel", store);
+        Field(panel, "panelVisible").SetValue(panel, false);
+        Call(panel, "SelectPanelTab", Enum.Parse(TypeOf("PanelTab"), "Home"));
+        var card = (Border)Field(panel, "HomeAgendaCard").GetValue(panel)!;
+        var rows = (StackPanel)Field(panel, "HomeAgenda").GetValue(panel)!;
+        var heading = (ContentControl)Field(panel, "WidgetAgendaTitle").GetValue(panel)!;
+        var listButton = (Button)Field(panel, "TodayAgendaButton").GetValue(panel)!;
+        var kind = Enum.Parse(TypeOf("HomeWidgetKind"), "Agenda");
+        card.Height = double.NaN;
+        card.Margin = new Thickness(0);
+        CheckSize(374, 152, 3, "일정 보기");
+        CheckSize(204, 112, 1, "외 2건");
+        CheckSize(204, 132, 2, "외 1건");
+        Save("네 번째 일정", false, today.AddHours(17), today.AddHours(18));
+        CheckSize(204, 152, 3, "외 1건");
+        Console.WriteLine("PASS WPF 오늘 일정의 크기별 표시 개수와 행 간격, 전체 목록 버튼");
+
+        void Save(string text, bool allDay, DateTime start, DateTime end) =>
+            Call(store, "SaveSchedule", Create("Schedule", 0L, text, allDay, start, end, false, noReminder, false, null));
+
+        void CheckSize(int width, int height, int visible, string label)
+        {
+            var density = Call(panel, "WidgetDensity", kind, (double)width, (double)height, false)!;
+            Call(panel, "ApplyWidgetDensity", kind, density, true);
+            card.Measure(new Size(width, double.PositiveInfinity));
+            Check(card.DesiredSize.Height <= height, $"{width}×{height}에서 전체 내용 높이 {card.DesiredSize.Height}");
+            card.Arrange(new Rect(0, 0, width, height));
+            Check(rows.Children.Count == visible && (string)listButton.Content == label,
+                $"{width}×{height}의 오늘 일정 수와 목록 버튼 문구");
+            var first = (Border)rows.Children[0];
+            var buttonPosition = listButton.TranslatePoint(new Point(), card);
+            Check(buttonPosition.X >= heading.TranslatePoint(new Point(heading.ActualWidth, 0), card).X &&
+                buttonPosition.Y + listButton.ActualHeight <= first.TranslatePoint(new Point(), card).Y,
+                "일정 목록 버튼을 제목 오른쪽과 일정 행 위에 표시");
+            Check(first.ActualHeight >= 25, "일정 행 높이 확보");
+            if (visible == 3)
+            {
+                var second = (Border)rows.Children[1];
+                var gap = second.TranslatePoint(new Point(), rows).Y - first.TranslatePoint(new Point(0, first.ActualHeight), rows).Y;
+                Check(gap >= 5, "일정 세 건 표시 시 행 간격 확보");
+            }
+        }
+    }
+
+    private static void CheckWeatherLayout(Application application, string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var panel = Create("ProductPanel", store);
+        var now = DateTimeOffset.UtcNow;
+        var current = Create("WeatherReading", now.UtcDateTime, 4d, 0, null, null, null);
+        var hours = Array.CreateInstance(TypeOf("WeatherReading"), 6);
+        for (var index = 0; index < hours.Length; index++)
+            hours.SetValue(Create("WeatherReading", now.UtcDateTime.AddHours(index + 1), 3d, 0, 10, null, null), index);
+        Field(panel, "lastWeatherSuccess").SetValue(panel, now);
+        Field(panel, "forecast").SetValue(panel, Create("WeatherForecast", current, hours,
+            Array.CreateInstance(TypeOf("WeatherReading"), 0), 0));
+        var card = (Border)Call(panel, "CreateWeatherCard", Enum.Parse(TypeOf("WidgetSize"), "Medium"))!;
+        TextElement.SetFontFamily(card, (FontFamily)application.Resources["DayBoxFont"]);
+        TextElement.SetFontSize(card, 13);
+
+        foreach (var (width, height, range) in new[] { (364, 154, "앞으로 6시간"), (225, 178, "앞으로 3시간"), (205, 152, "") })
+        {
+            var size = new Size(width, height);
+            Call(panel, "FitWeather", (double)width, (double)height, false);
+            card.Measure(size);
+            card.Arrange(new Rect(size));
+            var texts = Elements(card).OfType<TextBlock>().ToArray();
+            var reference = texts.Single(text => text.Text.EndsWith(" 기준"));
+            var refresh = Elements(card).OfType<Button>().Single();
+            var location = texts.Single(text => text.Text == "현재 위치");
+            var attribution = texts.Single(text => text.Inlines.OfType<Hyperlink>().Any());
+            var rangeLabel = texts.SingleOrDefault(text => text.Text.StartsWith("앞으로 "));
+            Check((rangeLabel?.Text ?? "") == range, $"{width}×{height}에 맞는 예보 범위 표시");
+            Check(Right(reference) <= Left(refresh) && Top(reference) < Top(location), "기준 시각은 새로고침 왼쪽 상단에 표시");
+            Check(Right(attribution) <= width - card.Padding.Right, "좁은 카드에서 출처 링크가 잘리지 않음");
+            if (width == 364)
+                Check(rangeLabel is not null && Top(location) == Top(rangeLabel) && Top(location) == Top(attribution) &&
+                    Right(location) < Left(rangeLabel) && Right(rangeLabel) < Left(attribution), "넓은 카드의 위치·예보 범위·출처를 한 줄에 표시");
+        }
+        Console.WriteLine("PASS WPF 날씨 카드의 크기별 예보 범위, 기준 시각 및 출처 배치");
+
+        double Left(FrameworkElement element) => element.TranslatePoint(new Point(), card).X;
+        double Right(FrameworkElement element) => Left(element) + element.ActualWidth;
+        double Top(FrameworkElement element) => element.TranslatePoint(new Point(), card).Y;
     }
 
     private static void CheckLayout(Application application, string database)
