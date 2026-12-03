@@ -28,6 +28,7 @@ internal static class AgentLayoutTests
         CheckMiniBigDialog(application);
         CheckMediaTransition();
         CheckMediaLayoutStability();
+        CheckProcessSearch();
 
         var profile = Directory.CreateTempSubdirectory("daybox-wpf-tests-");
         try
@@ -37,6 +38,51 @@ internal static class AgentLayoutTests
             CheckLayout(application, database);
         }
         finally { profile.Delete(recursive: true); }
+    }
+
+    private static void CheckProcessSearch()
+    {
+        var widget = (Border)Create("ProcessWidget");
+        var sample = Array.CreateInstance(TypeOf("ProcessGroup"), 2);
+        sample.SetValue(Group("alpha", "별빛 브라우저", "예제 게시자", Reading(4200, "browser"), Reading(4204, "worker")), 0);
+        sample.SetValue(Group("beta", "Other App", "Other Company", Reading(4400, "other")), 1);
+        Field(widget, "snapshot").SetValue(widget, sample);
+        var size = new Size(276, 192);
+        widget.Measure(size);
+        widget.Arrange(new Rect(size));
+        var search = Elements(widget).OfType<TextBox>().Single();
+        var rows = (Panel)Field(widget, "rows").GetValue(widget)!;
+        var usage = Create("PcResourceSnapshot", 14d, 42UL, 100UL, Array.CreateInstance(TypeOf("GraphicsUsage"), 0));
+        Call(widget, "ShowUsage", usage);
+        Call(widget, "RenderRows");
+        Check(rows.Children.Count == 2, "검색 전 프로세스 두 묶음 표시");
+        search.Text = "별빛";
+        Check(rows.Children.Count == 1 && Buttons().Any(name => name.Contains("별빛 브라우저")), "앱 이름 검색");
+        search.Text = "예제 게시자";
+        Check(rows.Children.Count == 1, "게시자 검색");
+        search.Text = "WORKER.EXE";
+        Check(rows.Children.Count == 1 && Buttons().Any(name => name.Contains("별빛 브라우저")), "실행 파일 검색");
+        search.Text = "PID 4204";
+        Check(rows.Children.Count == 2 && Buttons().Contains("별빛 브라우저 · PID 4204 작업") &&
+            !Buttons().Contains("별빛 브라우저 작업") && !Buttons().Any(name => name.Contains("4200")), "검색한 PID만 작업 대상으로 제공");
+        Check(Elements(widget).OfType<TextBlock>().Any(text => text.Text == "14%") &&
+            Elements(widget).OfType<TextBlock>().Any(text => text.Text == "42%"), "검색 후에도 시스템 전체 CPU와 메모리 사용률 표시");
+        search.Text = "일치하지 않는 검색어";
+        Check(rows.Children.Count == 1 && rows.Children[0] is TextBlock { Text: "검색 결과가 없습니다." }, "검색 결과 없음 표시");
+        var clear = Elements(widget).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "검색 지우기");
+        clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(search.Text.Length == 0 && rows.Children.Count == 2, "검색 지우기로 전체 목록 복원");
+        Console.WriteLine("PASS WPF 프로세스 이름·게시자·실행 파일·PID 검색, PID 작업 범위, 전체 사용률과 검색 지우기");
+
+        string[] Buttons() => Elements(rows).OfType<Button>().Select(AutomationProperties.GetName).ToArray();
+        object Reading(int pid, string exe) => Create("ProcessReading", Create("ProcessTarget", pid, 1L, exe,
+            $@"C:\DayBox-fixture\{exe}.exe", false, null), 1d, 1024L);
+        object Group(string key, string name, string publisher, params object[] readings)
+        {
+            var processes = Array.CreateInstance(TypeOf("ProcessReading"), readings.Length);
+            Array.Copy(readings, processes, readings.Length);
+            return Create("ProcessGroup", key, name, null, null, processes, publisher);
+        }
     }
 
     private static void CheckStartupUpdateDialog(Application application, string database)

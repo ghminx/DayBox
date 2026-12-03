@@ -12,7 +12,7 @@ namespace DayBox;
 
 internal sealed record ProcessTarget(int Id, long Started, string Name, string? Path, bool HasWindow, string? AppId = null);
 internal sealed record ProcessReading(ProcessTarget Target, double? Cpu, long? Memory);
-internal sealed record ProcessGroup(string Key, string Name, string? Path, string? AppId, ProcessReading[] Processes)
+internal sealed record ProcessGroup(string Key, string Name, string? Path, string? AppId, ProcessReading[] Processes, string? Publisher)
 {
     internal double? Cpu { get; } = Processes.Any(item => item.Cpu.HasValue) ? Processes.Sum(item => item.Cpu ?? 0) : null;
     internal long? Memory { get; } = Processes.All(item => item.Memory.HasValue) ? Processes.Sum(item => item.Memory) : null;
@@ -35,7 +35,7 @@ internal sealed class WindowsProcessSampler
     };
     private Dictionary<int, (ProcessTarget Target, TimeSpan Cpu)> previous = [];
     private long lastRead;
-    private readonly Dictionary<string, string> appNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Name, string? Publisher)> appMetadata = new(StringComparer.OrdinalIgnoreCase);
 
     internal ProcessGroup[] Read()
     {
@@ -77,7 +77,9 @@ internal sealed class WindowsProcessSampler
             {
                 var target = group.Select(item => item.Target).Where(item => StringComparer.OrdinalIgnoreCase.Equals(OwnerKey(item), group.Key))
                     .OrderByDescending(item => item.HasWindow).ThenBy(item => item.Started).First();
-                return new ProcessGroup(group.Key, NameFor(target), target.Path, target.AppId, group.OrderBy(item => item.Target.Id).ToArray());
+                var (name, publisher) = MetadataFor(target);
+                return new ProcessGroup(group.Key, name, target.Path, target.AppId,
+                    group.OrderBy(item => item.Target.Id).ToArray(), publisher);
             }).ToArray();
 
         string GroupOwner(ProcessTarget target)
@@ -126,21 +128,23 @@ internal sealed class WindowsProcessSampler
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }
     }
 
-    private string NameFor(ProcessTarget target)
+    private (string Name, string? Publisher) MetadataFor(ProcessTarget target)
     {
-        if (target.Path is not { } path) return target.Name;
-        if (appNames.TryGetValue(path, out var name)) return name;
+        if (target.Path is not { } path) return (target.Name, null);
+        if (appMetadata.TryGetValue(path, out var metadata)) return metadata;
         var display = target.Name;
+        string? publisher = null;
         try
         {
             var version = FileVersionInfo.GetVersionInfo(path);
+            publisher = version.CompanyName?.Trim();
             var description = version.FileDescription?.Trim();
             if (string.IsNullOrEmpty(description) || description.Equals(target.Name, StringComparison.OrdinalIgnoreCase))
                 description = version.ProductName?.Trim();
             if (!string.IsNullOrEmpty(description)) display = description;
         }
         catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException) { }
-        return appNames[path] = display;
+        return appMetadata[path] = (display, publisher);
     }
 
     internal static bool IsProtected(ProcessTarget target) => target.Id == Environment.ProcessId || target.Path is null ||

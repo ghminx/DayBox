@@ -182,13 +182,13 @@ const haDemoDevices = [
 let haDemoOffline = false;
 let haDemoOnlySystem = false;
 const processApps = [
-  {icon:"chrome", name:"Google Chrome", count:14, cpu:2.4, memory:3380},
-  {icon:"edge", name:"Microsoft Edge", count:8, cpu:1.1, memory:1536},
-  {icon:"powershell", name:"PowerShell", count:2, cpu:7.8, memory:284},
-  {icon:"explorer", name:"파일 탐색기", count:3, cpu:0.8, memory:412},
-  {icon:"taskmgr", name:"작업 관리자", count:1, cpu:3.2, memory:106}
+  {icon:"chrome", exe:"chrome.exe", name:"Google Chrome", publisher:"Google LLC", count:14, cpu:2.4, memory:3380},
+  {icon:"edge", exe:"msedge.exe", name:"Microsoft Edge", publisher:"Microsoft Corporation", count:8, cpu:1.1, memory:1536},
+  {icon:"powershell", exe:"powershell.exe", name:"PowerShell", publisher:"Microsoft Corporation", count:2, cpu:7.8, memory:284},
+  {icon:"explorer", exe:"explorer.exe", name:"파일 탐색기", publisher:"Microsoft Corporation", count:3, cpu:0.8, memory:412},
+  {icon:"taskmgr", exe:"taskmgr.exe", name:"작업 관리자", publisher:"Microsoft Corporation", count:1, cpu:3.2, memory:106}
 ];
-const processMetrics = [["cpu","CPU"],["memory","메모리"]];
+const processMetrics = [["cpu","CPU",14],["memory","메모리",42]];
 const standaloneWidgets = new Set(["processes","brightness","batteries"]);
 const brightnessExamples = [
   {id:"dell", name:"DELL S2725QC", level:50},
@@ -208,6 +208,7 @@ let mediaUpdatedAt = Date.now();
 const brightnessKeyName = key=>({ArrowUp:"↑",ArrowDown:"↓",ArrowLeft:"←",ArrowRight:"→",PageUp:"Page Up",PageDown:"Page Down"}[key] || key);
 const brightnessKeyPattern = /^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F(?:[1-9]|1[01])|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End)$/;
 let processSort = "cpu";
+let processQuery = "";
 const expandedProcesses = new Set();
 const endedProcesses = new Set();
 let processMessage = "";
@@ -909,27 +910,33 @@ function runningProcessApps() {
   }).filter(app=>app.processes.length);
 }
 function processRows(apps) {
+  const query = processQuery.trim().toLowerCase();
+  const pidMatch = /^(?:pid\s+)?(\d+)$/.exec(query);
+  const visible = pidMatch ? apps.filter(app=>app.processes.some(entry=>entry.pid===Number(pidMatch[1])))
+    : apps.filter(app=>[app.name, app.exe, app.publisher].some(value=>value.toLowerCase().includes(query)));
   const peak = Object.fromEntries(processMetrics.map(([key])=>[key,Math.max(1,...apps.map(app=>app[key]))]));
-  const ordered = [...apps].sort((a,b)=>b[processSort]-a[processSort] || a.name.localeCompare(b.name));
+  const ordered = visible.sort((a,b)=>b[processSort]-a[processSort] || a.name.localeCompare(b.name));
   const memoryLabel = value=>value>=1024 ? `${(value/1024).toFixed(1)} GB` : `${Math.round(value)} MB`;
   return ordered.map(app=>{
-    const expanded = expandedProcesses.has(app.icon);
+    const expanded = pidMatch || expandedProcesses.has(app.icon);
     const metric = (key,value,label)=>`<td class="process-metric ${key}"${key===processSort && value>0 ? ` style="--heat:${5+18*value/peak[key]}%"` : ""}><b>${label}</b></td>`;
     const menu = (pid="")=>`<td class="process-action">${iconButton(app.protected ? "시스템 또는 보호된 프로세스" : `${esc(app.name)}${pid ? ` PID ${pid}` : ""} 작업`,"process-menu","more",
       `data-app="${app.icon}" data-pid="${pid}" aria-haspopup="true" ${app.protected ? 'disabled' : ""}`)}</td>`;
-    return `<tr class="process-group"><th scope="row"><button type="button" class="process-app" data-action="process-expand" data-app="${app.icon}" aria-expanded="${expanded}">
+    return `<tr class="process-group"><th scope="row"><button type="button" class="process-app" data-action="process-expand" data-app="${app.icon}" aria-expanded="${Boolean(expanded)}" ${pidMatch ? "disabled" : ""}>
       ${icon("right")}<img src="assets/process-apps/${app.icon}.png" alt="" width="28" height="28" draggable="false"><span title="${esc(app.name)}">${esc(app.name)}</span>${app.processes.length>1 ? `<small aria-label="프로세스 ${app.processes.length}개">×${app.processes.length}</small>` : ""}</button></th>
-      ${metric("cpu",app.cpu,`${app.cpu.toFixed(1)}%`)}${metric("memory",app.memory,memoryLabel(app.memory))}${menu()}</tr>
-      ${expanded ? app.processes.map(entry=>`<tr class="process-instance"><th scope="row">PID ${entry.pid}</th><td class="process-metric">${entry.cpu.toFixed(1)}%</td><td class="process-metric">${memoryLabel(entry.memory)}</td>${menu(entry.pid)}</tr>`).join("") : ""}`;
-  }).join("") || '<tr><td colspan="4">표시할 프로세스가 없습니다.</td></tr>';
+      ${metric("cpu",app.cpu,`${app.cpu.toFixed(1)}%`)}${metric("memory",app.memory,memoryLabel(app.memory))}${pidMatch ? '<td class="process-action"></td>' : menu()}</tr>
+      ${expanded ? app.processes.filter(entry=>!pidMatch || entry.pid===Number(pidMatch[1])).map(entry=>`<tr class="process-instance"><th scope="row">PID ${entry.pid}</th><td class="process-metric">${entry.cpu.toFixed(1)}%</td><td class="process-metric">${memoryLabel(entry.memory)}</td>${menu(entry.pid)}</tr>`).join("") : ""}`;
+  }).join("") || `<tr><td colspan="4">${query ? "검색 결과가 없습니다." : "표시할 프로세스가 없습니다."}</td></tr>`;
 }
 function processCard() {
   const apps = runningProcessApps();
-  const columns = processMetrics.map(([key,label])=>`<th scope="col" data-process-column="${key}"${processSort===key ? ' aria-sort="descending"' : ""}>${
-    button(`${label}<span aria-hidden="true"> ↓</span>`,"process-sort",null,"process-sort",`data-metric="${key}" aria-label="${label} 사용량 순으로 정렬"`)
+  const columns = processMetrics.map(([key,label,total])=>`<th scope="col" data-process-column="${key}"${processSort===key ? ' aria-sort="descending"' : ""}>${
+    button(`<strong>${total}%</strong><span>${label}<span class="process-sort-arrow" aria-hidden="true"> ↓</span></span>`,"process-sort",null,"process-sort",`data-metric="${key}" aria-label="${label} 사용량 순으로 정렬" title="시스템 전체 ${label} 사용률 ${total}%"`)
   }</th>`).join("");
   return `<section class="card process-card">
     ${cardHeading("프로세스","metrics",'<span class="process-sample">예시 데이터</span>')}
+    <div class="process-search">${icon("search")}<input type="text" aria-label="프로세스 검색" placeholder="앱 이름, 게시자 또는 PID" value="${esc(processQuery)}" data-process-search>
+    ${iconButton("검색 지우기","process-clear","x",processQuery ? "" : "hidden")}</div>
     <div class="process-summary"><b>${apps.length}</b>개 앱 · <b>${apps.reduce((total,app)=>total+app.processes.length,0)}</b>개 프로세스</div>
     <div class="process-list" role="region" aria-label="앱별 사용량" tabindex="0"><table class="process-table" aria-label="앱별 CPU와 메모리 사용량">
       <thead><tr><th scope="col">앱</th>${columns}<th class="process-action" scope="col" aria-label="작업"></th></tr></thead>
@@ -3698,6 +3705,12 @@ const actions={
     }
     card.querySelector("tbody").innerHTML=processRows(runningProcessApps());
   },
+  "process-clear":(_,control)=>{
+    const field=control.closest(".process-search").querySelector("input");
+    field.value="";
+    field.dispatchEvent(new Event("input",{bubbles:true}));
+    field.focus();
+  },
   "process-expand":({app},control)=>{
     if(!expandedProcesses.delete(app)) expandedProcesses.add(app);
     const body=control.closest("tbody");
@@ -3915,7 +3928,7 @@ const actions={
   "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
     state=defaults();restoreLayout(null);editing=false;beforeEdit=null;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
-    expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
+    expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";processQuery="";
     brightnessDisplays=clone(brightnessExamples);
     mediaDemoState="paused";
     mediaTrackIndex=0;mediaElapsed=84;
@@ -3957,6 +3970,15 @@ document.addEventListener("focusin",event=>{
   if(!event.target.closest("#deck-context"))closeDeckMenu();
 });
 document.addEventListener("input",event=>{
+  if(event.target.matches("[data-process-search]")){
+    processQuery=event.target.value;
+    const card=event.target.closest(".process-card");
+    closeProcessMenu();
+    card.querySelector("[data-action=process-clear]").hidden=!processQuery;
+    card.querySelector("tbody").innerHTML=processRows(runningProcessApps());
+    card.querySelector(".process-list").scrollTop=0;
+    return;
+  }
   if(event.target.matches("#wol-form [name=adapter]") && event.target.value)
     $("wol-form").elements.mac.value=event.target.value;
   if(event.target.dataset.haOption){
