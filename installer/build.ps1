@@ -61,6 +61,5 @@ try {
 Move-Item -LiteralPath $stagedZip -Destination $zip -Force
 foreach ($artifact in $setup,$zip) {
     $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText("$artifact.sha256", "$hash  $([IO.Path]::GetFileName($artifact))" + [Environment]::NewLine)
     Write-Output "$artifact  $hash"
 }
