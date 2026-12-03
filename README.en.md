@@ -25,8 +25,8 @@
 - Monthly events fall on the last day when the selected date is unavailable. An event set for the 31st occurs on February 28 or 29 and on April 30.
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
-- SmartScreen may warn when you first run an unsigned preview build. Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-0.5.4-win-x64.zip' -Algorithm SHA256`.
+- Windows release files are currently unsigned. SmartScreen may warn on first run, and Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.0-win-x64.zip' -Algorithm SHA256`.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
@@ -47,7 +47,7 @@
 | --- | --- |
 | Daily planning | **Today's Schedule**, **Clock**, **Favorites**, and **Sticky Notes**. Today's Schedule reads from Calendar, and Favorites reads from Deck. |
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** and **Processes** display Windows metrics such as CPU, memory, and dedicated GPU usage where available. |
-| Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows and selected USB receivers. |
+| Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows, selected USB receivers, and a supported wired mouse. |
 | Smart home | Connect the **Home Assistant** widget to your server to display and arrange lights, switches, appliances, and sensors. The widget links to Samsung and MiniBig setup. Device integrations and Bluetooth are configured in Home Assistant. |
 | Playback and audio | **Media** controls compatible Windows media sessions. **Default Audio Device** lets you choose your output and input devices. |
 | Weather and maps | **Weather** shows Open-Meteo forecasts after you allow location access. Add **Naver Maps** on Home or any custom tab. Naver Maps uses the WebView2 Runtime and an internet connection. |

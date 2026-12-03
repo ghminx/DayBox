@@ -25,8 +25,8 @@
 - 월간 반복은 지정한 날짜가 없는 달에는 그달 말일에 표시함. 예를 들어 매달 31일 일정은 2월에는 28일 또는 29일, 4월에는 30일에 표시함.
 - **첫 위젯**은 Home의 **위젯 추가**에서 고른 뒤 카드의 변이나 모서리를 끌어 크기를 조절함.
 - **첫 실행 타일**은 **Deck → Deck 설정 → 버튼 추가**에서 앱·파일·폴더·웹 주소를 선택해 만듦.
-- 미서명 미리보기 빌드에서 SmartScreen이 첫 실행 시 경고를 표시할 수 있음. Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- GitHub 릴리스의 첨부 목록에서 ZIP 옆에 표시되는 SHA-256 값과 `Get-FileHash -LiteralPath 'DayBox-0.5.4-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
+- 현재 Windows 배포 파일은 코드 서명 없이 제공함. SmartScreen이 첫 실행 시 경고를 표시할 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있음. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- GitHub 릴리스의 첨부 목록에서 ZIP 옆에 표시되는 SHA-256 값과 `Get-FileHash -LiteralPath 'DayBox-1.0.0-win-x64.zip' -Algorithm SHA256` 결과를 대조하여 ZIP을 확인할 수 있음.
 - v0.2.0에서 처음 올릴 때는 **설정 → About DayBox → 업데이트 확인 → 업데이트하고 다시 시작**을 선택함. v0.3.0부터는 시작 확인을 켜면 새 버전이 있을 때 화면에 업데이트 팝업을 표시함.
 - v0.1.0에서는 기존 앱을 종료하고 새 ZIP 전체를 비어 있는 전용 `DayBox` 폴더에 풀어 한 번 수동으로 교체함. 같은 Windows 계정에서 실행하면 기존 일정과 설정을 읽음.
 
@@ -47,7 +47,7 @@
 | --- | --- |
 | 하루 정리 | **오늘 일정**, **시계**, **즐겨찾기**, **스티커 메모**. 일정은 Calendar와, 즐겨찾기는 Deck과 연결됨. |
 | 개발과 PC 상태 | **AI Usage**에서 연결한 Codex·Claude Code 사용량과 세션을 표시함. **PC Status**와 **프로세스**에서 CPU·메모리·외장 GPU 등 Windows에서 읽을 수 있는 지표를 확인함. |
-| 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글을 지원함. |
+| 기기 조작 | **화면 밝기**는 밝기 조절을 지원하는 모니터와 단축키에 적용됨. **무선 기기 배터리**는 Windows가 잔량을 제공하는 Bluetooth 기기와 일부 USB 동글·유선 마우스를 지원함. |
 | 스마트홈 | **Home Assistant** 위젯에 서버를 연결해 조명·스위치·가전·센서 카드를 표시하고 편집함. 삼성 가전과 미니빅 등록 화면에 바로 접근할 수 있음. 기기 연동 및 Bluetooth 설정은 Home Assistant에서 수행함. |
 | 재생과 소리 | **미디어**에서 호환되는 Windows 재생 세션을 제어함. **기본 오디오 장치**에서 출력·입력 장치를 고를 수 있음. |
 | 지도와 생활 | **날씨**는 위치 사용을 허용한 뒤 Open-Meteo 예보를 표시함. Home과 사용자 탭에서 추가하는 **네이버 지도**는 WebView2 런타임 및 인터넷 연결을 사용함. |
