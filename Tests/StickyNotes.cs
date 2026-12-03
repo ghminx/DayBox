@@ -46,8 +46,7 @@ try
     BackupFormatTests.PreserveNewerAutomaticBackups(folder);
     BackupFormatTests.RecoverInvalidWakeSettings(folder);
     BackupFormatTests.UpgradeV1WithoutLosingSchedules(folder);
-    WebWidgetBackupKeepsProfilesLocal(folder);
-    WebWidgetNavigationKeepsSiteBoundaries();
+    RetiredWidgetsAreIgnoredOnReadAndRestore(folder);
     await WeatherForecastTests.ReadForecastAndRestoreLayout(folder);
     ProcessWidgetTests.RestoreWidget(folder);
     BrightnessTests.RestoreSettingsAndConvertBrightness(folder);
@@ -347,15 +346,15 @@ static void BackupRespectsTheSelectedRestoreScope(string folder)
         "전체 복원에서 선택 탭과 메모의 내용·순서·폭이 복원됨");
 }
 
-static void WebWidgetBackupKeepsProfilesLocal(string folder)
+static void RetiredWidgetsAreIgnoredOnReadAndRestore(string folder)
 {
     var sourceDirectory = Directory.CreateDirectory(Path.Combine(folder, "map-source")).FullName;
     var destination = Directory.CreateDirectory(Path.Combine(folder, "map-target")).FullName;
     using var source = new CalendarStore(Path.Combine(sourceDirectory, "daybox.db"));
-    var mapTab = new UserTab(Guid.NewGuid(), "이동", [new(HomeWidgetKind.NaverMap, FullWidth: true)]);
+    var mapTab = new UserTab(Guid.NewGuid(), "이동", [new(HomeWidgetKind.Clock)]);
     source.SaveUserTabsAndPanelState([mapTab], new(PanelTab.Home, CustomTabId: mapTab.Id));
     source.SaveHomeWidgets(mapTab.Widgets);
-    var profiles = new[] { source.WebProfileDirectory(HomeWidgetKind.NaverMap), Path.Combine(sourceDirectory, "WebView", "SmartThings") };
+    var profiles = new[] { Path.Combine(sourceDirectory, "WebView", "NaverMap"), Path.Combine(sourceDirectory, "WebView", "SmartThings") };
     foreach (var profile in profiles)
     {
         Directory.CreateDirectory(profile);
@@ -370,13 +369,15 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
             UPDATE settings SET value=$tabs WHERE key='user-tabs';
             UPDATE settings SET value=$home WHERE key='home-widgets';
             """;
-        var previousTab = mapTab with { Widgets = [.. mapTab.Widgets, new((HomeWidgetKind)7, FullWidth: true), new((HomeWidgetKind)8, FullWidth: true)] };
+        var previousTab = mapTab with { Widgets = [.. mapTab.Widgets, new((HomeWidgetKind)6, FullWidth: true),
+            new((HomeWidgetKind)7, FullWidth: true), new((HomeWidgetKind)8, FullWidth: true)] };
         write.Parameters.AddWithValue("$tabs", JsonSerializer.Serialize(new[] { previousTab }));
         write.Parameters.AddWithValue("$home", JsonSerializer.Serialize(previousTab.Widgets));
         write.ExecuteNonQuery();
     }
     Check(source.ReadHomeWidgets().SequenceEqual(mapTab.Widgets) &&
           source.ReadPanelConfiguration().Tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
+          !Enum.IsDefined((HomeWidgetKind)6) &&
           profiles.All(profile => File.Exists(Path.Combine(profile, "test-profile"))),
           "기존 Home과 사용자 탭에서 종료된 웹 위젯을 제외하고 로컬 프로필 파일 보존");
     var path = Path.Combine(folder, "map.daybox");
@@ -389,21 +390,7 @@ static void WebWidgetBackupKeepsProfilesLocal(string folder)
           tabs.Single().Widgets.SequenceEqual(mapTab.Widgets) &&
           target.ReadHomeWidgets().SequenceEqual(mapTab.Widgets) &&
           !Directory.Exists(Path.Combine(destination, "WebView")),
-          "이전 백업에서 지도 배치를 복원하고 종료된 웹 위젯과 로컬 프로필 제외");
-}
-
-static void WebWidgetNavigationKeepsSiteBoundaries()
-{
-    var map = WebWidgetSite.For(HomeWidgetKind.NaverMap);
-    var signIn = new Uri("https://account.smartthings.com/login?state=example");
-    var place = new Uri("https://map.naver.com/p/entry/place/1");
-    Check(WebWidgetSite.Supports(HomeWidgetKind.NaverMap) && !WebWidgetSite.Supports((HomeWidgetKind)7) &&
-          !WebWidgetSite.Supports((HomeWidgetKind)8) && map.Symbol.Length > 0 &&
-          !map.AllowsNavigation("file:///C:/private.html", out _) &&
-          !map.AllowsNavigation("https://map.naver.com:8080/", out _) &&
-          map.BrowserAddress(place) == place && map.AllowsLocation(place.AbsoluteUri) &&
-          !map.AllowsNavigation(signIn.AbsoluteUri, out _) && map.BrowserAddress(signIn) == map.Home,
-          "지도 위젯의 공식 HTTPS 주소 범위와 외부 브라우저 전달 규칙 유지");
+          "이전 백업에서 사용자 탭과 다른 위젯을 복원하고 종료된 위젯과 로컬 프로필 제외");
 }
 
 static void WidgetLayoutsSurviveRestartAndRestore(string folder)

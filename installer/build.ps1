@@ -13,10 +13,8 @@ $restore = @()
 if ($PackageSource) { $restore = @('--source', $PackageSource) }
 & $Dotnet publish $project -c Release -r win-x64 --self-contained true -o $payload -p:DebugType=None -p:DebugSymbols=false @restore
 if ($LASTEXITCODE) { throw "dotnet publish ($LASTEXITCODE)" }
-# 게시 SDK가 함께 복사하는 개발자용 WebView2 API 문서 제외
-Get-ChildItem -LiteralPath $payload -Filter 'Microsoft.Web.WebView2.*.xml' | Remove-Item
 $allowed = @('DayBox.exe','createdump.exe','DayBox.runtimeconfig.json','DayBox.deps.json',
-    'LICENSE.txt','ThirdPartyNotices.txt','Assets/Fonts/NanumSquare-OFL.txt','runtimes/win-x64/native/WebView2Loader.dll')
+    'LICENSE.txt','ThirdPartyNotices.txt','Assets/Fonts/NanumSquare-OFL.txt')
 foreach ($item in Get-ChildItem -LiteralPath $payload -Recurse -Force) {
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked payload: $item" }
     if ($item.PSIsContainer) { continue }

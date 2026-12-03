@@ -28,7 +28,7 @@ internal static class WidgetGrid
     {
         HomeWidgetKind.Agenda => (204, 112), HomeWidgetKind.Favorites => (196, 112), HomeWidgetKind.Clock => (135, 112),
         HomeWidgetKind.Agents => (208, 112), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
-        HomeWidgetKind.NaverMap => (230, 232), HomeWidgetKind.Media => (178, 112),
+        HomeWidgetKind.Media => (178, 112),
         HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
         HomeWidgetKind.HomeAssistant => (248, 129), HomeWidgetKind.WakeOnLan => (208, 112),
         HomeWidgetKind.Brightness => (220, 176), HomeWidgetKind.Batteries => (196, 152),
@@ -91,10 +91,10 @@ internal static class WidgetGrid
         {
             if (slots[index] is not null) continue;
             var widget = widgets[index];
-            var width = WebWidgetSite.Supports(widget.Kind) || widget.Kind is HomeWidgetKind.Processes or HomeWidgetKind.Brightness || widget.FullWidth ? columns :
+            var width = widget.Kind is HomeWidgetKind.Processes or HomeWidgetKind.Brightness || widget.FullWidth ? columns :
                 widget.Size == WidgetSize.Small ? MinimumWidth(widget.Kind) :
                 widget.Kind == HomeWidgetKind.Clock ? 2 : 3;
-            var height = WebWidgetSite.Supports(widget.Kind) ? 5 : widget.Size switch
+            var height = widget.Size switch
             {
                 WidgetSize.Small => 3,
                 WidgetSize.Large => wide ? 7 : 6,
@@ -261,7 +261,7 @@ internal static class WidgetGrid
             if (saved is { AutoHeight: false })
                 return new[] { new RecommendationShape(original[index].Width, original[index].Height, 0, saved) };
             var fixedWidth = !wide || widget.FullWidth || widget.Size == WidgetSize.Large ||
-                widget.Kind is HomeWidgetKind.Processes or HomeWidgetKind.NaverMap;
+                widget.Kind == HomeWidgetKind.Processes;
             var minimum = MinimumSpan(widget.Kind, columns, availableWidth);
             var compact = widget.Kind == HomeWidgetKind.Clock || widget.Kind == HomeWidgetKind.Note && (widget.NoteText?.Length ?? 0) < 80;
             var preferred = Math.Max(minimum, compact || widget.Kind is HomeWidgetKind.Agenda or HomeWidgetKind.Weather ? 2 : 3);

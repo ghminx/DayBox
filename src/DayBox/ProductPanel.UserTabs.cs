@@ -191,20 +191,8 @@ internal partial class ProductPanel
 
     private void EditUserTabName(UserTab tab)
     {
-        var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CalendarDialogs.CreateWindow("탭 이름 변경", form, 360, Window.GetWindow(this));
-        var name = CalendarDialogs.Input(tab.Name);
-        name.MaxLength = UserTab.MaxNameLength;
-        CalendarDialogs.AddField(form, "탭 이름", name);
-        form.Children.Add(error);
-        CalendarDialogs.AddActions(form, window, "저장", () =>
-        {
-            var next = tab with { Name = name.Text.Trim() };
-            if (SaveTabChanges(userTabs.Select(item => item.Id == tab.Id ? next : item).ToArray(), state, error))
-                window.DialogResult = true;
-        });
-        window.Loaded += (_, _) => { name.Focus(); name.SelectAll(); };
-        if (window.ShowDialog() != true) return;
+        if (!EditTabDetails(tab, Window.GetWindow(this), (next, error) =>
+            SaveTabChanges(userTabs.Select(item => item.Id == tab.Id ? next : item).ToArray(), state, error))) return;
         if (ActiveUserTab?.Id == tab.Id)
         {
             HomeHeading.Text = ActiveUserTab.Name;
@@ -213,109 +201,215 @@ internal partial class ProductPanel
         RenderTabStrip();
     }
 
-    private void AddUserTab_Click(object sender, RoutedEventArgs e)
+    private static bool EditTabDetails(UserTab? tab, Window? owner, Func<UserTab, TextBlock, bool> accept)
     {
         var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CalendarDialogs.CreateWindow("탭 추가", form, 360, null);
-        var name = CalendarDialogs.Input("");
+        var (window, error) = CalendarDialogs.CreateWindow(tab is null ? "탭 추가" : "탭 이름 변경", form, 360, owner);
+        var name = CalendarDialogs.Input(tab?.Name ?? "");
         name.MaxLength = UserTab.MaxNameLength;
         CalendarDialogs.AddField(form, "탭 이름", name);
         form.Children.Add(error);
-        CalendarDialogs.AddActions(form, window, "추가", () =>
+        CalendarDialogs.AddActions(form, window, tab is null ? "추가" : "저장", () =>
         {
-            var tab = new UserTab(Guid.NewGuid(), name.Text.Trim(), []);
-            if (SaveTabChanges([.. userTabs, tab], state with { CustomTabId = tab.Id }, error)) window.DialogResult = true;
+            var next = (tab ?? new UserTab(Guid.NewGuid(), "", [])) with { Name = name.Text.Trim() };
+            if (accept(next, error)) window.DialogResult = true;
         });
-        window.Loaded += (_, _) => name.Focus();
-        if (window.ShowDialog() == true) ShowSavedTab();
+        window.Loaded += (_, _) => { name.Focus(); name.SelectAll(); };
+        return window.ShowDialog() == true;
     }
 
     private void ManageUserTabs_Click(object sender, RoutedEventArgs e)
     {
+        const string dragFormat = "DayBox.UserTab";
         var draft = userTabs.ToList();
         var form = new StackPanel { Margin = new Thickness(18) };
-        var (window, error) = CalendarDialogs.CreateWindow("탭 관리", form, 410, null);
-        var list = new ListBox { Height = 150, Margin = new Thickness(0, 0, 0, 10) };
-        AutomationProperties.SetName(list, "사용자 탭 목록");
-        form.Children.Add(list);
-        var name = CalendarDialogs.Input("");
-        name.MaxLength = UserTab.MaxNameLength;
-        CalendarDialogs.AddField(form, "탭 이름", name);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        var up = new Button { Content = "위로" };
-        var down = new Button { Content = "아래로" };
-        var remove = new Button { Content = "삭제" };
-        up.Click += (_, _) => Move(-1);
-        down.Click += (_, _) => Move(1);
-        remove.Click += (_, _) =>
-        {
-            var index = list.SelectedIndex;
-            draft.RemoveAt(index);
-            Refresh(Math.Min(index, draft.Count - 1));
-        };
-        controls.Children.Add(up);
-        controls.Children.Add(down);
-        controls.Children.Add(remove);
-        form.Children.Add(controls);
+        var hint = Detail("끌어서 순서를 바꾸고, 우클릭으로 이름을 바꾸거나 삭제하세요.");
+        hint.TextWrapping = TextWrapping.Wrap;
+        var (window, error) = CalendarDialogs.CreateWindow("탭 관리", form, 465, Window.GetWindow(this), hint);
+        var rows = new StackPanel();
+        UserTab? dragging = null;
+        var scroll = new ScrollViewer { Content = rows, MaxHeight = 302, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        form.Children.Add(scroll);
         form.Children.Add(error);
-        CalendarDialogs.AddActions(form, window, "적용", () =>
+        var actions = CalendarDialogs.AddActions(form, window, "적용", () =>
         {
             var nextState = draft.Any(tab => tab.Id == state.CustomTabId) ? state : state with { CustomTabId = null };
             if (SaveTabChanges([.. draft], nextState, error)) window.DialogResult = true;
         });
+        var footer = new DockPanel { LastChildFill = false };
+        form.Children.Remove(actions);
+        var add = CalendarDialogs.DialogButton("탭 추가", () => EditDraft(null));
+        add.Margin = new Thickness(0, 8, 0, 0);
+        DayBoxIcons.SetButtonLabel(add, "탭 추가", DayBoxIcons.Plus);
+        DockPanel.SetDock(add, Dock.Left);
+        DockPanel.SetDock(actions, Dock.Right);
+        footer.Children.Add(add);
+        footer.Children.Add(actions);
+        form.Children.Add(footer);
 
-        list.SelectionChanged += (_, _) => SyncSelection();
-        name.TextChanged += (_, _) =>
-        {
-            if (list.SelectedItem is not ListBoxItem item) return;
-            var index = list.SelectedIndex;
-            var title = name.Text.Trim();
-            draft[index] = draft[index] with { Name = title };
-            item.Content = title.Length > 0 ? title : "이름 없음";
-            error.Text = "";
-        };
-        var activeIndex = draft.FindIndex(tab => tab.Id == state.CustomTabId);
-        Refresh(draft.Count == 0 ? -1 : Math.Max(0, activeIndex));
+        Refresh();
+        window.Loaded += (_, _) => add.Focus();
         if (window.ShowDialog() == true) ShowSavedTab();
+        ManageTabsButton.Focus();
 
-        void Refresh(int index)
+        void EditDraft(UserTab? original)
         {
-            list.Items.Clear();
-            foreach (var tab in draft) list.Items.Add(new ListBoxItem { Content = tab.Name });
-            list.SelectedIndex = index;
-            SyncSelection();
+            if (!EditTabDetails(original, window, (next, validation) =>
+            {
+                var proposed = original is null ? [.. draft, next] :
+                    draft.Select(tab => tab.Id == next.Id ? next : tab).ToArray();
+                validation.Text = TabNameError(proposed) ?? "";
+                if (validation.Text.Length > 0) return false;
+                draft = [.. proposed];
+                return true;
+            })) return;
+            Refresh();
         }
 
-        void SyncSelection()
+        void Refresh(Guid? focus = null)
         {
-            var index = list.SelectedIndex;
-            name.Text = index >= 0 ? draft[index].Name : "";
-            name.IsEnabled = remove.IsEnabled = index >= 0;
-            up.IsEnabled = index > 0;
-            down.IsEnabled = index >= 0 && index < draft.Count - 1;
-        }
+            rows.Children.Clear();
+            hint.Visibility = draft.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (draft.Count == 0)
+            {
+                rows.Children.Add(Detail("추가한 사용자 탭이 없습니다."));
+                return;
+            }
 
-        void Move(int step)
-        {
-            var index = list.SelectedIndex;
-            var neighbor = index + step;
-            (draft[index], draft[neighbor]) = (draft[neighbor], draft[index]);
-            Refresh(neighbor);
+            foreach (var tab in draft)
+            {
+                var line = new DockPanel { LastChildFill = true };
+                var row = new Border
+                {
+                    Child = line, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
+                    Padding = new Thickness(9, 5, 7, 5), Margin = new Thickness(1, 0, 1, 5),
+                    AllowDrop = true, Cursor = Cursors.Hand, ToolTip = tab.Name
+                };
+                row.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+                row.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+                var menu = new ContextMenu();
+                var rename = new MenuItem { Header = "이름 바꾸기" };
+                rename.Click += (_, _) => EditDraft(tab);
+                var delete = new MenuItem { Header = "삭제" };
+                delete.SetResourceReference(Control.ForegroundProperty, "ErrorBrush");
+                delete.Click += (_, _) =>
+                {
+                    if (!CalendarDialogs.Confirm("탭을 삭제할까요?", $"‘{tab.Name}’ 탭과 그 안의 위젯을 삭제합니다.", "삭제", window)) return;
+                    draft.Remove(tab);
+                    Refresh();
+                };
+                menu.Items.Add(rename);
+                menu.Items.Add(delete);
+                row.ContextMenu = menu;
+                var options = new Button { Content = "⋯", Width = 30, Height = 30, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(0), ToolTip = "탭 옵션" };
+                AutomationProperties.SetName(options, $"{tab.Name} 탭 옵션");
+                options.Click += (_, _) =>
+                {
+                    menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                    menu.PlacementTarget = options;
+                    menu.IsOpen = true;
+                };
+                row.ContextMenuOpening += (_, _) =>
+                {
+                    menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                    menu.PlacementTarget = row;
+                };
+                options.PreviewKeyDown += (_, args) =>
+                {
+                    if (Keyboard.Modifiers != ModifierKeys.Alt || args.SystemKey is not (Key.Up or Key.Down)) return;
+                    var index = draft.IndexOf(tab);
+                    var next = index + (args.SystemKey == Key.Up ? -1 : 1);
+                    if (next >= 0 && next < draft.Count)
+                    {
+                        (draft[index], draft[next]) = (draft[next], draft[index]);
+                        Refresh(tab.Id);
+                    }
+                    args.Handled = true;
+                };
+                DockPanel.SetDock(options, Dock.Right);
+                line.Children.Add(options);
+                if (tab.Id == state.CustomTabId)
+                {
+                    var current = Detail("현재 탭");
+                    current.VerticalAlignment = VerticalAlignment.Center;
+                    current.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                    DockPanel.SetDock(current, Dock.Right);
+                    line.Children.Add(current);
+                }
+                var grip = Detail("⠿");
+                grip.FontSize = 17;
+                grip.Margin = new Thickness(0, 0, 8, 0);
+                grip.VerticalAlignment = VerticalAlignment.Center;
+                line.Children.Add(grip);
+                line.Children.Add(new TextBlock { Text = tab.Name, FontWeight = FontWeights.Bold,
+                    TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                rows.Children.Add(row);
+                if (tab.Id == focus) options.Focus();
+
+                Point? dragOrigin = null;
+                row.PreviewMouseLeftButtonDown += (_, args) =>
+                    dragOrigin = options.IsMouseOver ? null : args.GetPosition(rows);
+                row.PreviewMouseLeftButtonUp += (_, _) => dragOrigin = null;
+                row.PreviewMouseMove += (_, args) =>
+                {
+                    if (args.LeftButton != MouseButtonState.Pressed) dragOrigin = null;
+                    if (dragOrigin is not { } origin || options.IsMouseOver || dragging is not null) return;
+                    var delta = args.GetPosition(rows) - origin;
+                    if (Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance &&
+                        Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+                    dragOrigin = null;
+                    dragging = tab;
+                    try { DragDrop.DoDragDrop(row, new DataObject(dragFormat, tab.Id.ToString("D")), DragDropEffects.Move); }
+                    finally { dragging = null; }
+                };
+                row.DragOver += (_, args) =>
+                {
+                    if (dragging is null || dragging == tab || !args.Data.GetDataPresent(dragFormat))
+                    {
+                        args.Effects = DragDropEffects.None;
+                        args.Handled = true;
+                        return;
+                    }
+                    var after = args.GetPosition(row).Y >= row.ActualHeight / 2;
+                    row.BorderThickness = new Thickness(1, after ? 1 : 2, 1, after ? 2 : 1);
+                    row.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                    args.Effects = DragDropEffects.Move;
+                    args.Handled = true;
+                };
+                row.DragLeave += (_, _) =>
+                {
+                    row.BorderThickness = new Thickness(1);
+                    row.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+                };
+                row.Drop += (_, args) =>
+                {
+                    if (dragging is not { } source || source == tab || !args.Data.GetDataPresent(dragFormat)) return;
+                    var after = args.GetPosition(row).Y >= row.ActualHeight / 2;
+                    draft.Remove(source);
+                    draft.Insert(draft.IndexOf(tab) + (after ? 1 : 0), source);
+                    args.Effects = DragDropEffects.Move;
+                    args.Handled = true;
+                    Refresh(source.Id);
+                };
+            }
         }
     }
 
-    private bool SaveTabChanges(UserTab[] tabs, PanelState nextState, TextBlock error)
+    private string? TabNameError(UserTab[] tabs)
     {
         if (tabs.Any(tab => !UserTab.IsValidName(tab.Name) ||
             (BuiltinTabNames.Contains(tab.Name, StringComparer.OrdinalIgnoreCase) &&
              !userTabs.Any(existing => existing.Id == tab.Id && existing.Name == tab.Name))))
+            return $"탭 이름은 기본 탭 이름과 달라야 하며 1~{UserTab.MaxNameLength}자로 입력해야 합니다.";
+        return tabs.Select(tab => tab.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tabs.Length
+            ? "같은 이름의 탭이 이미 있습니다." : null;
+    }
+
+    private bool SaveTabChanges(UserTab[] tabs, PanelState nextState, TextBlock error)
+    {
+        if (TabNameError(tabs) is { } message)
         {
-            error.Text = $"탭 이름은 기본 탭 이름과 달라야 하며 1~{UserTab.MaxNameLength}자로 입력해야 합니다.";
-            return false;
-        }
-        if (tabs.Select(tab => tab.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tabs.Length)
-        {
-            error.Text = "같은 이름의 탭이 이미 있습니다.";
+            error.Text = message;
             return false;
         }
         if (!CalendarDialogs.TrySave(error, () => store.SaveUserTabsAndPanelState(tabs, nextState))) return false;

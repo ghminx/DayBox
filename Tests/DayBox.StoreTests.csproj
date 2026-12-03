@@ -16,7 +16,6 @@
     <Compile Include="../src/DayBox/ProjectLauncher.cs" />
     <Compile Include="../src/DayBox/DeckWindowsSettings.cs" />
     <Compile Include="../src/DayBox/DeckDrop.cs" />
-    <Compile Include="../src/DayBox/WebWidgetSite.cs" />
     <Compile Include="../src/DayBox/WeatherForecast.cs" />
     <Compile Include="../src/DayBox/MediaProgress.cs" />
     <Compile Include="../src/DayBox/PortableUpdateFeed.cs" />

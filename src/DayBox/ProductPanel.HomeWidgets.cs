@@ -12,7 +12,6 @@ namespace DayBox;
 internal partial class ProductPanel
 {
     private HomeWidget[] homeWidgets = [];
-    private readonly Dictionary<HomeWidgetKind, WebPanelWidget> webWidgets = [];
     private ProcessWidget? processWidget;
     private BatteryWidget? batteryWidget;
     private MediaWidget? mediaWidget;
@@ -69,14 +68,11 @@ internal partial class ProductPanel
         var edit = widgetDraft is not null;
         var tab = ActiveUserTab;
         var empty = widgets.Length == 0 && !edit;
-        HomeHeader.Visibility = empty && tab is not null ? Visibility.Collapsed : Visibility.Visible;
-        ManageHomeTabButton.Visibility = tab is not null && !empty && !edit ? Visibility.Visible : Visibility.Collapsed;
-        EditTabWidgetsButton.Visibility = !edit && !empty ? Visibility.Visible : Visibility.Collapsed;
-        WidgetEditToolbar.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        CancelWidgetButton.Visibility = ApplyWidgetButton.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
+        WidgetPageActions.Visibility = edit ? Visibility.Collapsed : Visibility.Visible;
+        WidgetEditToolbar.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
         RecommendWidgetButton.Visibility = edit && widgets.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHomeWidgets.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        AddHomeWidgetButton.IsEnabled = AvailableWidgetKinds(widgets).Length > 0;
+        AddHomeWidgetButton.IsEnabled = AddDraftWidgetButton.IsEnabled = AvailableWidgetKinds(widgets).Length > 0;
         HomeCards.Children.Clear();
         HomeCards.RowDefinitions.Clear();
         HomeCards.ColumnDefinitions.Clear();
@@ -85,7 +81,6 @@ internal partial class ProductPanel
         agentPanel = null;
         wakeRows.Clear();
         weatherPanel = null;
-        PruneWebWidgets();
         HomeCards.MinWidth = widgets.Select(widget => WidgetGrid.MinimumPixels(widget.Kind).Width + 8).DefaultIfEmpty().Max();
         var width = WidgetAreaWidth;
         HomeCards.Width = width;
@@ -119,7 +114,6 @@ internal partial class ProductPanel
                 HomeWidgetKind.Media => mediaWidget ??= CreateMediaWidget(),
                 HomeWidgetKind.HomeAssistant => GetHomeAssistantWidget(tab?.Id, widget),
                 HomeWidgetKind.WakeOnLan => CreateWakeCard(),
-                _ when WebWidgetSite.Supports(widget.Kind) => edit ? WebWidgetPreview(widget.Kind) : GetWebWidget(widget.Kind, tab?.Id ?? Guid.Empty),
                 _ => throw new InvalidOperationException("지원하지 않는 홈 위젯입니다.")
             };
             card.VerticalAlignment = VerticalAlignment.Stretch;
@@ -163,7 +157,6 @@ internal partial class ProductPanel
         UpdateDeckAudio();
         UpdateMediaWidget();
         UpdateHomeAssistantWidget();
-        UpdateWebWidgets();
     }
 
     private double WidgetAreaWidth => Math.Max(HomeCards.MinWidth,
@@ -250,7 +243,6 @@ internal partial class ProductPanel
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.Agents => agentMinimumMeasuredHeight,
-            HomeWidgetKind.NaverMap => 232,
             HomeWidgetKind.HomeAssistant => 129,
             HomeWidgetKind.PcResources when width >= 513 && lastSnapshot is not null => 171,
             _ => 72
@@ -347,52 +339,6 @@ internal partial class ProductPanel
         HomePage.Visibility == Visibility.Visible && batteryWidget.Parent == HomeCards && widgetDraft is null &&
         settingsSection is null && !editingLayout);
 
-    private static Border WebWidgetPreview(HomeWidgetKind kind)
-    {
-        var content = new StackPanel();
-        var site = WebWidgetSite.For(kind);
-        var heading = DayBoxIcons.WidgetLabel(site.Title, site.Symbol, kind);
-        content.Children.Add(heading);
-        content.Children.Add(Detail(site.Description));
-        var open = new Button { HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
-        DayBoxIcons.SetButtonLabel(open, "열기", DayBoxIcons.External);
-        content.Children.Add(open);
-        var card = new Border { Child = content };
-        card.SetResourceReference(StyleProperty, "PanelCard");
-        return card;
-    }
-
-    private WebPanelWidget GetWebWidget(HomeWidgetKind kind, Guid tabId)
-    {
-        if (webWidgets.TryGetValue(kind, out var widget)) return widget;
-        widget = new WebPanelWidget(tabId, WebWidgetSite.For(kind), store.WebProfileDirectory(kind));
-        webWidgets.Add(kind, widget);
-        return widget;
-    }
-
-    private void PruneWebWidgets()
-    {
-        var tab = ActiveUserTab;
-        foreach (var (kind, browser) in webWidgets.ToArray())
-        {
-            var keep = (browser.TabId == Guid.Empty
-                    ? homeWidgets.Any(widget => widget.Kind == kind)
-                    : userTabs.Any(saved => saved.Id == browser.TabId && saved.Widgets.Any(widget => widget.Kind == kind))) &&
-                  (HomePage.Visibility != Visibility.Visible || (tab?.Id ?? Guid.Empty) == browser.TabId);
-            if (keep) continue;
-            browser.Dispose();
-            webWidgets.Remove(kind);
-        }
-    }
-
-    private void UpdateWebWidgets(bool enabled = true)
-    {
-        PruneWebWidgets();
-        var active = enabled && IsLoaded && panelVisible && HomePage.Visibility == Visibility.Visible && widgetDraft is null;
-        foreach (var widget in webWidgets.Values)
-            widget.SetActive(active && widget.Parent == HomeCards);
-    }
-
     private static HomeWidgetKind[] AvailableWidgetKinds(HomeWidget[] widgets) => Enum.GetValues<HomeWidgetKind>()
         .Where(kind => kind == HomeWidgetKind.Note || widgets.All(widget => widget.Kind != kind))
         .ToArray();
@@ -453,7 +399,7 @@ internal partial class ProductPanel
         if (window.ShowDialog() != true || selected is not { } picked) return;
         var widget = picked == HomeWidgetKind.Note
             ? new HomeWidget(picked, NoteId: Guid.NewGuid(), NoteText: "")
-            : new HomeWidget(picked, FullWidth: WebWidgetSite.Supports(picked) || picked == HomeWidgetKind.HomeAssistant);
+            : new HomeWidget(picked, FullWidth: picked == HomeWidgetKind.HomeAssistant);
         HomeWidget[] next = [.. widgets, widget];
         if (!WidgetGrid.CanApply(next))
         {
@@ -477,7 +423,6 @@ internal partial class ProductPanel
         var nextTabs = userTabs.Select(item => item.Id == tab.Id ? item with { Widgets = widgets } : item).ToArray();
         store.SaveUserTabs(nextTabs);
         userTabs = nextTabs;
-        PruneWebWidgets();
     }
 
     private static string WidgetName(HomeWidgetKind kind) => kind switch
@@ -496,12 +441,11 @@ internal partial class ProductPanel
         HomeWidgetKind.Media => "미디어",
         HomeWidgetKind.HomeAssistant => "Home Assistant",
         HomeWidgetKind.WakeOnLan => "Wake-on-LAN",
-        _ => WebWidgetSite.For(kind).Title
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
     private static (FrameworkElement Glyph, string Description) WidgetPresentation(HomeWidgetKind kind, double size)
     {
-        if (WebWidgetSite.Find(kind) is { } site) return (DayBoxIcons.Draw(site.Symbol, size), site.Description);
         if (kind == HomeWidgetKind.Weather) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "현재 위치의 기온과 시간별·주간 예보를 표시합니다.");
         if (kind == HomeWidgetKind.Brightness) return (DayBoxIcons.Draw(DayBoxIcons.WeatherSun, size), "연결된 화면의 밝기와 밝기 단축키를 설정합니다.");
         if (kind == HomeWidgetKind.Batteries) return (DayBoxIcons.Draw(DayBoxIcons.Battery, size), "연결된 무선 기기의 배터리 잔량을 표시합니다.");

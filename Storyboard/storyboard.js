@@ -131,7 +131,7 @@ const galleryWidgets = {agenda:["calendar","오늘 일정"],favorites:["star","�
   media:["headphones","미디어"],
   audio:["headphones","기본 오디오 장치"],
   "weather-summary":["sun","날씨"],
-  map:["globe","네이버 지도"],"home-assistant":["home","Home Assistant"]};
+  "home-assistant":["home","Home Assistant"]};
 const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites:"즐겨찾는 Deck 버튼",clock:"초 단위 시계와 날짜",
   ai:"사용 중인 에이전트의 한도와 세션",system:"CPU·RAM·외장 GPU·전용 VRAM·드라이브",note:"탭에 붙여 두는 짧은 메모",
   processes:"실행 중인 앱별 CPU·메모리와 프로세스 수",
@@ -141,16 +141,12 @@ const widgetDescriptions = {agenda:"오늘의 일정과 전체 목록",favorites
   media:"재생 상태와 YouTube 바로가기",
   audio:"기본 스피커와 마이크 선택",
   "weather-summary":"현재 위치의 기온·시간별·주간 예보",
-  map:"장소 검색과 길찾기","home-assistant":"연결된 조명·가전·센서 상태와 제어"};
+  "home-assistant":"연결된 조명·가전·센서 상태와 제어"};
 const widgetOptions = {
   ai:{key:"providers", title:"AI Usage 제공자", choices:[[1,"Codex"],[2,"Claude Code"]], defaultMask:1},
   system:{key:"metrics", title:"PC Status 설정", choices:[[1,"CPU"],[2,"RAM"],[4,"GPU"],[8,"VRAM"],[16,"드라이브"]], defaultMask:31}
 };
-const pcExamples = {single:"외장 GPU 1개",dual:"외장 GPU 2개",noD:"C:만 사용"};
-const pcAdapters = [
-  {name:"RTX 4090",fullName:"GIGABYTE AORUS GeForce RTX 4090 MASTER 24G",load:7,temp:30,used:3.5,total:24},
-  {name:"RX 7900 XTX",fullName:"SAPPHIRE NITRO+ AMD Radeon RX 7900 XTX Vapor-X",load:42,temp:67,used:9.6,total:24}
-];
+const pcAdapter = {name:"RTX 4090",fullName:"GIGABYTE AORUS GeForce RTX 4090 MASTER 24G",load:7,temp:30,used:3.5,total:24};
 const pcDrives = [{name:"C:",used:320,total:500},{name:"D:",used:1460,total:2000}];
 const weatherSource = dayboxWeather.create({
   locate: () => new Promise((resolve,reject) => {
@@ -159,7 +155,6 @@ const weatherSource = dayboxWeather.create({
   }),
   onChange: () => updateWeatherCard(canvas.querySelector(".weather-card"))
 });
-const webWidgets = new Set(["map"]);
 const haDemoDevices = [
   {id:"room-temperature", name:"거실 온도", source:"센서", kind:"reading", icon:"sun", value:"24.0 °C"},
   {id:"room-humidity", name:"거실 습도", source:"센서", kind:"reading", icon:"weather-cloud", value:"42.9%"},
@@ -201,13 +196,12 @@ const brightnessExamples = [
   {id:"unsupported", name:"디스플레이 3", level:null}
 ];
 let brightnessDisplays = clone(brightnessExamples);
-const mediaDemoStates = {empty:"미디어 없음",playing:"재생 중",paused:"일시정지"};
 const mediaDemoTracks = [
   {title:"새벽선",artist:"윤슬",duration:216,seek:true},
   {title:"푸른 창",artist:"여울",duration:192},
   {title:"느린 파도",artist:"해온",duration:0}
 ];
-let mediaDemoState = "empty";
+let mediaDemoState = "paused";
 let mediaTrackIndex = 0;
 let mediaElapsed = 84;
 let mediaUpdatedAt = Date.now();
@@ -225,7 +219,7 @@ const widgetRowGap = band => band === "narrow" ? 16 : widgetGap;
 const widgetDimensions = {
   agenda:[204,112,264], favorites:[196,112,226], clock:[135,112,144],
   ai:[208,112,304], system:[206,152,360], note:[174,112,216],
-  map:[230,232,280], media:[178,112,192], audio:[206,172,192],
+  media:[178,112,192], audio:[206,172,192],
   "weather-summary":[205,152,340], processes:[276,192,302],
   brightness:[220,176,274], batteries:[196,152,250], wol:[208,112,280], "home-assistant":[248,129,440]
 };
@@ -241,20 +235,213 @@ const systemPresets = {
   "메모장":["notepad.exe","notepad"],"계산기":["calc.exe","calculator"],"작업 관리자":["Taskmgr.exe","metrics"],"Windows Terminal":["wt.exe","terminal"]
 };
 const deckBasicTools=Object.entries(systemPresets).map(([name,[target,glyph]])=>[name,target,glyph]);
+// DeckWindowsSettings.cs의 Windows 설정 분류와 검색어를 반영한 시연 목록
 const deckSettingsTools = [
-  ["Windows 설정 홈","ms-settings:","gear","시스템"],
-  ["프로그램 추가/제거","ms-settings:appsfeatures","checklist","설치된 앱 · 앱 및 기능"],
-  ["제어판","C:\\Windows\\System32\\control.exe","gear","Windows 제어판"],
-  ["블루투스","ms-settings:bluetooth","gear","Bluetooth 및 장치"],
-  ["디스플레이","ms-settings:display","monitor","시스템 · 화면 · 모니터"],
-  ["소리","ms-settings:sound","speaker","시스템 · 오디오"],
-  ["Wi-Fi","ms-settings:network-wifi","gear","네트워크 및 인터넷 · 와이파이"],
-  ["저장소","ms-settings:storagesense","gear","시스템 · 디스크"],
-  ["기본 앱","ms-settings:defaultapps","gear","앱"],
-  ["작업 표시줄","ms-settings:taskbar","gear","개인 설정"],
-  ["마이크 액세스","ms-settings:privacy-microphone","mic","개인 정보 및 보안"],
-  ["Windows 업데이트","ms-settings:windowsupdate","gear","업데이트 및 보안"],
-  ["업데이트 기록","ms-settings:windowsupdate-history","gear","업데이트 및 보안"]
+  ["Windows 설정 홈","ms-settings:","gear","시스템","settings home 설정 홈"],
+  ["제어판","C:\\Windows\\System32\\control.exe","gear","Windows 제어판","control panel"],
+  ["제어 센터","ms-settings:controlcenter","gear","시스템","control center"],
+  ["PC 정보","ms-settings:about","gear","시스템","시스템 정보 장치 사양 about"],
+  ["디스플레이","ms-settings:display","monitor","시스템","화면 모니터 해상도 고급 디스플레이 display screen display-advanced screenrotation"],
+  ["야간 모드","ms-settings:nightlight","gear","시스템","야간 조명 블루라이트 night light"],
+  ["그래픽","ms-settings:display-advancedgraphics","gear","시스템 · 지원 장치","그래픽 설정 그래픽 카드 GPU graphics"],
+  ["기본 그래픽 설정","ms-settings:display-advancedgraphics-default","gear","시스템","GPU graphics"],
+  ["알림","ms-settings:notifications","gear","시스템","알림 및 작업 notifications"],
+  ["집중 지원","ms-settings:quiethours","gear","시스템","집중 모드 방해 금지 focus assist"],
+  ["게임 중 방해 금지","ms-settings:quietmomentsgame","gear","시스템","집중 지원 focus game"],
+  ["화면 복제 중 방해 금지","ms-settings:quietmomentspresentation","gear","시스템","디스플레이 발표 집중 지원"],
+  ["시간대별 방해 금지","ms-settings:quietmomentsscheduled","gear","시스템","예약 집중 지원"],
+  ["전원 및 배터리","ms-settings:powersleep","gear","시스템","전원 및 절전 power sleep"],
+  ["배터리 절약 모드","ms-settings:batterysaver","gear","시스템 · 배터리 장치","에너지 절약 battery saver"],
+  ["배터리 절약 모드 설정","ms-settings:batterysaver-settings","gear","시스템 · 배터리 장치","에너지 절약"],
+  ["배터리 사용량","ms-settings:batterysaver-usagedetails","gear","시스템 · 배터리 장치","전력 사용 battery usage"],
+  ["에너지 권장 사항","ms-settings:energyrecommendations","gear","시스템","전원 절약 energy"],
+  ["클립보드","ms-settings:clipboard","gear","시스템","복사 붙여넣기 clipboard"],
+  ["새 콘텐츠가 저장되는 위치","ms-settings:savelocations","gear","시스템","기본 저장 위치"],
+  ["장치 암호화","ms-settings:deviceencryption","gear","시스템 · 지원 장치","BitLocker 디바이스 암호화"],
+  ["멀티태스킹","ms-settings:multitasking","gear","시스템","창 맞춤 스냅 multitasking"],
+  ["멀티태스킹 업데이트","ms-settings:multitasking-sgupdate","gear","시스템","창 맞춤 스냅"],
+  ["이 PC에 화면 표시","ms-settings:project","gear","시스템","이 PC로 투영 무선 디스플레이"],
+  ["장치 간 공유","ms-settings:crossdevice","gear","시스템","공유 환경 공유 경험"],
+  ["원격 데스크톱","ms-settings:remotedesktop","gear","시스템","RDP remote desktop"],
+  ["현재 상태 감지","ms-settings:presence","gear","시스템 · 지원 센서","존재 감지 presence"],
+  ["저장소","ms-settings:storagesense","gear","시스템","스토리지 디스크 용량 storage"],
+  ["저장소 센스","ms-settings:storagepolicies","gear","시스템","스토리지 센스 저장 공간 센서"],
+  ["정리 권장 사항","ms-settings:storagerecommendations","gear","시스템","스토리지 권장 사항"],
+  ["디스크 및 볼륨","ms-settings:disksandvolumes","gear","시스템","파티션 디스크 관리 storage"],
+  ["소리","ms-settings:sound","volume","소리","오디오 스피커 사운드 sound"],
+  ["볼륨 믹서","ms-settings:apps-volume","gear","소리","앱별 볼륨 volume mixer"],
+  ["모든 소리 장치","ms-settings:sound-devices","gear","소리","입력 출력 스피커 마이크"],
+  ["기본 마이크 속성","ms-settings:sound-defaultinputproperties","gear","소리 · 기본 입력 장치 필요","마이크 사운드 입력"],
+  ["기본 스피커 속성","ms-settings:sound-defaultoutputproperties","gear","소리 · 기본 출력 장치 필요","사운드 출력 오디오"],
+  ["블루투스","ms-settings:bluetooth","gear","Bluetooth 및 장치","Bluetooth 블루투스 및 장치"],
+  ["연결된 장치","ms-settings:connecteddevices","gear","Bluetooth 및 장치","디바이스 연결"],
+  ["자동 실행","ms-settings:autoplay","gear","Bluetooth 및 장치","자동 재생 autoplay"],
+  ["카메라","ms-settings:camera","gear","Bluetooth 및 장치","웹캠 camera"],
+  ["마우스 및 터치패드","ms-settings:mousetouchpad","gear","Bluetooth 및 장치","mouse touchpad"],
+  ["터치패드","ms-settings:devices-touchpad","gear","Bluetooth 및 장치 · 터치패드 필요","트랙패드 touchpad"],
+  ["터치","ms-settings:devices-touch","gear","Bluetooth 및 장치 · 지원 장치","터치스크린 touch"],
+  ["펜 및 Windows Ink","ms-settings:pen","gear","Bluetooth 및 장치","스타일러스 windows ink"],
+  ["펜 바로가기 버튼","ms-settings:pen-button","gear","Bluetooth 및 장치","펜 단축 버튼"],
+  ["프린터 및 스캐너","ms-settings:printers","gear","Bluetooth 및 장치","printer scanner 인쇄"],
+  ["물리 키보드 텍스트 제안","ms-settings:devicestyping-hwkbtextsuggestions","gear","Bluetooth 및 장치","자동 완성 추천"],
+  ["입력","ms-settings:typing","gear","Bluetooth 및 장치","타이핑 키보드"],
+  ["USB","ms-settings:usb","gear","Bluetooth 및 장치","usb 장치"],
+  ["Surface Dial","ms-settings:wheel","gear","Bluetooth 및 장치 · Surface Dial 필요","휠 다이얼 wheel"],
+  ["모바일 장치","ms-settings:mobile-devices","gear","Bluetooth 및 장치","휴대폰 연결 Phone Link"],
+  ["휴대폰 추가","ms-settings:mobile-devices-addphone","gear","Bluetooth 및 장치","모바일 장치 페어링"],
+  ["휴대폰과 연결 열기","ms-settings:mobile-devices-addphone-direct","gear","Bluetooth 및 장치 · 앱 설치 필요","Phone Link 앱"],
+  ["장치 사용 방식","ms-settings:deviceusage","gear","Bluetooth 및 장치","디바이스 사용 device usage"],
+  ["네트워크 및 인터넷","ms-settings:network-status","gear","네트워크 및 인터넷","네트워크 상태 인터넷 network"],
+  ["고급 네트워크 설정","ms-settings:network-advancedsettings","gear","네트워크 및 인터넷","네트워크 어댑터"],
+  ["비행기 모드","ms-settings:network-airplanemode","gear","네트워크 및 인터넷","근거리 연결 airplane mode proximity"],
+  ["셀룰러 및 SIM","ms-settings:network-cellular","gear","네트워크 및 인터넷 · 셀룰러 장치 필요","모바일 데이터 eSIM"],
+  ["전화 접속","ms-settings:network-dialup","gear","네트워크 및 인터넷","dial up"],
+  ["DirectAccess","ms-settings:network-directaccess","gear","네트워크 및 인터넷 · DirectAccess 구성 필요","기업 네트워크"],
+  ["이더넷","ms-settings:network-ethernet","gear","네트워크 및 인터넷","유선 랜 ethernet"],
+  ["알려진 네트워크 관리","ms-settings:network-wifisettings","gear","네트워크 및 인터넷","저장된 Wi-Fi 와이파이"],
+  ["모바일 핫스팟","ms-settings:network-mobilehotspot","gear","네트워크 및 인터넷","hotspot 인터넷 공유"],
+  ["프록시","ms-settings:network-proxy","gear","네트워크 및 인터넷","proxy"],
+  ["VPN","ms-settings:network-vpn","gear","네트워크 및 인터넷","가상 사설망"],
+  ["Wi-Fi","ms-settings:network-wifi","gear","네트워크 및 인터넷 · Wi-Fi 어댑터 필요","와이파이 무선 랜 wifi"],
+  ["Wi-Fi 프로비저닝","ms-settings:wifi-provisioning","gear","네트워크 및 인터넷 · 지원 구성 필요","와이파이 네트워크 구성"],
+  ["개인 설정","ms-settings:personalization","gear","개인 설정","테마 personalization"],
+  ["배경","ms-settings:personalization-background","gear","개인 설정","바탕화면 배경화면 wallpaper"],
+  ["시작 메뉴에 표시되는 폴더","ms-settings:personalization-start-places","gear","개인 설정","시작 폴더"],
+  ["색","ms-settings:personalization-colors","gear","개인 설정","색상 다크 모드 colors colors"],
+  ["Copilot 키 사용자 지정","ms-settings:personalization-textinput-copilot-hardwarekey","gear","개인 설정 · Copilot 키 필요","코파일럿 키"],
+  ["동적 조명","ms-settings:personalization-lighting","gear","개인 설정 · 지원 장치","RGB 조명 lighting"],
+  ["글꼴","ms-settings:fonts","gear","개인 설정","폰트 fonts"],
+  ["잠금 화면","ms-settings:lockscreen","gear","개인 설정","lock screen"],
+  ["시작 메뉴","ms-settings:personalization-start","gear","개인 설정","start"],
+  ["작업 표시줄","ms-settings:taskbar","gear","개인 설정","트레이 taskbar"],
+  ["텍스트 입력","ms-settings:personalization-textinput","gear","개인 설정","입력 테마"],
+  ["터치 키보드","ms-settings:personalization-touchkeyboard","gear","개인 설정","화면 키보드"],
+  ["테마","ms-settings:themes","gear","개인 설정","themes"],
+  ["프로그램 추가/제거","ms-settings:appsfeatures","checklist","앱","설치된 앱 앱 및 기능 프로그램 제거 앱 제거 apps features"],
+  ["앱 고급 옵션","ms-settings:appsfeatures-app","gear","앱 · 앱에 따라 다름","앱 기능 앱 재설정"],
+  ["웹 사이트용 앱","ms-settings:appsforwebsites","gear","앱","앱 웹사이트"],
+  ["기본 앱","ms-settings:defaultapps","gear","앱","기본 프로그램 브라우저 파일 연결 default apps"],
+  ["선택적 기능","ms-settings:optionalfeatures","gear","앱","추가 기능 Windows 기능"],
+  ["오프라인 지도","ms-settings:maps","gear","앱","오프라인 맵 maps"],
+  ["지도 다운로드","ms-settings:maps-downloadmaps","gear","앱","오프라인 맵 다운로드"],
+  ["시작 프로그램","ms-settings:startupapps","gear","앱","시작 앱 자동 시작 startup"],
+  ["비디오 재생","ms-settings:videoplayback","gear","앱","영상 재생 video"],
+  ["회사 또는 학교 액세스","ms-settings:workplace","gear","계정","조직 계정 work school"],
+  ["전자 메일 및 계정","ms-settings:emailandaccounts","gear","계정","이메일 앱 계정"],
+  ["다른 사용자","ms-settings:otherusers","gear","계정","가족 및 기타 사용자 계정 추가"],
+  ["가족 그룹","ms-settings:family-group","gear","계정","가족 보호 Family Safety"],
+  ["회사 또는 학교 프로비저닝","ms-settings:workplace-provisioning","gear","계정 · 조직 구성 필요","회사 설정 패키지"],
+  ["회사 또는 학교 토큰 복구","ms-settings:workplace-repairtoken","gear","계정 · 조직 구성 필요","계정 복구 토큰"],
+  ["키오스크 설정","ms-settings:assignedaccess","gear","계정 · Windows 에디션에 따라 다름","키오스크 지정된 액세스"],
+  ["로그인 옵션","ms-settings:signinoptions","gear","계정","로그온 비밀번호 sign in"],
+  ["동적 잠금","ms-settings:signinoptions-dynamiclock","gear","계정","블루투스 잠금 dynamic lock"],
+  ["설정 동기화","ms-settings:sync","gear","계정","Windows 백업 동기화"],
+  ["Windows Anywhere","ms-settings:windowsanywhere","gear","계정 · 지원 장치","장치 간 이동"],
+  ["Windows Hello 얼굴 인식 설정","ms-settings:signinoptions-launchfaceenrollment","gear","계정 · 지원 카메라","안면 인식 로그인"],
+  ["Windows Hello 지문 설정","ms-settings:signinoptions-launchfingerprintenrollment","gear","계정 · 지문 센서 필요","지문 로그인"],
+  ["Windows Hello PIN 설정","ms-settings:signinoptions-launchpinenrollment","gear","계정","PIN 로그인"],
+  ["보안 키 등록","ms-settings:signinoptions-launchsecuritykeyenrollment","gear","계정","FIDO 보안 키"],
+  ["사용자 정보","ms-settings:yourinfo","gear","계정","내 계정 프로필"],
+  ["날짜 및 시간","ms-settings:dateandtime","gear","시간 및 언어","시간대 date time"],
+  ["지역 형식","ms-settings:regionformatting","gear","시간 및 언어","지역 국가 region"],
+  ["언어 및 지역","ms-settings:regionlanguage","gear","시간 및 언어","표시 언어 language"],
+  ["키보드 설정","ms-settings:keyboard","gear","시간 및 언어","입력 언어 keyboard"],
+  ["고급 키보드 설정","ms-settings:keyboard-advanced","gear","시간 및 언어","기본 입력 방법"],
+  ["일본어 입력기","ms-settings:regionlanguage-jpnime","gear","시간 및 언어 · 일본어 입력기 필요","일본어 IME"],
+  ["한국어 입력기","ms-settings:regionlanguage-korime","gear","시간 및 언어 · 한국어 입력기 필요","한글 IME"],
+  ["중국어 주음 입력기","ms-settings:regionlanguage-bpmfime","gear","시간 및 언어 · 해당 입력기 필요","Bopomofo IME"],
+  ["중국어 창힐 입력기","ms-settings:regionlanguage-cangjieime","gear","시간 및 언어 · 해당 입력기 필요","Cangjie IME"],
+  ["중국어 간이 창힐 입력기","ms-settings:regionlanguage-quickime","gear","시간 및 언어 · 해당 입력기 필요","Quick IME"],
+  ["중국어 병음 입력기","ms-settings:regionlanguage-chsime-pinyin","gear","시간 및 언어 · 해당 입력기 필요","Pinyin IME"],
+  ["병음 분야별 사전","ms-settings:regionlanguage-chsime-pinyin-domainlexicon","gear","시간 및 언어 · 해당 입력기 필요","Pinyin 사전"],
+  ["병음 키 설정","ms-settings:regionlanguage-chsime-pinyin-keyconfig","gear","시간 및 언어 · 해당 입력기 필요","Pinyin 키보드"],
+  ["병음 사용자 지정 구문","ms-settings:regionlanguage-chsime-pinyin-udp","gear","시간 및 언어 · 해당 입력기 필요","Pinyin 개인 구문"],
+  ["중국어 오필 입력기","ms-settings:regionlanguage-chsime-wubi","gear","시간 및 언어 · 해당 입력기 필요","Wubi IME"],
+  ["오필 사용자 지정 구문","ms-settings:regionlanguage-chsime-wubi-udp","gear","시간 및 언어 · 해당 입력기 필요","Wubi 개인 구문"],
+  ["음성 언어","ms-settings:speech","gear","시간 및 언어","음성 언어 팩 speech"],
+  ["Xbox Game Bar","ms-settings:gaming-gamebar","gear","게임","게임 바 Xbox"],
+  ["캡처","ms-settings:gaming-gamedvr","gear","게임","게임 녹화 캡처 Game DVR"],
+  ["게임 모드","ms-settings:gaming-gamemode","gear","게임","game mode"],
+  ["Xbox 모드","ms-settings:gaming-fullscreen","gear","게임 · 지원 장치 또는 빌드","전체 화면 Xbox mode"],
+  ["접근성 오디오","ms-settings:easeofaccess-audio","gear","접근성","모노 오디오 accessibility audio"],
+  ["캡션","ms-settings:easeofaccess-closedcaptioning","gear","접근성","자막 닫힌 자막 caption"],
+  ["색 필터","ms-settings:easeofaccess-colorfilter","gear","접근성","색상 필터 색각"],
+  ["적응형 색 필터","ms-settings:easeofaccess-colorfilter-adaptivecolorlink","gear","접근성","색 필터 색상"],
+  ["블루라이트 색 필터","ms-settings:easeofaccess-colorfilter-bluelightlink","gear","접근성","색 필터 블루라이트"],
+  ["접근성 디스플레이","ms-settings:easeofaccess-display","gear","접근성","텍스트 크기 화면"],
+  ["눈 제어","ms-settings:easeofaccess-eyecontrol","gear","접근성 · 지원 장치","시선 제어"],
+  ["보청기","ms-settings:easeofaccess-hearingaids","gear","접근성 · 24H2 이상 · 지원 장치","청각 장치 hearing aids"],
+  ["대비 테마","ms-settings:easeofaccess-highcontrast","gear","접근성","고대비 높은 대비"],
+  ["접근성 키보드","ms-settings:easeofaccess-keyboard","gear","접근성","고정 키 필터 키"],
+  ["돋보기","ms-settings:easeofaccess-magnifier","gear","접근성","확대 magnifier"],
+  ["접근성 마우스","ms-settings:easeofaccess-mouse","gear","접근성","마우스 키"],
+  ["마우스 포인터 및 터치","ms-settings:easeofaccess-mousepointer","gear","접근성","포인터 크기 색"],
+  ["내레이터","ms-settings:easeofaccess-narrator","gear","접근성","화면 읽기 narrator"],
+  ["내레이터 자동 시작","ms-settings:easeofaccess-narrator-isautostartenabled","gear","접근성","내레이터 시작 옵션"],
+  ["음성 액세스","ms-settings:easeofaccess-speechrecognition","gear","접근성","음성 인식 음성 제어"],
+  ["텍스트 커서","ms-settings:easeofaccess-cursor","gear","접근성","커서 표시기"],
+  ["시각 효과","ms-settings:easeofaccess-visualeffects","gear","접근성","애니메이션 투명 효과"],
+  ["일반 개인 정보","ms-settings:privacy-general","gear","개인 정보 및 보안","개인 정보 보호 일반 privacy privacy"],
+  ["계정 정보 액세스","ms-settings:privacy-accountinfo","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["활동 기록","ms-settings:privacy-activityhistory","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["앱 진단 액세스","ms-settings:privacy-appdiagnostics","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["자동 파일 다운로드","ms-settings:privacy-automaticfiledownloads","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["백그라운드 공간 인식","ms-settings:privacy-backgroundspatialperception","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["일정 액세스","ms-settings:privacy-calendar","gear","개인 정보 및 보안","달력 권한"],
+  ["통화 기록 액세스","ms-settings:privacy-callhistory","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["카메라 액세스","ms-settings:privacy-webcam","gear","개인 정보 및 보안","웹캠 권한"],
+  ["연락처 액세스","ms-settings:privacy-contacts","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["문서 액세스","ms-settings:privacy-documents","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["다운로드 폴더 액세스","ms-settings:privacy-downloadsfolder","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["전자 메일 액세스","ms-settings:privacy-email","gear","개인 정보 및 보안","이메일 권한"],
+  ["시선 추적기 액세스","ms-settings:privacy-eyetracker","gear","개인 정보 및 보안 · 지원 장치","아이트래커 권한"],
+  ["진단 및 피드백","ms-settings:privacy-feedback","gear","개인 정보 및 보안","데이터 보내기 diagnostics"],
+  ["파일 시스템 액세스","ms-settings:privacy-broadfilesystemaccess","gear","개인 정보 및 보안","파일 권한"],
+  ["화면 캡처 권한","ms-settings:privacy-graphicscaptureprogrammatic","gear","개인 정보 및 보안","그래픽 캡처 권한"],
+  ["테두리 없는 화면 캡처 권한","ms-settings:privacy-graphicscapturewithoutborder","gear","개인 정보 및 보안","그래픽 캡처 권한"],
+  ["수동 입력 및 입력 개인 설정","ms-settings:privacy-speechtyping","gear","개인 정보 및 보안","필기 입력 타이핑 권한"],
+  ["위치 액세스","ms-settings:privacy-location","gear","개인 정보 및 보안","위치 서비스 GPS 권한"],
+  ["메시지 액세스","ms-settings:privacy-messaging","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["마이크 액세스","ms-settings:privacy-microphone","mic","개인 정보 및 보안","마이크 권한 microphone"],
+  ["동작 데이터 액세스","ms-settings:privacy-motion","gear","개인 정보 및 보안","모션 권한"],
+  ["음악 라이브러리 액세스","ms-settings:privacy-musiclibrary","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["알림 액세스","ms-settings:privacy-notifications","gear","개인 정보 및 보안","앱 알림 권한"],
+  ["다른 장치 액세스","ms-settings:privacy-customdevices","gear","개인 정보 및 보안","디바이스 권한"],
+  ["전화 통화 액세스","ms-settings:privacy-phonecalls","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["사진 액세스","ms-settings:privacy-pictures","gear","개인 정보 및 보안","이미지 권한"],
+  ["무선 장치 액세스","ms-settings:privacy-radios","gear","개인 정보 및 보안","라디오 권한"],
+  ["온라인 음성 인식","ms-settings:privacy-speech","gear","개인 정보 및 보안","음성 개인 정보 권한"],
+  ["작업 액세스","ms-settings:privacy-tasks","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["비디오 액세스","ms-settings:privacy-videos","gear","개인 정보 및 보안","동영상 권한"],
+  ["음성 활성화","ms-settings:privacy-voiceactivation","gear","개인 정보 및 보안","개인 정보 권한"],
+  ["내 장치 찾기","ms-settings:findmydevice","gear","개인 정보 및 보안","내 디바이스 찾기"],
+  ["Windows 보안","ms-settings:windowsdefender","gear","개인 정보 및 보안","디펜더 Defender"],
+  ["개발자용","ms-settings:developers","gear","개인 정보 및 보안","개발자 모드"],
+  ["Windows 검색","ms-settings:search","gear","검색","인덱싱 search"],
+  ["검색 인덱싱 세부 정보","ms-settings:search-moredetails","gear","검색","검색 세부 정보"],
+  ["검색 권한","ms-settings:search-permissions","gear","검색","검색 개인정보"],
+  ["Windows 업데이트","ms-settings:windowsupdate","gear","업데이트 및 복구","윈도우 업데이트 Windows Update"],
+  ["업데이트 확인","ms-settings:windowsupdate-action","gear","업데이트 및 복구","Windows 업데이트 확인"],
+  ["업데이트 사용 시간","ms-settings:windowsupdate-activehours","gear","업데이트 및 복구","활성 시간 active hours"],
+  ["Windows 업데이트 고급 옵션","ms-settings:windowsupdate-options","gear","업데이트 및 복구","업데이트 고급 설정"],
+  ["선택적 업데이트","ms-settings:windowsupdate-optionalupdates","gear","업데이트 및 복구","드라이버 업데이트"],
+  ["업데이트 다시 시작 옵션","ms-settings:windowsupdate-restartoptions","gear","업데이트 및 복구","업데이트 재시작 일정"],
+  ["요청 시 Windows 업데이트","ms-settings:windowsupdate-seekerondemand","gear","업데이트 및 복구","선택 업데이트 확인"],
+  ["업데이트 기록","ms-settings:windowsupdate-history","gear","업데이트 및 복구","Windows 업데이트 내역 history"],
+  ["배달 최적화","ms-settings:delivery-optimization","gear","업데이트 및 복구","다운로드 최적화 Delivery Optimization"],
+  ["배달 최적화 활동 모니터","ms-settings:delivery-optimization-activity","gear","업데이트 및 복구","전송량 다운로드 기록"],
+  ["배달 최적화 고급 옵션","ms-settings:delivery-optimization-advanced","gear","업데이트 및 복구","업데이트 대역폭"],
+  ["Windows 참가자 프로그램","ms-settings:windowsinsider","gear","업데이트 및 복구 · 참가 계정 필요","Windows Insider"],
+  ["Windows 참가자 프로그램 가입","ms-settings:windowsinsider-optin","gear","업데이트 및 복구","Windows Insider 가입"],
+  ["Windows 정품 인증","ms-settings:activation","gear","업데이트 및 복구","제품 키 activation"],
+  ["복구","ms-settings:recovery","gear","업데이트 및 복구","초기화 복원 recovery"],
+  ["문제 해결","ms-settings:troubleshoot","gear","업데이트 및 복구","troubleshoot"],
+  ["추가 설정","ms-settings:extras","gear","기타 · 지원 앱 설치 필요","엑스트라 extras"],
+  ["혼합 현실 오디오 및 음성","ms-settings:holographic-audio","gear","Windows Mixed Reality · 23H2 이하 · 지원 장치","WMR 소리"],
+  ["혼합 현실 환경 권한","ms-settings:privacy-holographic-environment","gear","Windows Mixed Reality · 23H2 이하 · 지원 장치","WMR 개인 정보"],
+  ["혼합 현실 헤드셋 디스플레이","ms-settings:holographic-headset","gear","Windows Mixed Reality · 23H2 이하 · 지원 장치","WMR 화면"],
+  ["혼합 현실 제거 설정","ms-settings:holographic-management","gear","Windows Mixed Reality · 23H2 이하 · 지원 장치","WMR 설치 관리"],
+  ["혼합 현실 시작 및 데스크톱","ms-settings:holographic-startupandesktop","gear","Windows Mixed Reality · 23H2 이하 · 지원 장치","WMR 시작 데스크톱"]
 ];
 const installedAppPrefix="shell:AppsFolder\\";
 const deckTargetExamples = {
@@ -393,7 +580,7 @@ try {
   weatherLocationAllowed = localStorage.getItem(weatherConsentKey) === "1";
 } catch { /* 로컬 저장소 미지원 환경의 시연 상태 */ }
 let scene = "home";
-let pageEdit = false;
+let lastBuiltinTab = "home";
 let widgetDraft = null;
 let deckDraft = null;
 let widgetGesture = null;
@@ -506,7 +693,7 @@ function eventsFor(key) {
 function renderNav() {
   $("story-nav").innerHTML = scenarios.map(([key,svg,title,sub]) =>
     `<button class="scene-button" data-route="${key}" aria-current="${scene === key}">${mark(svg)}<span>${title}<small>${sub}</small></span></button>`).join("") +
-    `<button class="scene-button" data-action="tab-new" aria-current="${Boolean(currentPage())}">${mark("plus")}<span>사용자 탭<small>내 위젯 화면 만들기</small></span></button>
+    `<button class="scene-button" data-action="tab-manage">${mark("edit")}<span>탭 관리<small>추가, 이름 변경, 순서 이동</small></span></button>
     <button class="scene-button" data-action="startup-recovery">${mark("database")}<span>시작 시 데이터 복구<small>백업 선택과 복구 결과</small></span></button>`;
   $("scene-hint").textContent = scenarios.find(item => item[0] === scene)?.[4] ||
     "탭에 원하는 위젯을 추가하고, 편집에서 순서와 폭을 조절하세요.";
@@ -523,12 +710,10 @@ function renderHead() {
   head.innerHTML = `<div class="panel-nav-preview" ${editing ? "inert" : ""}><div class="panel-brand"><img src="assets/daybox-mark.svg" width="28" height="28" alt=""><span>DayBox</span></div>
   <div class="tab-strip"><div class="panel-tabs" role="tablist" aria-label="DayBox 탭">${tabs.map(([key,,title]) =>
     `<button id="tab-${key}" class="${["home","calendar","deck"].includes(key)?"core-tab":""}" role="tab" aria-selected="${scene === key}" aria-controls="panel-canvas" data-route="${key}" title="${esc(title)}">${esc(title)}</button>`).join("")}</div>
-    ${iconButton("다른 탭","tab-picker","list",`id="tab-overflow" aria-controls="tab-picker" aria-expanded="${menu === "tabs"}" hidden`)}
-    ${iconButton("탭 추가","tab-new","plus")}</div>
-  <div class="panel-tools">${iconButton("설정","settings","gear")}${iconButton("패널 메뉴","menu","more",`id="panel-menu-trigger" aria-expanded="${menu === "panel" || menu === "all-tabs"}"`)}</div>
+    ${iconButton("다른 탭","tab-picker","list",`id="tab-overflow" aria-controls="tab-picker" aria-expanded="${menu === "tabs"}" hidden`)}</div>
+  <div class="panel-tools">${iconButton("탭 관리","tab-manage","edit",'id="tab-manage-trigger" aria-haspopup="dialog"')}${iconButton("설정","settings","gear")}${iconButton("패널 메뉴","menu","more",`id="panel-menu-trigger" aria-expanded="${menu === "panel" || menu === "all-tabs"}"`)}</div>
   ${menu && !pickerOpen ? `<div class="panel-menu" aria-label="패널 메뉴">
     ${button("모든 탭","tab-picker","list","quiet-button",'data-scope="all"')}
-    ${currentPage()?.widgets.length===0 ? button("탭 관리","page-edit","edit") : ""}
     ${button("위치 및 크기 편집","layout-start","move")}${button("패널 숨기기","hide","eye")}${button("위치·크기 초기화","layout-reset","reset")}
     ${button("DayBox 종료","tray-quit","x")}
   </div>` : ""}
@@ -675,8 +860,7 @@ function editWolPc(index) {
   },wolSettings);
 }
 
-function widgetActionMenu(markup,x,y) {
-  const popup=$("widget-context");
+function widgetActionMenu(markup,x,y,popup=$("widget-context")) {
   if(popup.matches(":popover-open"))popup.hidePopover();
   popup.innerHTML=markup;
   popup.showPopover();
@@ -690,10 +874,7 @@ function resourceMeter(label,value,tone,detail="") {
     ${detail ? `<small class="resource-capacity">${detail}</small>` : ""}</div>`;
 }
 function pcStatusCard(widget) {
-  const example=widget.pcExample ?? "single";
   const showing=flag=>Boolean((widget.metrics ?? widgetOptions.system.defaultMask)&flag);
-  const adapters=pcAdapters.slice(0,example==="dual" ? 2 : 1);
-  const drives=pcDrives.slice(0,example==="noD" ? 1 : 2);
   const percent=(used,total)=>Math.round(used/total*100);
   const model=(name,fullName,temp)=>`<div class="resource-model"><b title="${esc(fullName)}">${esc(name)}</b><span aria-label="온도 ${temp}도">${temp}°C</span></div>`;
   const cpu=showing(1) ? `<div class="resource-unit">
@@ -701,18 +882,17 @@ function pcStatusCard(widget) {
     ${resourceMeter("CPU",12,"pc-cpu")}</div>` : "";
   const ram=showing(2) ? `<div class="resource-unit">${resourceMeter("RAM",43,"pc-ram","26.3 / 61.6 GiB")}</div>` : "";
   const gpu=showing(4), vram=showing(8);
-  const graphics=gpu || vram ? `<div class="resource-adapters">${adapters.map((adapter,index)=>{
-    const suffix=adapters.length>1 ? ` ${index+1}` : "";
-    return `<div class="resource-adapter" style="--group-metrics:${Number(gpu)+Number(vram)}" role="group" aria-label="${esc(adapter.name)}">${model(adapter.name,adapter.fullName,adapter.temp)}
-      ${gpu ? resourceMeter(`GPU${suffix}`,adapter.load,"pc-gpu") : ""}
-      ${vram ? resourceMeter(`VRAM${suffix}`,percent(adapter.used,adapter.total),"pc-vram",`${adapter.used} / ${adapter.total} GiB`) : ""}
-    </div>`;
-  }).join("")}</div>` : "";
-  const storage=showing(16) ? `<div class="resource-drives" aria-label="드라이브 사용량">${drives.map(drive=>
+  const graphics=gpu || vram ? `<div class="resource-adapters">
+    <div class="resource-adapter" style="--group-metrics:${Number(gpu)+Number(vram)}" role="group" aria-label="${pcAdapter.name}">
+      ${model(pcAdapter.name,pcAdapter.fullName,pcAdapter.temp)}
+      ${gpu ? resourceMeter("GPU",pcAdapter.load,"pc-gpu") : ""}
+      ${vram ? resourceMeter("VRAM",percent(pcAdapter.used,pcAdapter.total),"pc-vram",`${pcAdapter.used} / ${pcAdapter.total} GiB`) : ""}
+    </div></div>` : "";
+  const storage=showing(16) ? `<div class="resource-drives" aria-label="드라이브 사용량">${pcDrives.map(drive=>
     `<div class="resource-drive"><b>${drive.name}</b><span class="resource-capacity">${drive.used} / ${drive.total} GB ·</span>
       <strong>${percent(drive.used,drive.total)}%</strong>
       <small class="resource-capacity">· 여유 ${drive.total-drive.used} GB</small></div>`).join("")}</div>` : "";
-  const meters=Number(!!cpu)+Number(!!ram)+adapters.length*(Number(gpu)+Number(vram));
+  const meters=Number(!!cpu)+Number(!!ram)+Number(gpu)+Number(vram);
   return `<section class="card resources">${cardHeading("PC Status","metrics",'<span class="muted micro">시연 값</span>')}
     <div class="resource-grid" style="--metric-count:${Math.max(1,meters)}">
       ${cpu || ram ? `<div class="resource-basic" style="--group-metrics:${Number(!!cpu)+Number(!!ram)}">${cpu}${ram}</div>` : ""}${graphics}${storage}
@@ -780,14 +960,15 @@ function brightnessCard() {
     </div></section>`;
 }
 function batteryCard() {
-  const devices = [["AULA F108Pro V2","keyboard",80,"USB 동글"],["무선 마우스","mouse",45,"USB 유선",true],["SteelSeries Arctis Nova 5","headphones",15,"USB 동글"]];
+  const devices = [["AULA F108Pro V2","keyboard",80,"USB 동글"],["무선 마우스","mouse",45,"USB 유선",true],
+    ["SteelSeries Arctis Nova 5","headphones",15,"USB 동글",false,true]];
   return `<section class="card battery-card">
     ${cardHeading("무선 기기 배터리","battery",iconButton("배터리 새로고침","battery-refresh","reset"))}
     <div class="battery-rows" role="region" aria-label="기기 배터리 목록" tabindex="0">
-      ${devices.map(([name,glyph,level,connection,charging])=>`<div class="battery-device">
+      ${devices.map(([name,glyph,level,connection,charging,stale])=>`<div class="battery-device">
         <div class="battery-device-head">${mark(glyph)}<b title="${name}">${name}</b><strong>${level}%</strong></div>
         <progress aria-label="${name} 배터리" value="${level}" max="100" data-level="${level<=20?"low":level<60?"mid":"high"}"></progress>
-        <small>${connection}${charging ? ' · <span class="battery-charging">충전 중</span>' : ""}</small>
+        <small>${connection}${stale ? " · 마지막 확인" : charging ? ' · <span class="battery-charging">충전 중</span>' : ""}</small>
       </div>`).join("")}
     </div>
   </section>`;
@@ -855,11 +1036,7 @@ function changeProcessDemo(selection, force) {
   render();
 }
 function renderHome() {
-  return `<div class="panel-page">
-    <div class="home-head"><h2>Home</h2></div>
-    ${widgetToolbar()}
-    ${renderWidgetGrid(widgetDraft?.widgets || state.prefs.homeWidgets)}
-  </div>`;
+  return renderWidgetPage("Home",widgetDraft?.widgets || state.prefs.homeWidgets);
 }
 
 function calendarDates(prefs=state.prefs,cursorKey=calendarCursor) {
@@ -1181,7 +1358,7 @@ function overlapsWidget(a,b) {
 function widgetDefaultWidth(widget,band) {
   const cols=widgetColumns[band];
   if(band==="narrow" || widget.size==="large" || widget.span===2 || ["processes","brightness"].includes(widget.key) ||
-    webWidgets.has(widget.key) || widget.key==="home-assistant")return cols;
+    widget.key==="home-assistant")return cols;
   return widget.size==="small" || ["clock","agenda","weather-summary"].includes(widget.key) ? 2 : 3;
 }
 
@@ -1198,7 +1375,6 @@ function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=f
   let minimum=widgetMinHeight(widget,width);
   if(card.hasAttribute("data-agenda-empty") || widget.key==="note")minimum=72;
   if(widget.key==="ai")minimum=72;
-  if(widget.key==="media" && card.querySelector(".media-links"))minimum=64;
   if(widget.key==="system" && width>=460 && card.querySelector(".resource-model,.resource-capacity"))minimum=171;
   const measure=()=>clamp(Math.ceil(card.getBoundingClientRect().height),minimum,maxHeight);
   let displayHeight=measure();
@@ -1299,7 +1475,6 @@ const recommendationDetails={
   processes:{".process-group,.process-instance":0.75},
   media:{".media-artist,.media-timeline":1},
   audio:{".choice-trigger":2},
-  map:{".map-preview span":1}
 };
 function recommendationContent(widget,card) {
   const bounds=card.getBoundingClientRect();
@@ -1311,7 +1486,7 @@ function recommendationContent(widget,card) {
       rect.right<=Math.min(bounds.right,viewport.right)+1;
   };
   const fitsText=element=>element.scrollWidth<=element.clientWidth+1;
-  const essentials=card.querySelectorAll(".card-title h3,.card-head :is(button,a),.widget-action,.choice-trigger,.media-links a,.media-playback button,.web-preview-actions :is(button,a)");
+  const essentials=card.querySelectorAll(".card-title h3,.card-head :is(button,a),.widget-action,.choice-trigger,.media-playback button");
   const clipped=[...essentials].some(element=>!isVisible(element) || !fitsText(element)) ||
     card.scrollWidth>card.clientWidth+1;
   let info=0, scroll=0;
@@ -1344,7 +1519,7 @@ function recommendWidgetLayout(widgets,layout,band,width) {
     const manualHeight=saved && !slot.autoHeight;
     if(manualHeight)return [{w:slot.w,h:slot.h,cost:0,manualHeight:true,saved}];
     const minimum=widgetMinimumSpan(widget,band,width);
-    const fixed=band==="narrow" || webWidgets.has(widget.key) || widget.key==="processes" || widget.size==="large" || widget.span===2;
+    const fixed=band==="narrow" || widget.key==="processes" || widget.size==="large" || widget.span===2;
     const compact=widget.key==="clock" || widget.key==="note" && (widget.text?.length ?? 0)<80;
     const preferred=compact ? Math.max(2,minimum) :
       Math.max(minimum,widgetDefaultWidth(widget,band));
@@ -1531,25 +1706,13 @@ function validNoteFormat(text,format){
     (index===0 || number>format.bullets[index-1]));
 }
 
-function mediaControls() {
-  return `<div class="media-demo-controls"><span>시연 상태</span>
-    <div class="segment" role="group" aria-label="미디어 시연 상태">${Object.entries(mediaDemoStates).map(([key,label])=>
-      button(label,"media-state",null,"",`data-media-state="${key}" aria-pressed="${mediaDemoState===key}"`)).join("")}</div></div>`;
-}
-
 function mediaContent() {
-  if(mediaDemoState==="empty"){
-    return `<div class="media-links">
-      <a class="quiet-button" href="https://www.youtube.com/" target="_blank" rel="noopener">${icon("play")}YouTube 열기</a>
-      <a class="quiet-button" href="https://music.youtube.com/" target="_blank" rel="noopener">${icon("headphones")}YouTube Music 열기</a>
-    </div>`;
-  }
   const playing=mediaDemoState==="playing";
   const track=mediaDemoTracks[mediaTrackIndex];
   return `<div class="media-track">
     <div class="media-cover" data-track="${mediaTrackIndex}" role="img" aria-label="${track.title} 앨범 아트"></div>
     <div class="media-track-copy">
-      <small class="media-status" data-playing="${playing}">${mediaDemoStates[mediaDemoState]}</small>
+      <small class="media-status" data-playing="${playing}">${playing?"재생 중":"일시정지"}</small>
       <h3>${track.title}</h3>
       <p class="media-artist">${track.artist}</p>
     </div>
@@ -1586,14 +1749,11 @@ function updateMediaClock(now=Date.now()) {
 }
 
 function setMediaDemoState(next) {
-  if(!Object.hasOwn(mediaDemoStates,next))return;
   updateMediaClock();
   mediaDemoState=next;
   const active=document.activeElement;
   const card=active.closest(".media-card");
   const action=card && active.dataset.action;
-  for(const control of document.querySelectorAll("[data-media-state]"))
-    control.setAttribute("aria-pressed",String(control.dataset.mediaState===next));
   if(canvas.querySelector(".media-card"))refreshWidgetGrid();
   if(action)canvas.querySelector(`.media-card [data-action="${action}"]`)?.focus({preventScroll:true});
 }
@@ -1615,7 +1775,7 @@ function widgetCard(widget) {
   if(widget.key==="brightness")return brightnessCard();
   if(widget.key==="batteries")return batteryCard();
   if(widget.key==="wol")return wolCard();
-  if(widget.key==="media")return `<section class="card media-card" data-track="${mediaTrackIndex}" data-playing="${mediaDemoState!=='empty'}" aria-label="미디어">${mediaContent()}</section>`;
+  if(widget.key==="media")return `<section class="card media-card" aria-label="미디어">${mediaContent()}</section>`;
   if(widget.key==="note"){
     const attrs=`data-id="${esc(widgetKey(widget))}"`;
     return `<section class="card note-card">${cardHeading("스티커 메모","editor",
@@ -1623,7 +1783,6 @@ function widgetCard(widget) {
       <div class="note-body" tabindex="0" role="region" aria-label="메모 내용">${noteMarkup(widget.text?.trim() || widget.format ? widget.text : "메모를 작성하세요.",widget.format)}</div></section>`;
   }
   if(widget.key==="weather-summary")return `<section class="card weather-card">${weatherContent()}</section>`;
-  if(webWidgets.has(widget.key))return webPreviewCard(widget.key);
   return homeCards(widget)[widget.key];
 }
 function homeAssistantCard(widget) {
@@ -1928,20 +2087,6 @@ function showHaMiniBigRegistration() {
     undefined,showHaMiniBig);
 }
 
-function webPreviewCard(key) {
-  const attrs=`data-id="${key}"`;
-  const preview=`<div class="map-preview" aria-label="경로 예시" role="img">
-    <svg viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 16 320 50M54 0l20 64M120 0l12 64M187 0l-20 64M247 0l-21 64M0 48 320 12" stroke="var(--outline)" stroke-width="3" fill="none"/>
-      <path d="M55 48 110 28 170 37 207 16 248 12" stroke="var(--sky)" stroke-width="3" fill="none"/>
-      <circle cx="55" cy="48" r="4" fill="var(--sky)"/><circle cx="248" cy="12" r="4" fill="var(--mint)"/>
-    </svg><span>서울역 → 덕수궁 · 예시</span></div>`;
-  return `<section class="card web-card map-card">
-    ${cardHeading(galleryWidgets[key][1],galleryWidgets[key][0],iconButton("새로고침","web-refresh","reset",attrs))}
-    ${preview}
-    <div class="web-preview-actions">${button("길찾기","web-widget",null,"quiet-button",attrs)}
-      <a class="quiet-button" href="https://map.naver.com/p/" target="_blank" rel="noopener noreferrer">브라우저로 열기</a></div></section>`;
-}
 function weatherContent() {
   const {status,live,today,stale,forecast:{current,hourly,daily}} = weatherSource.view;
   const last = stale || status === "forecast-error";
@@ -2001,42 +2146,18 @@ async function restoreWeather() {
 function widgetEditHint() {
   return `${widgetBand()==="wide"?"넓은":"좁은"} 배치 · 카드를 끌어 이동하고 가장자리를 끌어 크기를 조절하세요.`;
 }
-function widgetToolbar() {
-  if(editing)return "";
-  const hasMedia=activeWidgetPage()?.widgets.some(widget=>widget.key==="media");
-  return `<div class="widget-toolbar">${hasMedia?mediaControls():""}${widgetDraft ?
-    `<span class="widget-edit-hint">${widgetEditHint()}</span>
+function renderWidgetPage(title,widgets) {
+  const actions=editing || widgetDraft ? "" : `<div class="widget-page-actions">
+    ${button("위젯 편집","widget-layout","edit")}${button("위젯 추가","widget-gallery","plus","action-button")}
+  </div>`;
+  const toolbar=editing || !widgetDraft ? "" : `<div class="widget-toolbar">
+    <span class="widget-edit-hint">${widgetEditHint()}</span>
       ${button("위젯 추가","widget-gallery","plus")}${button("추천 배치","widget-tidy","grid","quiet-button",
-        widgetDraft.widgets.length ? 'title="카드 크기를 내용에 맞추고 위쪽부터 정리합니다"' : "disabled")}${button("취소","widget-cancel","x")}${button("적용","widget-apply","check","action-button")}` :
-    `${button("위젯 편집","widget-layout","edit")}${button("위젯 추가","widget-gallery","plus","action-button")}`}</div>`;
-}
-
-function renderUserPage(page) {
-  const widgets=widgetDraft?.widgets || page.widgets;
-  if(!widgets.length && !widgetDraft && !pageEdit){
-    return `<div class="panel-page empty-user-page">
-      <div class="empty-user-content">
-        ${mark("grid")}<h3>이 탭에 위젯을 담아보세요</h3>
-        <p>오늘 일정, AI Usage, 즐겨찾기 등을 선택할 수 있습니다.</p>
-        ${button("위젯 고르기","widget-gallery","plus")}
-      </div>
-    </div>`;
-  }
-
-  const index = state.pages.indexOf(page);
-  const editingControls = pageEdit ? `
-    <div class="button-bar page-edit-actions">
-      ${button("이름 변경","tab-rename","edit")}
-      ${button("탭 왼쪽으로","tab-order","left","quiet-button",`data-shift="-1" ${index===0 ? "disabled" : ""}`)}
-      ${button("탭 오른쪽으로","tab-order","right","quiet-button",`data-shift="1" ${index===state.pages.length-1 ? "disabled" : ""}`)}
-      ${button("탭 삭제","tab-remove","trash","danger-button")}
-    </div>` : "";
+        widgetDraft.widgets.length ? 'title="카드 크기를 내용에 맞추고 위쪽부터 정리합니다"' : "disabled")}${button("취소","widget-cancel","x")}${button("적용","widget-apply","check","action-button")}</div>`;
   return `<div class="panel-page">
-    ${pageHead(esc(page.name),`위젯 ${widgets.length}개`,
-      button(pageEdit ? "닫기" : "탭 관리","page-edit",pageEdit ? "check" : "more"))}
-    ${editingControls}
-    ${widgets.length || widgetDraft ? widgetToolbar() : ""}
-    ${widgets.length ? renderWidgetGrid(widgets) : ""}
+    <div class="widget-page-heading"><h2 title="${esc(title)}">${esc(title)}</h2>${actions}</div>
+    ${toolbar}
+    ${widgets.length ? renderWidgetGrid(widgets) : '<p class="empty-user-content">이 탭에 위젯이 없습니다.</p>'}
   </div>`;
 }
 function render() {
@@ -2058,7 +2179,7 @@ function render() {
   const page = scene === "layout" ? layoutView : scene;
   const view = {home:renderHome,calendar:renderCalendar,deck:renderDeck,settings:renderSettings,data:renderData};
   const custom = currentPage(page);
-  canvas.innerHTML = custom ? renderUserPage(custom) : standaloneWidgets.has(page)
+  canvas.innerHTML = custom ? renderWidgetPage(custom.name,widgetDraft?.widgets || custom.widgets) : standaloneWidgets.has(page)
     ? `<div class="panel-page">${renderWidgetGrid([{key:page}])}</div>` : (view[page] || renderHome)();
   const isTab = !editing && (custom || ["home","calendar","deck"].includes(page));
   canvas.setAttribute("role",isTab ? "tabpanel" : "region");
@@ -2171,10 +2292,10 @@ function navigate(target, updateHash = true) {
     layoutView = ["home","calendar","deck"].includes(last) || standaloneWidgets.has(last) || currentPage(last) ? last : layoutView;
     if (!editing) {editing=true;beforeEdit={rect:{...rect},mode:presetMode,opacity:state.prefs.opacity};}
   }
-  if (target !== last && target !== "layout" && last !== "layout") pageEdit = false;
   if (target === "settings" && last !== "settings") prefsDraft = clone(state.prefs);
   if (target !== "settings") prefsDraft = null;
   scene = target;
+  if (coreTabs.some(([tab])=>tab===target)) lastBuiltinTab = target;
   if(scene==="settings" && settingsTab==="deck" && !deckDraft)deckDraft={items:clone(state.deck),cols:state.prefs.cols};
   hiddenPanel = false;
   appExited = false;
@@ -2771,8 +2892,6 @@ function validWidgets(widgets) {
     [1,2].includes(widget.span) && (widget.size===undefined || ["small","medium","large"].includes(widget.size)) &&
     (widget.providers===undefined || widget.key==="ai" && Number.isInteger(widget.providers) && widget.providers>=1 && widget.providers<=3) &&
     (widget.metrics===undefined || widget.key==="system" && Number.isInteger(widget.metrics) && widget.metrics>=1 && widget.metrics<=31) &&
-    (widget.pcExample===undefined || widget.key==="system" && typeof widget.pcExample==="string" &&
-      Object.hasOwn(pcExamples,widget.pcExample)) &&
     (widget.haDevices===undefined || widget.key==="home-assistant" && Array.isArray(widget.haDevices) &&
       widget.haDevices.length<=haDemoDevices.length && new Set(widget.haDevices).size===widget.haDevices.length &&
       widget.haDevices.every(id=>haDemoDevices.some(device=>device.id===id && (!device.climateId ||
@@ -2808,7 +2927,7 @@ function validWidgetSlots(widget) {
 function validPages(pages) {
   if (pages === undefined) return true;
   return Array.isArray(pages) && pages.every(page => page && typeof page.id==="string" && /^page-[\w-]+$/.test(page.id)
-    && typeof page.name==="string" && page.name.length>0 && page.name.length<=24 && validWidgets(page.widgets))
+    && typeof page.name==="string" && page.name.length>0 && page.name.length<=32 && validWidgets(page.widgets))
     && new Set(pages.map(page=>page.id)).size===pages.length;
 }
 function normalizePages(pages) {
@@ -2819,7 +2938,7 @@ function normalizePages(pages) {
   return pages;
 }
 function keepWidget(widget) {
-  return widget?.key!=="smart" && widget?.key!=="weather";
+  return widget?.key!=="smart" && widget?.key!=="weather" && widget?.key!=="map";
 }
 function offerRestore(data,name,transfer) {
   const schedulesOnly=data?.format==="DayBox Storyboard Schedules";
@@ -3047,28 +3166,135 @@ function finishDeckDrag(drag,drop) {
   });
   drag.settle=setTimeout(finalize,matchMedia("(prefers-reduced-motion: reduce)").matches?0:220);
 }
-function editTab(page) {
-  modal(page ? "탭 이름 변경" : "새 탭",page ? "" : "위젯을 담을 새 화면에 이름을 붙이세요.",`<form>
-    ${field("탭 이름",`<input name="name" required maxlength="24" autofocus value="${esc(page?.name)}" placeholder="예: 작업, 집, 이동">`)}
-    <div class="dialog-actions">${button("취소","close-dialog","x")}<button class="action-button" type="submit">${page ? "저장" : "탭 만들기"}</button></div>
+function editTab(page,tabs=state.pages,returnToList) {
+  modal(page ? "탭 이름 변경" : "탭 추가","",`<form>
+    ${field("탭 이름",`<input name="name" required maxlength="32" autofocus value="${esc(page?.name)}" placeholder="예: 작업, 집, 이동">`)}
+    <div class="dialog-actions">${button("취소","close-dialog","x")}<button class="action-button" type="submit">${page ? "저장" : "추가"}</button></div>
   </form>`,data=>{
     const name = data.get("name").trim();
-    if (!name) {notice("탭 이름을 입력하세요.","error");return;}
-    if (name.toLowerCase()!==page?.name.toLowerCase() &&
-        (["home","calendar","deck"].includes(name.toLowerCase()) || state.pages.some(tab=>tab!==page&&tab.name.toLowerCase()===name.toLowerCase()))) {
-      notice("이미 사용 중인 탭 이름입니다.","error");return;
-    }
-    if (page) {
-      page.name = name;
-      saved("탭 이름을 변경했습니다.");
+    const key=name.toLowerCase();
+    const used=key!==page?.name.toLowerCase() &&
+      (coreTabs.some(([, ,title,label])=>title.toLowerCase()===key || label===key) ||
+        tabs.some(tab=>tab!==page && tab.name.toLowerCase()===key));
+    if (!name || used) {
+      const input=dialog.querySelector("[name=name]");
+      input.setCustomValidity(name ? "이미 사용 중인 탭 이름입니다." : "탭 이름을 입력하세요.");
+      input.reportValidity();
       return;
     }
-    const next = {id:`page-${id()}`,name,widgets:[]};
-    state.pages.push(next);
-    persist();dialog.close();navigate(next.id);
-    if (matchMedia("(max-width: 900px)").matches) stage.scrollIntoView({block:"start"});
-    notice("탭을 만들었습니다. 위젯을 추가할 수 있습니다.");
+    const tab=page ?? {id:`page-${id()}`,widgets:[]};
+    tab.name=name;
+    if(!page)tabs.push(tab);
+    if(returnToList)returnToList(tab.id);
+    else saved("탭 이름을 변경했습니다.");
+  },returnToList && (()=>returnToList(page?.id)));
+  dialog.querySelector("[name=name]").oninput=event=>event.target.setCustomValidity("");
+}
+
+function showTabManager(tabs,focusId) {
+  const rows=tabs.map(tab=>`<li class="tab-manager-row" data-managed-tab="${tab.id}" draggable="true">
+    <span class="tab-manager-grip" aria-hidden="true"></span><b title="${esc(tab.name)}">${esc(tab.name)}</b>
+    ${scene===tab.id ? '<small>현재 탭</small>' : ""}
+    ${iconButton(`${esc(tab.name)} 탭 옵션`,"tab-options","more",'aria-haspopup="true" aria-controls="tab-manager-menu"')}
+    </li>`).join("");
+  modal("탭 관리",tabs.length ? "끌어서 순서를 바꾸고, 우클릭으로 이름을 바꾸거나 삭제하세요." : "",`
+    <form class="tab-manager-form">
+      ${tabs.length ? `<ul id="tab-manager-list" aria-label="사용자 탭 순서">${rows}</ul>` : '<p class="tab-manager-empty">추가한 사용자 탭이 없습니다.</p>'}
+      <div class="dialog-actions">${button("탭 추가","tab-add-draft","plus","quiet-button leading")}
+        ${button("취소","close-dialog","x")}<button type="submit" class="action-button">${icon("check")}적용</button></div>
+    </form>
+    <div id="tab-manager-menu" class="deck-context tab-manager-menu" popover="auto" role="group" aria-label="탭 옵션"></div>`,
+  ()=>{
+    const activeRemoved=Boolean(currentPage()) && !tabs.some(tab=>tab.id===scene);
+    state.pages=tabs;
+    persist();dialog.close();
+    if(activeRemoved)navigate(lastBuiltinTab);
+    else render();
+    $("tab-manage-trigger").focus();
+    notice("탭 구성을 적용했습니다.");
   });
+
+  const back=id=>showTabManager(tabs,id);
+  const add=dialog.querySelector('[data-action="tab-add-draft"]');
+  add.onclick=()=>editTab(undefined,tabs,back);
+  const list=$("tab-manager-list");
+  if(!list){add.focus();return;}
+  const popup=$("tab-manager-menu");
+  const rowFor=event=>event.target.closest("[data-managed-tab]");
+  function showOptions(row,x,y) {
+    const tab=tabs.find(page=>page.id===row.dataset.managedTab);
+    widgetActionMenu(
+      `<button type="button" class="process-menu-item" data-tab-command="rename">${icon("edit")}이름 바꾸기</button>
+       <button type="button" class="process-menu-item process-menu-danger" data-tab-command="delete">${icon("trash")}삭제</button>`,x,y,popup);
+    popup.onclick=event=>{
+      const command=event.target.closest("[data-tab-command]")?.dataset.tabCommand;
+      if(!command)return;
+      popup.hidePopover();
+      if(command==="rename")editTab(tab,tabs,back);
+      else confirmDelete("탭을 삭제할까요?",`‘${tab.name}’ 탭과 그 안의 위젯을 삭제합니다.`,()=>{
+        const index=tabs.indexOf(tab);
+        tabs.splice(index,1);
+        back(tabs[Math.min(index,tabs.length-1)]?.id);
+      },()=>back(tab.id));
+    };
+  }
+  list.oncontextmenu=event=>{
+    const row=rowFor(event);
+    if(!row)return;
+    event.preventDefault();
+    row.querySelector("button").focus();
+    showOptions(row,event.clientX,event.clientY);
+  };
+  list.onclick=event=>{
+    const options=event.target.closest('[data-action="tab-options"]');
+    if(!options)return;
+    const rect=options.getBoundingClientRect();
+    showOptions(rowFor(event),rect.left,rect.bottom+4);
+  };
+  list.onkeydown=event=>{
+    if(!event.altKey || !["ArrowUp","ArrowDown"].includes(event.key))return;
+    const row=rowFor(event);
+    if(!row)return;
+    event.preventDefault();
+    swap(tabs,tabs.findIndex(tab=>tab.id===row.dataset.managedTab),event.key==="ArrowUp" ? -1 : 1);
+    back(row.dataset.managedTab);
+  };
+  let dragged, target;
+  const clearTarget=()=>{if(target)delete target.dataset.dropEdge;target=null;};
+  list.ondragstart=event=>{
+    dragged=rowFor(event);
+    if(!dragged)return;
+    event.dataTransfer.setData("text/plain",dragged.dataset.managedTab);
+    event.dataTransfer.effectAllowed="move";
+    dragged.classList.add("is-dragging");
+  };
+  list.ondragover=event=>{
+    if(!dragged)return;
+    const row=rowFor(event);
+    if(target!==row)clearTarget();
+    if(!row || row===dragged)return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect="move";
+    target=row;
+    const rect=row.getBoundingClientRect();
+    target.dataset.dropEdge=event.clientY<rect.top+rect.height/2 ? "before" : "after";
+  };
+  list.ondragleave=event=>{if(!list.contains(event.relatedTarget))clearTarget();};
+  list.ondragend=()=>{
+    clearTarget();
+    dragged?.classList.remove("is-dragging");
+    dragged=null;
+  };
+  list.ondrop=event=>{
+    if(!dragged || !target || target!==rowFor(event))return;
+    event.preventDefault();
+    const from=tabs.findIndex(tab=>tab.id===dragged.dataset.managedTab);
+    const [tab]=tabs.splice(from,1);
+    const to=tabs.findIndex(page=>page.id===target.dataset.managedTab);
+    tabs.splice(to+(target.dataset.dropEdge==="after" ? 1 : 0),0,tab);
+    back(tab.id);
+  };
+  (focusId ? list.querySelector(`[data-managed-tab="${focusId}"] button`) : add)?.focus();
 }
 function renderPickerResults(query) {
   const search = query.trim().normalize("NFC").toLocaleLowerCase("ko-KR");
@@ -3126,10 +3352,8 @@ function editWidgetOptions(id) {
   const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
   if(!widgetDraft || !widget || !Object.hasOwn(widgetOptions,widget.key))return;
   const {key,title,choices,defaultMask}=widgetOptions[widget.key];
-  const exampleChoice=widget.key==="system" ? choiceField("pc-example","시연 구성",
-    Object.entries(pcExamples).map(([value,label])=>[value,label,"metrics"]),widget.pcExample ?? "single","pcExample") : "";
   modal(title,"",`<form>
-      <div class="fields">${choices.map(([flag,label])=>check(label,`flag-${flag}`,Boolean((widget[key] ?? defaultMask)&flag))).join("")}${exampleChoice}</div>
+      <div class="fields">${choices.map(([flag,label])=>check(label,`flag-${flag}`,Boolean((widget[key] ?? defaultMask)&flag))).join("")}</div>
       <p class="notice" role="alert" id="widget-option-error" hidden></p>
       <div class="dialog-actions">${button("취소","close-dialog","x")}<button type="submit" class="action-button">저장</button></div>
     </form>`,data=>{
@@ -3138,10 +3362,7 @@ function editWidgetOptions(id) {
       const error=$("widget-option-error");error.hidden=false;error.textContent="표시할 항목을 한 개 이상 선택하세요.";
       return;
     }
-    editPageWidgets(()=>{
-      widget[key]=mask;
-      if(widget.key==="system" && Object.hasOwn(pcExamples,data.get("pcExample")))widget.pcExample=data.get("pcExample");
-    });
+    editPageWidgets(()=>{widget[key]=mask;});
     dialog.close();
   });
 }
@@ -3273,27 +3494,12 @@ function showSettingsHub() {
     ${button(`${mark("info")}<span class="setting-copy"><b>About DayBox</b><small>Version, developer, and license</small></span>${icon("right")}`,"about-daybox",null,"card setting-link setting-nav-row")}</div>
     <div class="dialog-actions">${button("완료","close-dialog","check","action-button")}</div>`);
 }
-const updateDemoCases = {
-  current:"최신 버전", available:"새 버전", offline:"오프라인", corrupt:"파일 검증 실패",
-  manual:"수동 업데이트 필요", rollback:"시작 실패 후 복구"
-};
-const updateDemoInstalledVersion = "0.5.0", updateDemoOfferVersion = "0.5.1";
-let updateDemoCase = "available", updateDemoPhase = "idle", updateDemoVersion = updateDemoInstalledVersion;
+const aboutVersion = "1.0.1";
 
 function showAboutDayBox() {
   const repository = "https://github.com/ghminx/DayBox";
-  const busy = ["checking","downloading","restarting"].includes(updateDemoPhase);
-  const offer = ["available","manual","corrupt"].includes(updateDemoPhase);
-  const messages = {
-    idle:"", checking:"업데이트를 확인하는 중…", current:"최신 버전을 사용하고 있습니다.",
-    available:`새 버전 ${updateDemoOfferVersion} · 프리뷰`, offline:"GitHub에 연결할 수 없습니다. 다시 시도해 주세요.",
-    downloading:"다운로드 및 SHA-256 검증 중…", restarting:"배포 폴더를 교체하고 다시 시작하는 중…",
-    corrupt:"파일을 검증하지 못했습니다. 현재 버전을 계속 사용할 수 있습니다.",
-    manual:"전용 배포 폴더가 아니거나 쓰기 권한이 없습니다. 릴리스 페이지에서 ZIP을 받아 별도 폴더에 풀어 주세요.",
-    rollback:"새 버전을 시작하지 못해 이전 버전을 복구했습니다.", applied:`${updateDemoOfferVersion} 업데이트를 완료했습니다.`
-  };
   modal("About DayBox", "Windows desktop dashboard", `<dl class="card about-details">
-    <div><dt>Version</dt><dd>${updateDemoVersion}</dd></div>
+    <div><dt>Version</dt><dd>${aboutVersion}</dd></div>
     <div><dt>Developer</dt><dd>ghmin</dd></div>
     <div><dt>App License</dt><dd>MIT License</dd></div>
     </dl><div class="about-links">
@@ -3301,74 +3507,13 @@ function showAboutDayBox() {
     <a class="quiet-button" href="${repository}/releases" target="_blank" rel="noopener">${icon("external")}Releases</a>
     <a class="quiet-button" href="../LICENSE.txt" target="_blank" rel="noopener">${icon("external")}View License</a>
     <a class="quiet-button" href="../docs/third-party-notices.txt" target="_blank" rel="noopener">${icon("external")}Third-Party Notices</a>
-    </div><section class="card about-update" lang="ko" aria-label="업데이트">
-      <div class="about-update-row"><label><input type="checkbox" id="about-auto-update" ${state.prefs.autoUpdate !== false ? "checked" : ""}> 시작할 때 업데이트 확인</label>
-      ${button("업데이트 확인","about-update-check","refresh","quiet-button",busy?"disabled":"")}</div>
-      <p role="status" ${messages[updateDemoPhase] ? "" : "hidden"}>${messages[updateDemoPhase]}</p>
-      ${offer ? `<div class="about-links"><a class="quiet-button" href="${repository}/releases" target="_blank" rel="noopener">${icon("external")}릴리스 보기</a>${updateDemoPhase!=="manual" ? button("업데이트하고 다시 시작","about-update-install",null,"action-button") : ""}</div>` : ""}
-    </section><div class="about-update-row about-update-demo" lang="ko">
-      <label class="field"><span>업데이트 시연 상태</span><select id="about-update-scenario" ${busy?"disabled":""}>${Object.entries(updateDemoCases).map(([key,label])=>`<option value="${key}" ${key===updateDemoCase?"selected":""}>${label}</option>`).join("")}</select></label>
-      ${button("앱 시작 시연","about-update-auto",null,"quiet-button",busy?"disabled":"")}</div>`, undefined, () => {
+    </div>`, undefined, () => {
       showSettingsHub();
       dialog.querySelector('[data-action="about-daybox"]').focus();
     }, "Close");
   dialog.querySelector(".dialog-content").lang = "en";
-  const auto = dialog.querySelector("#about-auto-update");
-  auto.addEventListener("change",()=>{state.prefs.autoUpdate=auto.checked;persist();});
-  dialog.querySelector("#about-update-scenario").addEventListener("change",event=>{
-    updateDemoCase=event.target.value;updateDemoPhase="idle";updateDemoVersion=updateDemoInstalledVersion;
-    showAboutDayBox();dialog.querySelector("#about-update-scenario").focus();
-  });
 }
-function updateAboutDemo(phase) {
-  updateDemoPhase=phase;
-  if(dialog.open && dialog.querySelector(".startup-update"))showStartupUpdate();
-  else if(dialog.open && dialog.querySelector("#about-update-scenario"))showAboutDayBox();
-}
-function showStartupUpdate() {
-  const busy=["downloading","restarting"].includes(updateDemoPhase);
-  const manual=updateDemoPhase==="manual";
-  const finished=["applied","rollback"].includes(updateDemoPhase);
-  const status={
-    downloading:"다운로드 및 SHA-256 검증 중…", restarting:"DayBox를 다시 시작하는 중…",
-    corrupt:"파일을 검증하지 못했습니다. 현재 버전을 계속 사용할 수 있습니다.",
-    rollback:"새 버전을 시작하지 못해 이전 버전을 복구했습니다.", applied:`DayBox ${updateDemoOfferVersion} 업데이트를 완료했습니다.`
-  }[updateDemoPhase];
-  const title=finished ? "업데이트 결과" : "업데이트가 있습니다";
-  const version=`DayBox ${updateDemoOfferVersion} 프리뷰`;
-  const prompt=finished ? status : manual ? `새 버전 · ${version}` : `${version}로 업데이트할까요?`;
-  modal(`${mark("refresh")}${title}`, "", `<section class="startup-update">
-    <p ${finished ? 'role="status"' : ""}><strong>${prompt}</strong></p>
-    ${finished ? "" : `<p class="dialog-note">${manual ? "릴리스 페이지에서 Windows용 ZIP을 확인하세요." : "업데이트가 끝나면 DayBox가 다시 시작됩니다."}</p>`}
-    ${status && !finished ? `<p class="dialog-note" role="status">${status}</p>` : ""}
-    <div class="dialog-actions">
-      ${button(finished?"닫기":"나중에","close-dialog",null,"quiet-button",busy?"disabled":"autofocus")}
-      ${manual ? '<a class="action-button" href="https://github.com/ghminx/DayBox/releases" target="_blank" rel="noopener">릴리스 보기</a>' :
-        finished ? "" : button("업데이트","about-update-install",null,"action-button",busy?"disabled":"")}
-    </div></section>`, undefined, busy ? ()=>{} : undefined);
-  dialog.querySelector(".dialog-head button").disabled=busy;
-}
-function checkAboutDemo(manual) {
-  if(!manual && dialog.open)dialog.close();
-  if(!manual && state.prefs.autoUpdate===false){updateAboutDemo("idle");return;}
-  updateAboutDemo("checking");
-  setTimeout(()=>{
-    const phase=updateDemoCase==="offline" ? (manual?"offline":"idle") :
-      updateDemoCase==="current" || updateDemoVersion===updateDemoOfferVersion ? "current" :
-      updateDemoCase==="manual"?"manual":"available";
-    updateAboutDemo(phase);
-    if(!manual && !dialog.open && (phase==="available" || phase==="manual"))showStartupUpdate();
-  },280);
-}
-function showMapWidget(phase="") {
-    modal("네이버 지도","경로·위치 권한 시연",`<form>${field("출발지",`<input name="start" required value="${esc(phase||"서울역")}">`)}
-      ${field("도착지",'<input name="end" required value="덕수궁">')}
-      <p id="map-result" class="notice" role="status" hidden></p>
-      <div class="dialog-actions">${button("현재 위치","map-permission","monitor")}<a class="quiet-button" href="map-widget.html?theme=${state.prefs.theme}" target="_blank" rel="noopener">지도 시안 열기</a>
-      <button class="action-button" type="submit">길찾기</button></div></form>`,data=>{
-        const result=$("map-result");result.hidden=false;result.textContent=`${data.get("start")} → ${data.get("end")} · 자동차 약 12분 (예시)`;
-      });
-}
+
 const actions={
   "ha-connect":()=>showHaConnection(),
   "ha-install-server":showHaServerSetup,
@@ -3443,7 +3588,6 @@ const actions={
     const started=appExited;
     hiddenPanel=false;appExited=false;render();
     notice(started?"DayBox를 다시 실행했습니다 · 시연":"패널을 표시했습니다.");
-    if(started)checkAboutDemo(false);
   },
   "tray-reconnect":()=>notice("DayBox를 바탕화면에 다시 연결했습니다 · 시연"),
   "tray-settings":()=>{actions["launch-daybox"]();showSettingsHub();},
@@ -3457,19 +3601,6 @@ const actions={
   hide:()=>{hiddenPanel=true;menu="";render();notice("패널을 숨겼습니다. 작업 표시줄의 DayBox 아이콘을 누르면 복원됩니다.");},
   settings:showSettingsHub,
   "about-daybox":showAboutDayBox,
-  "about-update-check":()=>checkAboutDemo(true),
-  "about-update-auto":()=>checkAboutDemo(false),
-  "about-update-install":()=>{
-    updateAboutDemo("downloading");
-    setTimeout(()=>{
-      if(updateDemoCase==="corrupt"){updateAboutDemo("corrupt");return;}
-      updateAboutDemo("restarting");
-      setTimeout(()=>{
-        if(updateDemoCase==="rollback"){updateAboutDemo("rollback");return;}
-        updateDemoVersion=updateDemoOfferVersion;updateAboutDemo("applied");
-      },380);
-    },380);
-  },
   "choose-theme":({themeChoice},control)=>{
     state.prefs.theme=themeChoice;
     if(prefsDraft)prefsDraft.theme=themeChoice;
@@ -3500,7 +3631,10 @@ const actions={
   "layout-cancel":()=>finishLayout(false),
   "layout-apply":()=>finishLayout(true),
   "layout-reset":()=>{restoreLayout(null);menu="";persist();render();notice("기본 위치와 크기로 돌아갔습니다.");},
-  "tab-new":()=>editTab(),
+  "tab-manage":()=>{
+    if(menu){menu="";renderHead();$("tab-manage-trigger").focus();}
+    showTabManager(state.pages.map(page=>({...page})));
+  },
   "tab-picker":({scope})=>{
     if(menu === "tabs") {closeTabPicker();return;}
     menu = scope === "all" ? "all-tabs" : "tabs";
@@ -3508,9 +3642,8 @@ const actions={
     $("tab-search").focus();
   },
   "tab-switch":({tab})=>switchPickedTab(tab),
-  "page-edit":()=>{pageEdit=!pageEdit;menu="";render();},
   "tab-rename":({tab})=>{
-    const page=tab ? currentPage(tab) : currentPage();
+    const page=currentPage(tab);
     if(!page)return;
     if($("widget-context").matches(":popover-open"))$("widget-context").hidePopover();
     editTab(page);
@@ -3532,16 +3665,7 @@ const actions={
       if(canvas.querySelector(".wol-card"))render();
     },700);
   },
-  "tab-order":({shift})=>{swap(state.pages,state.pages.indexOf(currentPage()),Number(shift));persist();render();},
-  "tab-remove":()=>{
-    const page=currentPage();
-    if(page)confirmDelete("탭을 삭제할까요?",page.name,()=>{
-      state.pages=state.pages.filter(item=>item!==page);persist();dialog.close();navigate("home");
-      notice("탭을 삭제했습니다.");
-    });
-  },
   "widget-gallery":()=>{const page=activeWidgetPage();if(page)showGallery(page);},
-  "media-state":({mediaState})=>setMediaDemoState(mediaState),
   "media-toggle":()=>setMediaDemoState(mediaDemoState==="playing"?"paused":"playing"),
   "media-previous":()=>moveMediaTrack(-1),
   "media-next":()=>moveMediaTrack(1),
@@ -3588,7 +3712,7 @@ const actions={
   "widget-add":({id:key})=>{
     const page=activeWidgetPage();
     if(!page || (key!=="note" && page.widgets.some(widget=>widget.key===key)))return;
-    const widget={key,span:webWidgets.has(key)?2:1,...(key==="note"?{id:id(),text:""}:{})};
+    const widget={key,span:1,...(key==="note"?{id:id(),text:""}:{})};
     if(!fitWidgets([...page.widgets,widget])){notice("넓은 배치 또는 좁은 배치에 공간이 부족합니다.","error");return;}
     if(!widgetDraft)widgetDraft={route:scene,widgets:clone(page.widgets)};
     widgetDraft.widgets.push(widget);
@@ -3673,10 +3797,6 @@ const actions={
       });
     }
   },
-  "web-widget":()=>showMapWidget(),
-  "web-refresh":({id})=>{render();notice(`${galleryWidgets[id][1]} 미리보기를 새로고침했습니다.`);},
-  "map-permission":()=>modal("현재 위치 사용","Windows 위치 권한 시연",`<div class="dialog-actions">${button("거부","map-location","x","quiet-button",'data-location="denied"')}${button("허용","map-location","check","action-button",'data-location="allowed"')}</div>`),
-  "map-location":({location})=>showMapWidget(location==="allowed"?"현재 위치 (예시)":"서울역"),
   "calendar-view":({view})=>{state.prefs.view=view;persist();render();},
   "calendar-prev":()=>changeCalendar(-1),
   "calendar-next":()=>changeCalendar(1),
@@ -3761,7 +3881,7 @@ const actions={
     if(tab==="data")navigate("data");
     else{settingsTab=tab;navigate("settings");canvas.scrollTop=0;}
   },
-  "settings-apply":()=>{state.prefs={...prefsDraft,homeWidgets:state.prefs.homeWidgets,cols:state.prefs.cols,startup:state.prefs.startup,theme:state.prefs.theme,autoUpdate:state.prefs.autoUpdate};persist();navigate("calendar");notice("표시 설정을 저장했습니다.");},
+  "settings-apply":()=>{state.prefs={...prefsDraft,homeWidgets:state.prefs.homeWidgets,cols:state.prefs.cols,startup:state.prefs.startup,theme:state.prefs.theme};persist();navigate("calendar");notice("표시 설정을 저장했습니다.");},
   "settings-cancel":()=>{navigate("calendar");notice("설정 변경을 취소했습니다.");},
   "backup-export":({full})=>exportBackup(full==="true"),
   "backup-import":({full})=>{
@@ -3781,10 +3901,10 @@ const actions={
   "restore-undo":()=>undoRestore(),
   "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
-    state=defaults();restoreLayout(null);editing=false;beforeEdit=null;pageEdit=false;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
+    state=defaults();restoreLayout(null);editing=false;beforeEdit=null;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();processMessage="";processSort="cpu";
     brightnessDisplays=clone(brightnessExamples);
-    mediaDemoState="empty";
+    mediaDemoState="paused";
     mediaTrackIndex=0;mediaElapsed=84;
     selectedDay=demoDate;calendarCursor=demoDate;volume=42;mute=false;playing=false;
     lastSavedContents = backupContents();
@@ -3916,8 +4036,8 @@ document.addEventListener("input",event=>{
     const list=$("deck-target-picker").querySelector(".deck-target-list");
     const choices=list.querySelectorAll("button");
     for(const choice of choices){
-      const target=choice.closest(".deck-settings-group") ? deckTargetExamples.app[Number(choice.dataset.targetIndex)][1] : "";
-      choice.hidden=!(choice.textContent+" "+target).toLowerCase().includes(term);
+      const [,target,,,keywords]=deckTargetExamples.app[Number(choice.dataset.targetIndex)];
+      choice.hidden=![choice.textContent,target,keywords].filter(Boolean).join(" ").toLowerCase().includes(term);
     }
     for(const group of list.querySelectorAll(".deck-target-group"))group.hidden=!group.querySelector("button:not([hidden])");
     const settings=list.querySelector(".deck-settings-group");

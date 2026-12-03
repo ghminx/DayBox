@@ -9,7 +9,7 @@
             <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
             <DockPanel x:Name="PanelNavigation">
                 <StackPanel x:Name="PanelTools" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="+" AutomationProperties.Name="탭 추가" ToolTip="탭 추가" Width="34" Padding="0" Click="AddUserTab_Click" />
+                    <Button x:Name="ManageTabsButton" AutomationProperties.Name="탭 관리" ToolTip="탭 관리" Width="34" Padding="0" Click="ManageUserTabs_Click" />
                     <Button ToolTip="설정" AutomationProperties.Name="설정" Click="Settings_Click" Padding="8,6" MinWidth="34">
                         <Viewbox Width="18" Height="18">
                             <Canvas Width="24" Height="24">
@@ -20,7 +20,7 @@
                     </Button>
                     <Button x:Name="PanelMenuButton" Content="⋯" AutomationProperties.Name="패널 메뉴" Click="OpenMenu_Click">
                         <Button.ContextMenu>
-                            <ContextMenu MinWidth="169" Opened="PanelMenu_Opened">
+                            <ContextMenu MinWidth="169">
                                 <ContextMenu.Resources>
                                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                         <Setter Property="FontSize" Value="11"/>
@@ -30,7 +30,6 @@
                                     </Style>
                                 </ContextMenu.Resources>
                                 <MenuItem Header="모든 탭" Click="AllTabs_Click" />
-                                <MenuItem x:Name="EmptyTabManageMenuItem" Header="탭 관리" Click="ManageUserTabs_Click" Visibility="Collapsed" />
                                 <MenuItem Header="위치 및 크기 편집" Click="EditLayout_Click" />
                                 <MenuItem Header="패널 숨기기" Click="Hide_Click" />
                                 <MenuItem Header="위치·크기 초기화" Click="ResetLayout_Click" />
@@ -156,16 +155,18 @@
                     </ScrollViewer>
                 </DockPanel>
                 <DockPanel x:Name="HomePage" Grid.Row="1" Visibility="Collapsed" Margin="4">
-                    <StackPanel x:Name="HomeHeader" DockPanel.Dock="Top">
-                        <DockPanel Margin="0,4,0,7">
-                            <Button x:Name="ManageHomeTabButton" DockPanel.Dock="Right" Content="탭 관리"
-                                    Visibility="Collapsed" Click="ManageUserTabs_Click" />
+                    <StackPanel DockPanel.Dock="Top">
+                        <DockPanel Margin="0,0,0,7">
+                            <StackPanel x:Name="WidgetPageActions" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                <Button x:Name="EditTabWidgetsButton" Content="위젯 편집" Width="96" Height="34" Padding="5,0" Margin="0,0,4,0" Click="EditTabWidgets_Click" />
+                                <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Width="96" Height="34" Padding="5,0" Margin="0"
+                                        Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
+                            </StackPanel>
                             <TextBlock x:Name="HomeHeading" Text="홈" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <WrapPanel x:Name="WidgetEditToolbar" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,0,0,7">
-                            <Button x:Name="EditTabWidgetsButton" Content="위젯 편집" Visibility="Collapsed" Click="EditTabWidgets_Click" />
-                            <Button x:Name="AddHomeWidgetButton" Content="위젯 추가" Style="{DynamicResource PrimaryButton}" Click="AddHomeWidget_Click" />
+                            <Button x:Name="AddDraftWidgetButton" Content="위젯 추가" Click="AddHomeWidget_Click" />
                             <Button x:Name="RecommendWidgetButton" Content="추천 배치" Click="RecommendWidgets_Click" Visibility="Collapsed" />
                             <Button x:Name="CancelWidgetButton" Content="취소" Click="CancelWidgetSettings_Click" />
                             <Button x:Name="ApplyWidgetButton" Content="적용" Style="{DynamicResource PrimaryButton}" Click="ApplyWidgetSettings_Click" />
@@ -259,15 +260,8 @@
                             </Border>
                         </Grid>
                     </ScrollViewer>
-                    <StackPanel x:Name="EmptyHomeWidgets" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                        <Path Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,7"
-                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
-                              Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
-                        <TextBlock Text="이 탭에 위젯을 담아보세요" FontSize="16" FontWeight="Bold" TextAlignment="Center" />
-                        <TextBlock Text="오늘 일정, AI Usage, 즐겨찾기 등을 선택할 수 있습니다." TextWrapping="Wrap"
-                                   TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="6,6,6,10" />
-                        <Button Content="＋ 위젯 고르기" AutomationProperties.Name="위젯 고르기" HorizontalAlignment="Center" Click="AddHomeWidget_Click" />
-                    </StackPanel>
+                    <TextBlock x:Name="EmptyHomeWidgets" Text="이 탭에 위젯이 없습니다." HorizontalAlignment="Center"
+                               VerticalAlignment="Top" Margin="0,32,0,0" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                     </Grid>
                 </DockPanel>
                 <DockPanel x:Name="DeckPage" Grid.Row="1" Visibility="Collapsed" Margin="4">

@@ -14,7 +14,6 @@
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
     <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.4" />
     <PackageReference Include="SQLite" Version="3.54.1" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <Content Include="Assets/Fonts/NanumSquare*.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets/daybox.ico" />
     <None Update="Assets/Fonts/NanumSquare-OFL.txt" CopyToOutputDirectory="PreserveNewest" />

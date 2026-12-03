@@ -19,11 +19,6 @@ SQLite
 Public domain.
 https://sqlite.org/copyright.html
 
-Microsoft Edge WebView2 SDK
-Copyright (C) Microsoft Corporation. All rights reserved.
-The portable package provides the SDK redistribution terms and notices in the licenses folder.
-https://www.nuget.org/packages/Microsoft.Web.WebView2
-
 Microsoft Windows SDK for .NET
 The portable package provides the SDK license terms in the licenses folder.
 https://aka.ms/WinSDKLicenseURL

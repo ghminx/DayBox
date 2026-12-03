@@ -61,6 +61,7 @@ internal partial class ProductPanel
         DayBoxIcons.SetButtonLabel(ApplyLayoutButton, "적용", DayBoxIcons.Check);
         DayBoxIcons.SetButtonLabel(EditTabWidgetsButton, "위젯 편집", DayBoxIcons.Edit);
         DayBoxIcons.SetButtonLabel(AddHomeWidgetButton, "위젯 추가", DayBoxIcons.Plus);
+        DayBoxIcons.SetButtonLabel(AddDraftWidgetButton, "위젯 추가", DayBoxIcons.Plus);
         DayBoxIcons.SetButtonLabel(RecommendWidgetButton, "추천 배치", DayBoxIcons.Grid);
         DayBoxIcons.SetButtonLabel(CancelWidgetButton, "취소", DayBoxIcons.Close);
         DayBoxIcons.SetButtonLabel(ApplyWidgetButton, "적용", DayBoxIcons.Check);
@@ -71,8 +72,8 @@ internal partial class ProductPanel
         WidgetAgendaTitle.Content = DayBoxIcons.WidgetLabel("오늘 일정", DayBoxIcons.Calendar, HomeWidgetKind.Agenda);
         WidgetFavoritesTitle.Content = DayBoxIcons.WidgetLabel("즐겨찾기", DayBoxIcons.Star, HomeWidgetKind.Favorites);
         WidgetClockTitle.Content = DayBoxIcons.WidgetLabel("시계", DayBoxIcons.Clock, HomeWidgetKind.Clock);
-        DayBoxIcons.SetButtonLabel(ManageHomeTabButton, "탭 관리", DayBoxIcons.Edit);
-        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Edit, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Close };
+        ManageTabsButton.Content = DayBoxIcons.Draw(DayBoxIcons.Edit, 15);
+        var menuIcons = new[] { DayBoxIcons.List, DayBoxIcons.Move, DayBoxIcons.Eye, DayBoxIcons.Refresh, DayBoxIcons.Close };
         var menuIndex = 0;
         foreach (var item in PanelMenuButton.ContextMenu.Items)
         {

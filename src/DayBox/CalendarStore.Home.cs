@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, NaverMap = 6, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -101,14 +101,15 @@ internal sealed record UserTab(Guid Id, string Name, HomeWidget[] Widgets)
 
 internal sealed partial class CalendarStore
 {
+    private const HomeWidgetKind RemovedNaverMapWidget = (HomeWidgetKind)6;
     private const HomeWidgetKind RemovedPreviewWidget = (HomeWidgetKind)8;
     private const HomeWidgetKind RemovedSmartThingsWidget = (HomeWidgetKind)7;
 
-    private static bool RemovedWidget(HomeWidget? widget) => widget?.Kind is RemovedSmartThingsWidget or RemovedPreviewWidget;
+    private static bool RemovedWidget(HomeWidget? widget) =>
+        widget?.Kind is RemovedNaverMapWidget or RemovedSmartThingsWidget or RemovedPreviewWidget;
 
     internal string AgentObservationDirectory => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "AgentObservations");
     internal string WeatherLocationPreference => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "weather-location.enabled");
-    internal string WebProfileDirectory(HomeWidgetKind kind) => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "WebView", kind.ToString());
     internal string HomeAssistantProfilePath => Path.Combine(Path.GetDirectoryName(connection.DataSource)!, "home-assistant.connection");
 
     public HomeWidget[] ReadHomeWidgets()
@@ -214,7 +215,6 @@ internal sealed partial class CalendarStore
             if (widget is null || !Enum.IsDefined(widget.Kind)) return false;
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
-            if (WebWidgetSite.Supports(widget.Kind) && (!widget.FullWidth || widget.Size is not null)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
             if (widget.AgentProviders is { } agents &&
                 (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;

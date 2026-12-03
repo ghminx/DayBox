@@ -426,12 +426,6 @@ internal partial class ProductPanel : UserControl
     private void Month_Click(object sender, RoutedEventArgs e) => SetView(true);
     private void Hide_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     private void Quit_Click(object sender, RoutedEventArgs e) => QuitRequested?.Invoke();
-    private void PanelMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        EmptyTabManageMenuItem.Visibility = HomePage.IsVisible && ActiveUserTab is { Widgets.Length: 0 }
-            ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void OpenMenu_Click(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;

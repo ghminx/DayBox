@@ -42,8 +42,6 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateAgentSampling();
         Unloaded += (_, _) => StopAgentSampling();
         Dispatcher.ShutdownStarted += (_, _) => StopAgentSampling();
-        Loaded += (_, _) => UpdateWebWidgets();
-        Unloaded += (_, _) => UpdateWebWidgets(false);
         Loaded += (_, _) => UpdateProcessSampling();
         Unloaded += (_, _) => processWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateProcessSampling();
@@ -62,9 +60,7 @@ internal partial class ProductPanel
             processWidget?.SetActive(false);
             batteryWidget?.SetActive(false);
             homeAssistantWidget?.SetActive(false);
-            foreach (var widget in webWidgets.Values) widget.Dispose();
         };
-        SizeChanged += (_, _) => UpdateWebWidgets();
         InitializeDeckAudio();
         InitializeWeather();
         HomeScroll.ScrollChanged += (_, e) =>
@@ -95,7 +91,6 @@ internal partial class ProductPanel
         UpdateProcessSampling();
         UpdateBrightnessWidget();
         UpdateBatteryWidget();
-        UpdateWebWidgets();
         UpdateDeckAudio();
         UpdateMediaWidget();
         UpdateHomeAssistantWidget();

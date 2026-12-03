@@ -70,7 +70,6 @@
     .agenda {--accent:var(--lav)}
     .weather,.smart {--accent:var(--mint)}
     .note {--accent:var(--amber)}
-    .map {--accent:var(--sky)}
     .mono {font:700 1em "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.025em}
     .clockface {position:relative; flex:1; display:grid; align-content:center; min-height:82px; isolation:isolate}
     .clockface::after {
@@ -146,11 +145,6 @@
     .specimens[data-density="small"] .gauge .mono {font-size:25px}
     .specimens[data-density="small"] .meter {grid-template-columns:39px minmax(0,1fr) 30px}
     .specimens[data-density="small"] .meter .subtle {display:none}
-    .map-canvas {position:relative; min-height:65px; overflow:hidden; border-radius:9px; border:1px solid var(--edge); background:var(--inset)}
-    .map-canvas svg {width:100%; height:69px; display:block}
-    .map-label {position:absolute; right:6px; bottom:6px; border-radius:6px; padding:4px 6px; background:var(--panel); font-size:10px; color:var(--sky)}
-    .route {display:flex; gap:6px; align-items:center; margin-top:7px; font-size:12px}
-    .route .soft {margin-left:auto; white-space:nowrap}
     .devices {display:grid; gap:5px}
     .device {display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; background:var(--inset); font-size:12px}
     .device svg {color:var(--mint); width:14px; height:14px}
@@ -213,7 +207,6 @@
       meter:"M4 5v15h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5",
       star:"M12 3l2.8 6.1 6.7.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.7-.8z",
       note:"M4 4h16v11l-5 5H4Z M15 20v-5h5 M8 9h8 M8 13h4",
-      pin:"M20 9c0 5-8 12-8 12S4 14 4 9a8 8 0 1 1 16 0z M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
       house:"M3 11l9-7 9 7v9H3Z M10 20v-6h4v6",
       folder:"M3 6h7l2 2h8v11H3Z", code:"m9 7-5 5 5 5 m6-10 5 5-5 5 M13 5l-2 14",
       web:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18-5-5-5-13 0-18z",
@@ -232,12 +225,6 @@
     const meter = (label, level, tone, info) => `<div class="meter" style="--level:${level}%;--tone:var(--${tone})"><b>${label}</b><span class="track" aria-hidden="true"></span><span class="mono">${level}%</span><small class="subtle">${info}</small></div>`;
     const shortcut = (glyph, title, type, extra = "") => `<div class="shortcut ${extra}">${badge(glyph)}<span><b>${title}</b><small>${type}</small></span></div>`;
     const device = (glyph, name, on, extra = "") => `<div class="device ${extra}">${icon(glyph)}<b>${name}</b><button type="button" class="switch" aria-pressed="${on}" aria-label="${name} 제어 시연">${on ? "켜짐" : "꺼짐"}</button></div>`;
-    const map = `<div class="map-canvas"><svg viewBox="0 0 320 80" preserveAspectRatio="none" aria-label="서울역에서 덕수궁까지의 예시 지도">
-        <path d="M0 58C33 54 52 72 95 61s41-18 89-11 72 3 136-16" stroke="var(--sky)" stroke-opacity=".19" stroke-width="15" fill="none"/>
-        <path d="M0 16L320 64M54 0L75 80M120 0L132 80M187 0L167 80M251 0L237 80M5 47L312 13" stroke="var(--edge)" stroke-width="4" fill="none"/>
-        <path d="M82 58L104 45 127 40 167 40 175 23 206 19" stroke="var(--sky)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        <circle cx="82" cy="58" r="4" fill="var(--sky)"/><circle cx="206" cy="19" r="5" fill="var(--mint)"/>
-      </svg><span class="map-label">경로 예시</span></div>`;
     const cards = {
       clock: () => widget("clock","시계","clock",
         '<div class="clockface"><time class="mono" datetime="10:42:18">10:42<small>:18</small></time><p><span class="size-large">2026년 </span>12월 1일<span class="at-least-medium"> 화요일</span></p></div>'),
@@ -262,8 +249,6 @@
         `<div class="shortcuts">${shortcut("folder","프로젝트 폴더","폴더")}${shortcut("code","VS Code","앱")}${shortcut("web","프로젝트 위키","웹 주소","at-least-medium")}</div>`),
       note: () => widget("note","스티커 메모","note",
         '<div class="note-lines"><b>리뷰 전 확인</b><span class="at-least-medium">위젯 크기별 문구와 여백 맞추기</span><span class="size-large">화이트 테마에서 강조색 대비 확인</span></div>'),
-      map: () => widget("map","네이버 지도","pin",
-        `${map}<div class="route at-least-medium"><b>서울역 → 덕수궁</b><span class="soft">자동차 · 12분 예시</span></div>`,"사용자 탭"),
       smart: () => widget("smart","SmartThings","house",
         `<div class="devices">${device("bulb","작업실 조명",true)}${device("plug","책상 플러그",false,"at-least-medium")}${device("device","거실 공기청정기",true,"size-large")}</div>`,"사용자 탭")
     };
