@@ -35,10 +35,17 @@ internal sealed record HomeAssistantDeviceRegistry(
     Dictionary<string, HomeAssistantEntityRegistration> Entities,
     Dictionary<string, string>? DeviceNames);
 
-internal sealed record HomeAssistantClient(Uri BaseUri, string Token)
+internal sealed class HomeAssistantClient
 {
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient LocalHttp = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+        { Timeout = TimeSpan.FromSeconds(8) };
+    internal Uri BaseUri { get; }
+    internal string Token { get; }
+    private HttpClient Transport => BaseUri.Scheme == "http" ? LocalHttp : Http;
+
+    private HomeAssistantClient(Uri address, string token) => (BaseUri, Token) = (address, token);
 
     internal static HomeAssistantClient FromInput(string address, string token)
     {
@@ -54,6 +61,12 @@ internal sealed record HomeAssistantClient(Uri BaseUri, string Token)
         if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
             throw new InvalidDataException("Home Assistant의 HTTP 또는 HTTPS 서버 주소를 입력하세요.");
+        if (uri.Scheme == "http")
+        {
+            if (uri.IdnHost == "localhost") uri = new UriBuilder(uri) { Host = "127.0.0.1" }.Uri;
+            if (!IPAddress.TryParse(uri.DnsSafeHost, out var ip) || !IPAddress.IsLoopback(ip))
+                throw new InvalidDataException("다른 기기의 Home Assistant에는 HTTPS 주소를 사용하세요.");
+        }
         return new Uri(uri.AbsoluteUri.TrimEnd('/') + '/');
     }
 
@@ -90,7 +103,7 @@ internal sealed record HomeAssistantClient(Uri BaseUri, string Token)
         var ct = deadline.Token;
         using var socket = new ClientWebSocket();
         var uri = new UriBuilder(Page("api/websocket")) { Scheme = BaseUri.Scheme == "https" ? "wss" : "ws" };
-        await socket.ConnectAsync(uri.Uri, Http, ct);
+        await socket.ConnectAsync(uri.Uri, Transport, ct);
         using var hello = await ReadMessage();
         if (Text(hello.RootElement, "type") != "auth_required")
             throw new InvalidDataException("Home Assistant 기기 분류 연결이 올바르지 않습니다.");
@@ -199,7 +212,7 @@ internal sealed record HomeAssistantClient(Uri BaseUri, string Token)
         using var request = new HttpRequestMessage(method, Page(route));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         if (body is not null) request.Content = JsonContent.Create(body);
-        var response = await Http.SendAsync(request, token);
+        var response = await Transport.SendAsync(request, token);
         if (response.IsSuccessStatusCode) return response;
         using (response)
         {

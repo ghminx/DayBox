@@ -121,10 +121,12 @@ internal sealed partial class HomeAssistantWidget
 
         void ShowFound(Uri server, string previousAddress)
         {
+            var local = server == HomeAssistantSetup.LocalAddress;
             if (address.Text == previousAddress && (string.IsNullOrWhiteSpace(previousAddress) ||
-                previousAddress == HomeAssistantSetup.LocalAddress.AbsoluteUri || previousAddress == HomeAssistantSetup.NetworkAddress.AbsoluteUri))
-                address.Text = server.AbsoluteUri;
-            status.Text = "Home Assistant를 찾았습니다. 토큰을 발급해 연결하세요.";
+                previousAddress == HomeAssistantSetup.LocalAddress.AbsoluteUri))
+                address.Text = local ? server.AbsoluteUri : "";
+            status.Text = local ? "이 PC에서 Home Assistant를 찾았습니다. 토큰을 발급해 연결하세요."
+                : "네트워크에서 Home Assistant 응답을 찾았습니다. 연결할 서버의 HTTPS 주소를 입력하세요.";
             actions.Children.Clear();
         }
 

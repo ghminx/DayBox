@@ -1890,7 +1890,7 @@ function showHaConnection(local="missing") {
   modal("Home Assistant 연결","시연용 연결",`<form>
     ${!state.prefs.haDemoConnected ? `<div class="ha-setup-step ha-first-setup"><p role="status">${setup[0]}</p>${setup[1]}</div>` : ""}
     ${field("서버 주소",'<input name="address" type="url" value="http://127.0.0.1:8123/" required autofocus>')}
-    <p class="ha-connection-hint">다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.</p>
+    <p class="ha-connection-hint">다른 기기의 Home Assistant에는 HTTPS 주소를 사용하세요.</p>
     ${field("장기 액세스 토큰",'<input name="token" type="password" value="demo-token" required autocomplete="off">')}
     <div class="ha-token-help">${button("토큰 발급 화면 열기","ha-token-help","external")}<p class="ha-connection-hint">Home Assistant에 로그인한 뒤 프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 붙여넣으세요.</p></div>
     ${choiceField("ha-connection-result","연결 결과 시연",[
@@ -1903,6 +1903,14 @@ function showHaConnection(local="missing") {
     const message = dialog.querySelector("[data-ha-feedback]");
     const connect = dialog.querySelector("button[type=submit]");
     if(connect.disabled) return;
+    const server = new URL(form.get("address"));
+    if(server.protocol !== "https:" && !(server.protocol === "http:" &&
+        (server.hostname === "localhost" || server.hostname === "[::1]" || /^127(?:\.\d+){3}$/.test(server.hostname)))) {
+      message.hidden = false;
+      message.classList.add("error");
+      message.textContent = "다른 기기의 Home Assistant에는 HTTPS 주소를 사용하세요.";
+      return;
+    }
     connect.disabled = true;
     message.hidden = false;
     message.classList.remove("error");

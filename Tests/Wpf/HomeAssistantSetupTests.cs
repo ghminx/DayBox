@@ -31,6 +31,7 @@ internal static class HomeAssistantSetupTests
 
     internal static async Task RunAsync()
     {
+        CheckTransportPolicy();
         var profile = Directory.CreateTempSubdirectory("daybox-vbox-tests-");
         var executable = Path.Combine(AppContext.BaseDirectory, "DayBox.WpfTests.exe");
         var setup = Assembly.Load("DayBox").GetType("DayBox.HomeAssistantSetup", throwOnError: true)!;
@@ -91,6 +92,27 @@ internal static class HomeAssistantSetupTests
             var result = pending.GetType().GetProperty("Result")!.GetValue(pending)!;
             return (result.GetType().GetField("Item1")!.GetValue(result), (bool)result.GetType().GetField("Item2")!.GetValue(result)!);
         }
+
+        Task StartRegistered() => (Task)autoStart.Invoke(null, [executable, CancellationToken.None])!;
+    }
+
+    private static void CheckTransportPolicy()
+    {
+        var client = Assembly.Load("DayBox").GetType("DayBox.HomeAssistantClient", throwOnError: true)!;
+        var parse = client.GetMethod("ParseAddress", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var input = client.GetMethod("FromInput", BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (var address in new[] { "http://127.0.0.1:8123/", "http://[::1]:8123/", "http://localhost:8123/", "https://homeassistant.example/" })
+            Check(parse.Invoke(null, [address]) is Uri, "안전한 Home Assistant 주소 허용");
+        foreach (var address in new[] { "http://192.168.1.20:8123/", "http://homeassistant.local:8123/", "http://127.example/" })
+        {
+            try
+            {
+                input.Invoke(null, [address, "fixture-token"]);
+                throw new InvalidOperationException("다른 기기의 HTTP 주소에 토큰 사용을 허용함");
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException) { }
+        }
+        Console.WriteLine("PASS Home Assistant 원격 HTTP 거부, 로컬 HTTP 및 HTTPS 허용");
     }
 
     private static void Check(bool passed, string message)

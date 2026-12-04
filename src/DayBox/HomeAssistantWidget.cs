@@ -92,7 +92,8 @@ internal sealed partial class HomeAssistantWidget : Border
         Child = shell;
         InitializeCardEditor();
         try { client = HomeAssistantClient.Load(profilePath); }
-        catch (Exception ex) when (ConnectionError(ex)) { status.Text = "연결 설정을 다시 입력하세요."; }
+        catch (Exception ex) when (ConnectionError(ex))
+        { status.Text = ex is InvalidDataException ? ex.Message : "연결 설정을 다시 입력하세요."; }
         timer.Tick += async (_, _) => await RefreshAsync();
         SizeChanged += (_, e) =>
         {
@@ -170,10 +171,11 @@ internal sealed partial class HomeAssistantWidget : Border
         var form = new StackPanel { Margin = new Thickness(18) };
         var address = CalendarDialogs.Input(client?.BaseUri.AbsoluteUri ?? HomeAssistantSetup.LocalAddress.AbsoluteUri, height: 34);
         address.Margin = new Thickness(0, 4, 0, 4);
-        var addressHint = Label("다른 PC에 설치했다면 브라우저에서 열리는 Home Assistant 주소를 입력하세요.", true);
+        var addressHint = Label("다른 기기의 Home Assistant에는 HTTPS 주소를 사용하세요.", true);
         addressHint.FontSize = 12;
         addressHint.Margin = new Thickness(0, 0, 0, 10);
-        var token = new PasswordBox { Password = client?.Token ?? "", Margin = new Thickness(0, 4, 0, 10) };
+        var token = new PasswordBox { Margin = new Thickness(0, 4, 0, 10) };
+        address.TextChanged += (_, _) => token.Clear();
         AutomationProperties.SetName(address, "서버 주소");
         AutomationProperties.SetName(token, "장기 액세스 토큰");
         var setup = new StackPanel();
@@ -197,7 +199,9 @@ internal sealed partial class HomeAssistantWidget : Border
         });
         tokenHelp.HorizontalAlignment = HorizontalAlignment.Left;
         form.Children.Add(tokenHelp);
-        var tokenHint = Label("Home Assistant에 로그인한 뒤 프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 붙여넣으세요.", true);
+        var tokenHint = Label(client is null
+            ? "Home Assistant에 로그인한 뒤 프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 붙여넣으세요."
+            : "같은 서버 주소에서 토큰 입력을 비워 두면 저장된 토큰을 사용합니다.", true);
         tokenHint.Margin = new Thickness(0, 4, 0, 0);
         form.Children.Add(tokenHint);
         error.Margin = new Thickness(0, 0, 0, 8);
@@ -222,7 +226,9 @@ internal sealed partial class HomeAssistantWidget : Border
             error.Text = "연결 확인 중…";
             try
             {
-                var candidate = HomeAssistantClient.FromInput(address.Text, token.Password);
+                var server = HomeAssistantClient.ParseAddress(address.Text);
+                var credential = token.Password.Length == 0 && client?.BaseUri == server ? client.Token : token.Password;
+                var candidate = HomeAssistantClient.FromInput(server.AbsoluteUri, credential);
                 var data = await candidate.ReadAsync(lifetime.Token);
                 if (lifetime.IsCancellationRequested) return;
                 candidate.Save(profilePath);
