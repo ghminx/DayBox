@@ -29,8 +29,9 @@ internal sealed class PeripheralBatteryList
         foreach (var probe in probes)
         {
             if (probe.Reading is { } reading) next[probe.Key] = (reading, 0);
-            else if (previous.TryGetValue(probe.Key, out var last) && last.Misses < 2)
-                next[probe.Key] = (last.Reading with { Stale = true, Charging = false }, last.Misses + 1);
+            else if (previous.TryGetValue(probe.Key, out var last) &&
+                (last.Misses < 2 || last.Reading is { Kind: PeripheralKind.Keyboard, Connection: PeripheralConnection.UsbDongle }))
+                next[probe.Key] = (last.Reading with { Stale = true, Charging = false }, Math.Min(last.Misses + 1, 2));
         }
         previous = next;
         return next.Values.Select(item => item.Reading).OrderBy(device => device.Kind)
@@ -156,18 +157,18 @@ internal static class WindowsPeripheralBattery
             var request = new byte[reportLength];
             if (keyboard)
             {
-                // SONiX 수신기의 잔량 전용 조회와 해당 응답 확인
-                request[1] = 0x20;
-                request[2] = 1;
-                request[32] = 0x21;
-                var reading = await QueryAsync(stream, request, ParseSonix, token).ConfigureAwait(false);
+                // 실제 수신기가 먼저 응답하는 장치 정보 프레임을 우선 조회
+                request[1] = 0xaa;
+                request[2] = 0x10;
+                request[3] = 0x18;
+                var reading = await QueryAsync(stream, request, ParseSonixInfo, token).ConfigureAwait(false);
                 if (reading is null)
                 {
                     request = new byte[33];
-                    request[1] = 0xaa;
-                    request[2] = 0x10;
-                    request[3] = 0x18;
-                    reading = await QueryAsync(stream, request, ParseSonixInfo, token).ConfigureAwait(false);
+                    request[1] = 0x20;
+                    request[2] = 1;
+                    request[32] = 0x21;
+                    reading = await QueryAsync(stream, request, ParseSonix, token).ConfigureAwait(false);
                 }
                 return reading is { } level ? new("AULA F108Pro V2", PeripheralKind.Keyboard, level.Percent, PeripheralConnection.UsbDongle) : null;
             }

@@ -14,7 +14,9 @@ test('스토리보드 배터리 카드는 기기별 읽기 전용 잔량과 연�
     matchMedia: () => ({matches:false})
   });
   vm.runInContext(source.slice(0,boundary) + `
+    render = () => {}; notice = () => {};
     globalThis.demo = {render: () => widgetCard({key:"batteries"}),
+      refresh: () => actions["battery-refresh"](),
       standalone: standaloneWidgets.has("batteries")};
   })();`, context);
   const markup = context.demo.render();
@@ -27,4 +29,9 @@ test('스토리보드 배터리 카드는 기기별 읽기 전용 잔량과 연�
   assert.match(markup, /USB 동글/);
   assert.match(markup, /USB 유선 · <span class="battery-charging">충전 중<\/span>/);
   assert.doesNotMatch(markup, /<input/);
+  context.demo.refresh();
+  const stale = context.demo.render();
+  assert.match(stale, /AULA F108Pro V2 배터리" value="80"[^>]*><\/progress>\s*<small>USB 동글 · 마지막 확인/);
+  context.demo.refresh();
+  assert.equal(context.demo.render(), markup);
 });

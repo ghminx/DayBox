@@ -967,8 +967,9 @@ function brightnessCard() {
       </div>`).join("") : '<p class="muted">밝기를 조절할 수 있는 화면이 없습니다.</p>'}
     </div></section>`;
 }
+let keyboardBatteryDemoStale = false;
 function batteryCard() {
-  const devices = [["AULA F108Pro V2","keyboard",80,"USB 동글"],["무선 마우스","mouse",45,"USB 유선",true],
+  const devices = [["AULA F108Pro V2","keyboard",80,"USB 동글",false,keyboardBatteryDemoStale],["무선 마우스","mouse",45,"USB 유선",true],
     ["SteelSeries Arctis Nova 5","headphones",15,"USB 동글",false,true]];
   return `<section class="card battery-card">
     ${cardHeading("무선 기기 배터리","battery",iconButton("배터리 새로고침","battery-refresh","reset"))}
@@ -3721,7 +3722,11 @@ const actions={
   "media-next":()=>moveMediaTrack(1),
   "brightness-shortcuts":showBrightnessShortcuts,
   "brightness-refresh":()=>notice("시연용 화면 밝기를 확인했습니다."),
-  "battery-refresh":()=>notice("시연용 배터리 잔량을 확인했습니다."),
+  "battery-refresh":()=>{
+    keyboardBatteryDemoStale = !keyboardBatteryDemoStale;
+    render();
+    notice(keyboardBatteryDemoStale ? "키보드 응답이 없어 마지막 잔량을 표시합니다." : "키보드 배터리 잔량을 다시 확인했습니다.");
+  },
   "brightness-key-clear":({index})=>{
     const input=dialog.querySelector(`[data-brightness-key="${index}"]`);
     input.value=input.dataset.keyValue="";input.focus();

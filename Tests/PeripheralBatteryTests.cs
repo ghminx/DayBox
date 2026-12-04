@@ -60,6 +60,14 @@ internal static class PeripheralBatteryTests
         Check(cache.Update([new("mouse", charging)]).Length == 1);
         Check(cache.Update([]).Length == 0);
 
+        var aula = new PeripheralBattery("AULA F108Pro V2", PeripheralKind.Keyboard, 84, PeripheralConnection.UsbDongle);
+        Check(cache.Update([new("keyboard", aula)]) is [{ Percent: 84, Stale: false }]);
+        for (var miss = 0; miss < 5; miss++)
+            Check(cache.Update([new("keyboard", null)]) is [{ Percent: 84, Stale: true }]);
+        Check(cache.Update([new("keyboard", aula with { Percent = 83 })]) is [{ Percent: 83, Stale: false }]);
+        Check(cache.Update([]).Length == 0);
+        Check(cache.Update([new("keyboard", null)]).Length == 0);
+
         var path = Path.Combine(folder, "peripheral-layout.db");
         var widget = new HomeWidget(HomeWidgetKind.Batteries);
         var tab = new UserTab(Guid.NewGuid(), "배터리", [widget]);
