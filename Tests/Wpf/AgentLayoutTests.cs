@@ -397,10 +397,37 @@ internal static class AgentLayoutTests
             Check(Right(reference) <= Left(refresh) && Top(reference) < Top(location), "기준 시각은 새로고침 왼쪽 상단에 표시");
             Check(Right(attribution) <= width - card.Padding.Right, "좁은 카드에서 출처 링크가 잘리지 않음");
             if (width == 364)
+            {
                 Check(rangeLabel is not null && Top(location) == Top(rangeLabel) && Top(location) == Top(attribution) &&
                     Right(location) < Left(rangeLabel) && Right(rangeLabel) < Left(attribution), "넓은 카드의 위치·예보 범위·출처를 한 줄에 표시");
+                var hoursGrid = Elements(card).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+                var bottomGap = height - Top(hoursGrid) - hoursGrid.ActualHeight;
+                Check(bottomGap is >= 6 and <= 24, "기본 높이에서 시간별 예보 아래 여백 분산");
+            }
         }
-        Console.WriteLine("PASS WPF 날씨 카드의 크기별 예보 범위, 기준 시각 및 출처 배치");
+
+        var days = Array.CreateInstance(TypeOf("WeatherReading"), 7);
+        for (var index = 0; index < days.Length; index++)
+            days.SetValue(Create("WeatherReading", now.UtcDateTime.Date.AddDays(index), null, 0, 10, 2d, 16d), index);
+        Field(panel, "forecast").SetValue(panel, Create("WeatherForecast", current, hours, days, 0));
+        foreach (var (width, height, hourCount, showDays) in new[]
+        {
+            (205, 218, 3, false), (205, 236, 6, false), (350, 204, 0, true), (350, 250, 0, true), (350, 258, 6, true),
+            (205, 277, 0, true), (205, 365, 0, true), (205, 392, 6, true), (364, 154, 6, false)
+        })
+        {
+            var size = new Size(width, height);
+            Call(panel, "FitWeather", (double)width, (double)height, false);
+            card.Measure(size);
+            card.Arrange(new Rect(size));
+            card.UpdateLayout();
+            var texts = Elements(card).OfType<TextBlock>().ToArray();
+            Check(texts.Count(text => DateTime.TryParseExact(text.Text, "HH:mm", null, System.Globalization.DateTimeStyles.None, out _)) == hourCount,
+                $"{width}×{height}에서 시간별 예보 개수");
+            Check(texts.Any(text => text.Text.StartsWith("7일 예보")) == showDays, $"{width}×{height}에서 7일 예보 전환");
+            Check(((ScrollViewer)card.Child).ScrollableHeight <= 1, $"{width}×{height}에서 날씨 예보 전체 표시");
+        }
+        Console.WriteLine("PASS WPF 날씨 카드의 크기별 예보 범위, 기준 시각, 출처 및 남는 높이 배분");
 
         double Left(FrameworkElement element) => element.TranslatePoint(new Point(), card).X;
         double Right(FrameworkElement element) => Left(element) + element.ActualWidth;

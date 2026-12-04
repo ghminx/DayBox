@@ -1212,9 +1212,10 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
   [data-height-mode=auto] .widget-clock .clock{font-size:43px}
 }
 
-.widget-live-content>.weather-card{display:flex;flex-direction:column;gap:4px;padding:9px 12px;
+.widget-live-content>.weather-card{display:flex;flex-direction:column;padding:9px 12px;
   background:linear-gradient(125deg,color-mix(in srgb,var(--mint-bg),var(--card) 76%),var(--card) 65%)}
-.weather-card .card-head{margin:0 0 2px}
+.weather-card .card-head{margin:0;flex:none}
+.weather-body{display:flex;flex:1 0 auto;flex-direction:column;justify-content:space-evenly;gap:4px;padding-top:4px}
 .weather-heading-actions{display:flex;align-items:center;gap:6px;flex:none}
 .weather-card .card-title h3{font-size:14px}
 .weather-card .icon-button{width:25px;height:25px}
@@ -1243,12 +1244,12 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .weather-hourly ul{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
 .weather-hourly li{display:grid;justify-items:center;gap:0;border-radius:6px;background:var(--raised);padding:2px 1px;font-size:11px;line-height:1.05}
 .weather-card time,.weather-card small,.weather-range>span{color:var(--soft);font-size:10px}
-.weather-week li{display:grid;grid-template-columns:1fr 1fr 1.35fr 1fr;align-items:center;min-height:17px;border-bottom:1px solid var(--outline)}
+.weather-week li{display:grid;grid-template-columns:1fr 1fr 1.35fr 1fr;align-items:center;min-height:18px;border-bottom:1px solid var(--outline)}
 .weather-week li:last-child{border-bottom:0}
 .weather-week .weather-condition{justify-self:center}
 .weather-range{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;font-size:11px}
 .weather-week li>small{text-align:right;color:var(--mint)}
-.weather-footer{margin-top:5px;line-height:1.25}
+.weather-footer{line-height:1.25}
 .hex-field{min-width:0}
 .hex-control{position:relative;display:block}
 .hex-control input.hex-swatch{position:absolute;inset:50% auto auto 3px;width:28px;height:29px;min-height:0;padding:5px;transform:translateY(-50%);border:0;background:transparent}
@@ -1264,18 +1265,18 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
   .weather-card{--weather-hourly-display:block}
 }
 @container widget (width >= 205px) and (height < 185px){
-  [data-height-mode=manual] .weather-card{gap:2px;padding-block:7px}
-  [data-height-mode=manual] .weather-hourly li{grid-template-columns:auto auto;justify-content:center;column-gap:3px}
+  [data-height-mode=manual] .weather-card{padding-block:7px}
+  [data-height-mode=manual] .weather-hourly li{grid-template-columns:auto auto;justify-content:center;column-gap:3px;padding-block:3px}
   [data-height-mode=manual] .weather-hourly time{grid-column:1/-1}
   [data-height-mode=manual] .weather-hourly small{display:none}
 }
 @container widget ((min-width:350px) and (min-height:204px)) or ((min-width:205px) and (min-height:277px)){
   .weather-week{display:block}
 }
-@container widget ((min-width:350px) and (height >= 204px) and (height < 250px)) or ((min-width:205px) and (width < 350px) and (height >= 277px) and (height < 365px)){
+@container widget ((min-width:350px) and (height >= 204px) and (height < 258px)) or ((min-width:205px) and (width < 350px) and (height >= 277px) and (height < 392px)){
   .weather-card:has(.weather-week li){--weather-hourly-display:none}
 }
-@container widget (width < 276px) and (height < 218px){
+@container widget (width < 276px) and (height < 236px){
   [data-height-mode=manual] .weather-hourly:has(li:nth-child(4)) li:nth-child(n+4){display:none}
   [data-height-mode=manual] .weather-six-hour-label{display:none}
   [data-height-mode=manual] .weather-three-hour-label{display:inline}

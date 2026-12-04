@@ -2138,6 +2138,7 @@ function weatherContent() {
   const reference = `<span class="weather-reference" data-weather-date="${today}" data-weather-stale="${stale}">${live ?
     `${stamp} ${last ? "이전 예보" : "기준"}` : ""}</span>`;
   return `${cardHeading("날씨","sun",`<div class="weather-heading-actions">${reference}${action}</div>`)}
+    <div class="weather-body">
     <div class="weather-now">
       ${conditionIcon(current.condition)}<strong>${temperature(current.temperature)}</strong>
       <div class="weather-now-label"><b>${current.condition.label}</b>
@@ -2160,7 +2161,8 @@ function weatherContent() {
         ${conditionIcon(entry.condition)}<span class="weather-range"><span>${temperature(entry.low)}</span><b>${temperature(entry.high)}</b></span>
         <small aria-label="최대 강수확률 ${chance(entry.chance)}">${chance(entry.chance)}</small></li>`).join("")}</ul>` : '<p class="muted">일별 예보를 받을 수 없습니다.</p>'}
     </section>
-    ${messages[status] ? `<footer class="weather-footer" role="status">${messages[status]}</footer>` : ""}`;
+    ${messages[status] ? `<footer class="weather-footer" role="status">${messages[status]}</footer>` : ""}
+    </div>`;
 }
 function updateWeatherCard(card) {
   if (!card) return;
