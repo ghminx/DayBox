@@ -6,6 +6,7 @@ OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\DayBox"
 InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DayBox" "InstallLocation"
 RequestExecutionLevel user
+Var BridgeOption
 ManifestDPIAware true
 SetFont /LANG=1042 "맑은 고딕" 9
 SetCompressor zlib
@@ -56,7 +57,7 @@ FunctionEnd
 !macro Manage ACTION
   InitPluginsDir
   File "/oname=$PLUGINSDIR\manage.ps1" "manage.ps1"
-  nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\manage.ps1" ${ACTION} "$INSTDIR" "${VERSION}"'
+  nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\manage.ps1" ${ACTION} "$INSTDIR" "${VERSION}" $BridgeOption'
   Pop $0
   Pop $1
   StrCmp $0 "0" +5
@@ -78,6 +79,15 @@ Section "DayBox"
 SectionEnd
 Section "Uninstall"
   SetOutPath "$TEMP"
+  StrCpy $BridgeOption ""
+  IfFileExists "$INSTDIR\BluetoothBridge\*.*" 0 bridge_choice_done
+  IfSilent bridge_choice_done
+  MessageBox MB_YESNOCANCEL|MB_ICONQUESTION "DayBox가 설치한 Bluetooth 브리지와 자동 시작·방화벽 규칙도 제거할까요?" IDYES bridge_choice_done IDNO keep_bridge
+  SetErrorLevel 2
+  Abort
+  keep_bridge:
+    StrCpy $BridgeOption "-KeepBluetoothBridge"
+  bridge_choice_done:
   !insertmacro Manage Remove
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

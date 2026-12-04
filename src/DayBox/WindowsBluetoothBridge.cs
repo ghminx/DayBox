@@ -176,17 +176,58 @@ internal static class WindowsBluetoothBridge
         }));
     }
 
-    private static async Task ConfigureFirewallAsync()
+    internal static async Task RemoveInstalledAsync()
+    {
+        var root = RegisteredInstallRoot() ?? throw new InvalidOperationException("등록된 DayBox 설치 위치를 찾을 수 없습니다.");
+        if (!string.Equals(PortableUpdateWorker.InstallRoot, Path.Combine(root, "DayBox"), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("등록된 DayBox 설치본에서만 Bluetooth 브리지를 제거할 수 있습니다.");
+        if (!IsInstalled || UsesExistingConfiguration) return;
+        PortableUpdatePackage.EnsurePlainDirectory(ProgramVersion);
+        if ((File.GetAttributes(Executable) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Bluetooth 브리지의 설치 경로를 확인할 수 없습니다.");
+        using (var executable = File.OpenRead(Executable))
+            if (Convert.ToHexString(SHA256.HashData(executable)) != ExecutableHash)
+                throw new InvalidDataException("DayBox가 설치한 Bluetooth 브리지 파일을 확인할 수 없습니다.");
+
+        await ConfigureFirewallAsync(remove: true);
+        SaveStartup(start: false);
+        foreach (var process in Process.GetProcessesByName("btproxy"))
+        {
+            using (process)
+            {
+                string? image;
+                try { image = process.MainModule?.FileName; }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { continue; }
+                if (!string.Equals(image, Executable, StringComparison.OrdinalIgnoreCase)) continue;
+                try { process.Kill(); }
+                catch (InvalidOperationException) when (process.HasExited) { continue; }
+                if (!process.WaitForExit(5000)) throw new IOException("DayBox Bluetooth 브리지가 아직 실행 중입니다.");
+            }
+        }
+        foreach (var name in new[] { "btproxy.exe", "LICENSE", "README.md" })
+            File.Delete(Path.Combine(ProgramVersion, name));
+        if (!Directory.EnumerateFileSystemEntries(ProgramVersion).Any()) Directory.Delete(ProgramVersion);
+        if (!Directory.EnumerateFileSystemEntries(ProgramFolder).Any()) Directory.Delete(ProgramFolder);
+        File.Delete(FirewallFile);
+    }
+
+    private static async Task ConfigureFirewallAsync(bool remove = false)
     {
         var path = Executable.Replace("'", "''", StringComparison.Ordinal);
+        var removing = remove ? "$true" : "$false";
         // 실행은 일반 사용자 권한으로 유지하고 방화벽 변경만 관리자에게 요청
         var command = $$"""
             $ErrorActionPreference='Stop'
             $program='{{path}}'
+            $removing={{removing}}
             $created=@()
             try {
               foreach($rule in @(@{Name='DayBoxBluetoothBridge.Api'; Protocol='TCP'; Port=6053}, @{Name='DayBoxBluetoothBridge.Discovery'; Protocol='UDP'; Port=5353})) {
                 $existing=Get-NetFirewallRule -PolicyStore PersistentStore -Name $rule.Name -ErrorAction SilentlyContinue
+                if($removing){
+                  $existing | Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -eq $program } | Remove-NetFirewallRule
+                  continue
+                }
                 if($existing){ $existing | Remove-NetFirewallRule }
                 New-NetFirewallRule -PolicyStore PersistentStore -Name $rule.Name -DisplayName $rule.Name -Program $program -Direction Inbound -Action Allow -Profile Private,Domain -RemoteAddress LocalSubnet -Protocol $rule.Protocol -LocalPort $rule.Port | Out-Null
                 $created+=$rule.Name

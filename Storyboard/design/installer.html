@@ -14,17 +14,23 @@ const pages=[
  ['설치 중','<progress></progress>',''],
  ['설치 완료','<label><input type="checkbox" checked> DayBox 실행</label>','마침'],
  ['DayBox 제거','프로그램 파일과 시작 메뉴 바로가기를 제거합니다. 일정, Deck, 설정과 백업은 이 PC에 보관됩니다.','제거'],
- ['제거 완료','일정과 설정은 같은 Windows 계정에서 다시 설치하면 사용할 수 있습니다.','마침']
+ ['제거 완료','일정과 설정은 같은 Windows 계정에서 다시 설치하면 사용할 수 있습니다.','마침'],
+ ['Bluetooth 브리지','DayBox가 설치한 Bluetooth 브리지와 자동 시작·방화벽 규칙도 제거할까요?','']
 ];
-let pending;
+let pending,bridgeRemoved;
 function show(i){
  clearTimeout(pending);
  const [title,body,action]=pages[i];
  document.querySelector('section').innerHTML='<h1>'+title+'</h1><p>'+body+'</p>';
  const footer=document.querySelector('footer');footer.replaceChildren();
- function button(label,next){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(next);footer.append(b)}
+ function button(label,next){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{
+   if(i===6 && next===5)bridgeRemoved=label==="브리지 제거";
+   show(next);
+ };footer.append(b)}
  if(i===1)button('이전',0);
- if(action)button(action,[1,2,3,0,5,0][i]);else pending=setTimeout(()=>show(3),350);
+ if(i===5){const result=document.createElement('p');result.textContent=bridgeRemoved?"Bluetooth 브리지와 연결 규칙을 제거했습니다.":"Bluetooth 브리지를 유지했습니다.";document.querySelector('section').append(result)}
+ if(i===6){button('취소',4);button('브리지 유지',5);button('브리지 제거',5)}
+ else if(action)button(action,[1,2,3,0,6,0][i]);else pending=setTimeout(()=>show(3),350);
 }
 document.querySelector('#install').onclick=()=>show(0);document.querySelector('#remove').onclick=()=>show(4);show(0);
 </script></html>

@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Check','Install','Remove')][string]$Action, [string]$Folder, [version]$Version)
+﻿param([ValidateSet('Check','Install','Remove')][string]$Action, [string]$Folder, [version]$Version, [switch]$KeepBluetoothBridge)
 $ErrorActionPreference = 'Stop'
 $env:PSModulePath = "$PSHOME\Modules"
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DayBox'
@@ -89,7 +89,9 @@ try {
         Assert-PlainPath $app
         $old = Read-Inventory $app
         if ($Action -ne 'Remove' -and ([version]$old.Version -gt $Version)) { throw 'A newer version is installed' }
-    } elseif ($Action -eq 'Remove' -or ((Test-Path -LiteralPath $root) -and @(Get-ChildItem -LiteralPath $root -Force).Count)) { throw 'Choose an empty folder' }
+    } elseif ($Action -eq 'Remove' -or ((Test-Path -LiteralPath $root) -and @(Get-ChildItem -LiteralPath $root -Force | Where-Object {
+        $_.Name -ne 'BluetoothBridge' -or !$_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    }).Count)) { throw 'Choose an empty folder' }
     if ($Action -eq 'Check') { return }
     if ($registered) {
         if (Get-ChildItem -LiteralPath $root -Force -Filter '.daybox-update-*') { throw 'Finish the active app update first' }
@@ -98,6 +100,11 @@ try {
     }
     $startup = (Get-ItemProperty -LiteralPath $runKey -ErrorAction SilentlyContinue).DayBox
     if ($Action -eq 'Remove') {
+        if (!$KeepBluetoothBridge -and (Test-Path -LiteralPath (Join-Path $root 'BluetoothBridge'))) {
+            if ($files -notcontains $exe -or $files -notcontains (Join-Path $app 'DayBox.dll')) { throw 'Cannot verify the installed bridge removal program' }
+            $bridgeRemoval = Start-Process -FilePath $exe -ArgumentList '--remove-bluetooth-bridge' -WindowStyle Hidden -Wait -PassThru
+            if ($bridgeRemoval.ExitCode -ne 0) { throw 'Bluetooth 브리지와 방화벽 규칙을 제거하지 못했습니다. 관리자 승인과 브리지 상태를 확인하세요.' }
+        }
         Remove-Owned $app $files
         if ($ownLink) { [IO.File]::Delete($link); if (!(Get-ChildItem -LiteralPath $linkDir -Force)) { [IO.Directory]::Delete($linkDir) } }
         if ($startup -eq ('"'+$exe+'"')) { Remove-ItemProperty -LiteralPath $runKey -Name DayBox }

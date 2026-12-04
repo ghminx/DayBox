@@ -57,6 +57,13 @@ internal sealed class App : Application
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--remove-bluetooth-bridge"])
+        {
+            try { WindowsBluetoothBridge.RemoveInstalledAsync().GetAwaiter().GetResult(); }
+            catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+            { Environment.ExitCode = 1; }
+            return;
+        }
         if (args is ["--apply-update", var stage])
         {
             try { Environment.ExitCode = PortableUpdateWorker.Apply(stage); }
