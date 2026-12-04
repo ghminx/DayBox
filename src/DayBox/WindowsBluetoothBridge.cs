@@ -24,6 +24,7 @@ internal static class WindowsBluetoothBridge
     private const string PackageHash = "AF8A2AB4A4E867D0206A34E757F74BC0E7282B8501E7C964CC7AA03AED8EE142";
     private const string ExecutableHash = "67D82BA3B9337BB14C5910D1E050EE4F9F37018054F8F8B925ACADFE40A5FA62";
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private static readonly object StartLock = new();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(40), MaxResponseContentBufferSize = 5 * 1024 * 1024 };
     private static readonly string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static string ProgramFolder => Path.Combine(RegisteredInstallRoot() ?? Path.Combine(LocalAppData, "Programs", "DayBox Bluetooth Bridge"), "BluetoothBridge");
@@ -97,37 +98,19 @@ internal static class WindowsBluetoothBridge
             var bytes = await Http.GetByteArrayAsync(PackageUrl, token);
             InstallArchive(bytes, ProgramVersion);
         }
-        using (var executable = File.OpenRead(Executable))
-            if (Convert.ToHexString(SHA256.HashData(executable)) != ExecutableHash)
-                throw new InvalidDataException("설치된 Bluetooth 브리지 파일을 확인할 수 없습니다.");
+        VerifyExecutable();
 
-        if (UsesExistingConfiguration)
-        {
-            if (!processes.Managed)
-            {
-                using var launched = Process.Start(new ProcessStartInfo(MigratedShortcut) { UseShellExecute = true });
-            }
-        }
-        else
+        if (!UsesExistingConfiguration)
         {
             PrepareConfiguration();
-            if (!File.Exists(FirewallFile) || File.ReadAllText(FirewallFile) != Executable)
+            if (!HasFirewallApproval())
             {
                 token.ThrowIfCancellationRequested();
                 await ConfigureFirewallAsync();
                 File.WriteAllText(FirewallFile, Executable);
             }
-            token.ThrowIfCancellationRequested();
-            if (!processes.Managed)
-            {
-                File.Delete(StatusFile);
-                var start = new ProcessStartInfo(Executable, LaunchArguments)
-                {
-                    WorkingDirectory = ProgramVersion, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden
-                };
-                using var launched = Process.Start(start) ?? throw new IOException("Bluetooth 브리지를 실행할 수 없습니다.");
-            }
         }
+        StartExisting(token);
 
         for (var attempt = 0; attempt < 28; attempt++)
         {
@@ -139,6 +122,47 @@ internal static class WindowsBluetoothBridge
             await Task.Delay(500, token);
         }
         throw new IOException("Bluetooth 브리지가 준비되지 않았습니다. Windows Bluetooth를 켜고 다시 시도하세요.");
+    }
+
+    internal static void StartExisting(CancellationToken token)
+    {
+        lock (StartLock)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsInstalled) return;
+            var migrated = UsesExistingConfiguration;
+            if (!migrated && (!File.Exists(KeyFile) || !File.Exists(ConfigFile) || !HasFirewallApproval())) return;
+            var (managed, other) = ReadProcesses();
+            if (managed) return;
+            if (other)
+                throw new IOException("다른 경로에서 Bluetooth 브리지가 실행 중입니다. 기존 연결을 사용하거나 그 브리지를 종료하세요.");
+
+            VerifyExecutable();
+            var arguments = LaunchArguments;
+            if (migrated)
+            {
+                if (WindowsShortcut.Read(MigratedShortcut) is not { } shortcut ||
+                    !string.Equals(shortcut.Executable, Executable, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("기존 Bluetooth 브리지 바로가기의 설치 경로를 확인할 수 없습니다.");
+                arguments = shortcut.Arguments;
+            }
+            token.ThrowIfCancellationRequested();
+            if (!migrated) File.Delete(StatusFile);
+            var start = new ProcessStartInfo(Executable, arguments)
+            {
+                WorkingDirectory = ProgramVersion, UseShellExecute = false, CreateNoWindow = true
+            };
+            using var launched = Process.Start(start) ?? throw new IOException("Bluetooth 브리지를 실행할 수 없습니다.");
+        }
+    }
+
+    private static bool HasFirewallApproval() => File.Exists(FirewallFile) && File.ReadAllText(FirewallFile) == Executable;
+
+    private static void VerifyExecutable()
+    {
+        using var executable = File.OpenRead(Executable);
+        if (Convert.ToHexString(SHA256.HashData(executable)) != ExecutableHash)
+            throw new InvalidDataException("설치된 Bluetooth 브리지 파일을 확인할 수 없습니다.");
     }
 
     private static void InstallArchive(byte[] bytes, string destination)

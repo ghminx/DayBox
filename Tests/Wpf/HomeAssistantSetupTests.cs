@@ -16,12 +16,14 @@ internal static class HomeAssistantSetupTests
                 foreach (var name in File.ReadLines(Path.Combine(folder, "machines"))) Console.WriteLine(name);
                 break;
             case ["showvminfo", FixtureId, "--machinereadable"]:
-                Console.WriteLine("VMState=\"saved\"");
+                var state = File.Exists(Path.Combine(folder, "running")) ? "running" : "saved";
+                Console.WriteLine($"VMState=\"{state}\"");
                 break;
             case ["startvm", FixtureId, "--type", "headless"]:
                 File.WriteAllText(Path.Combine(folder, "starting"), Environment.ProcessId.ToString());
                 File.Move(Path.Combine(folder, "starting"), Path.Combine(folder, "started"));
-                Thread.Sleep(TimeSpan.FromSeconds(20));
+                if (File.Exists(Path.Combine(folder, "complete-start"))) File.WriteAllText(Path.Combine(folder, "running"), "");
+                else Thread.Sleep(TimeSpan.FromSeconds(20));
                 break;
             default:
                 throw new InvalidOperationException("예상과 다른 가상 머신 명령");
@@ -37,6 +39,7 @@ internal static class HomeAssistantSetupTests
         var setup = Assembly.Load("DayBox").GetType("DayBox.HomeAssistantSetup", throwOnError: true)!;
         var find = setup.GetMethod("FindVirtualMachineAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
         var start = setup.GetMethod("StartAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var autoStart = setup.GetMethod("StartRegisteredMachineAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
         var list = Path.Combine(profile.FullName, "machines");
         var marker = Path.Combine(profile.FullName, "started");
         Environment.SetEnvironmentVariable(FixtureDirectory, profile.FullName);
@@ -44,11 +47,15 @@ internal static class HomeAssistantSetupTests
         {
             File.WriteAllText(list, "");
             Check(await Discover() is (null, false), "미등록 가상 머신 판별");
+            await StartRegistered();
+            Check(!File.Exists(marker), "미등록 가상 머신 자동 시작 제외");
             File.WriteAllText(list, $"\"Home Assistant\" {{{FixtureId}}}\n");
             var (machine, multiple) = await Discover();
             Check(!multiple && machine?.GetType().GetProperty("State")?.GetValue(machine) is "saved", "등록된 가상 머신의 상태 조회");
             File.AppendAllText(list, "\"HAOS\" {11112233-4455-6677-8899-aabbccddeeff}\n");
             Check(await Discover() is (null, true), "여러 VM 등록 상태 판별");
+            await StartRegistered();
+            Check(!File.Exists(marker), "여러 대 등록 시 자동 시작 제외");
 
             using var cancel = new CancellationTokenSource();
             var pending = (Task)start.Invoke(null, [machine, cancel.Token])!;
@@ -77,7 +84,16 @@ internal static class HomeAssistantSetupTests
                 try { await pending; }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
             }
+            File.Delete(marker);
+            File.WriteAllText(list, $"\"Home Assistant\" {{{FixtureId}}}\n");
+            File.WriteAllText(Path.Combine(profile.FullName, "complete-start"), "");
+            await StartRegistered();
+            Check(File.Exists(marker), "저장된 가상 머신 자동 시작");
+            File.Delete(marker);
+            await StartRegistered();
+            Check(!File.Exists(marker), "실행 중인 가상 머신 중복 시작 제외");
             Console.WriteLine("PASS Home Assistant 가상 머신 0·1·여러 대 판별과 시작 명령 취소");
+            Console.WriteLine("PASS Home Assistant 자동 시작과 미등록·여러 대·이미 실행 중일 때 제외");
         }
         finally
         {

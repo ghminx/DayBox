@@ -19,6 +19,7 @@ internal sealed record HomeAssistantVirtualMachine(string Executable, Guid Id, s
 
 internal static class HomeAssistantSetup
 {
+    private static readonly SemaphoreSlim MachineStart = new(1, 1);
     internal static readonly Uri LocalAddress = new("http://127.0.0.1:8123/");
     internal static readonly Uri NetworkAddress = new("http://homeassistant.local:8123/");
     internal static readonly Uri WindowsGuide = new("https://www.home-assistant.io/installation/windows/");
@@ -30,14 +31,29 @@ internal static class HomeAssistantSetup
         return await IsServerAsync(NetworkAddress, token) ? NetworkAddress : null;
     }
 
+    internal static async Task StartConfiguredMachineAsync(string profilePath, CancellationToken token)
+    {
+        if (HomeAssistantClient.Load(profilePath)?.BaseUri is not { IsLoopback: true } address ||
+            await IsServerAsync(address, token) || VirtualBoxExecutable() is not { } executable) return;
+        await StartRegisteredMachineAsync(executable, token);
+    }
+
+    internal static async Task StartRegisteredMachineAsync(string executable, CancellationToken token)
+    {
+        var (machine, _) = await FindVirtualMachineAsync(executable, token);
+        if (machine?.CanStart == true) await StartAsync(machine, token);
+    }
+
     private static async Task<bool> IsServerAsync(Uri address, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(2));
         using var socket = new ClientWebSocket();
+        if (address.IsLoopback) socket.Options.Proxy = null;
         try
         {
-            await socket.ConnectAsync(new UriBuilder(new Uri(address, "api/websocket")) { Scheme = "ws" }.Uri, deadline.Token);
+            await socket.ConnectAsync(new UriBuilder(new Uri(address, "api/websocket"))
+                { Scheme = address.Scheme == "https" ? "wss" : "ws" }.Uri, deadline.Token);
             var buffer = new byte[1024];
             var count = 0;
             while (count < buffer.Length)
@@ -88,8 +104,15 @@ internal static class HomeAssistantSetup
 
     internal static async Task StartAsync(HomeAssistantVirtualMachine machine, CancellationToken token)
     {
-        if (machine.State == "paused") await RunAsync(machine.Executable, token, "controlvm", machine.Id.ToString(), "resume");
-        else await RunAsync(machine.Executable, token, "startvm", machine.Id.ToString(), "--type", "headless");
+        await MachineStart.WaitAsync(token);
+        try
+        {
+            var current = machine with { State = await ReadStateAsync(machine.Executable, machine.Id, token) };
+            if (!current.CanStart) return;
+            if (current.State == "paused") await RunAsync(current.Executable, token, "controlvm", current.Id.ToString(), "resume");
+            else await RunAsync(current.Executable, token, "startvm", current.Id.ToString(), "--type", "headless");
+        }
+        finally { MachineStart.Release(); }
     }
 
     private static async Task<string> RunAsync(string executable, CancellationToken token, params string[] arguments)

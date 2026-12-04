@@ -1898,6 +1898,7 @@ function showHaConnection(local="missing") {
       ["offline","연결 후 서버 끊김","info"]
     ],haDemoOffline ? "offline" : haDemoOnlySystem ? "only-system" : "success","result")}
     <p class="ha-connection-feedback" data-ha-feedback role="status" hidden></p>
+    ${state.prefs.haDemoConnected ? button("DayBox 시작 시연","ha-demo-startup","power") : ""}
     <div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">연결</button></div></form>`,form=>{
     const result = form.get("result");
     const message = dialog.querySelector("[data-ha-feedback]");
@@ -3557,6 +3558,12 @@ const actions={
   "ha-connect-multiple":()=>showHaConnection("multiple"),
   "ha-start-uncertain":()=>showHaConnection("uncertain"),
   "ha-connect-local":()=>showHaConnection("running"),
+  "ha-demo-startup":()=>{
+    haDemoOffline = false;
+    dialog.close();
+    render();
+    notice(state.prefs.haDemoBluetoothBridge ? "Home Assistant와 미니빅 브리지가 시작됐습니다." : "Home Assistant가 시작됐습니다.");
+  },
   "ha-token-help":()=>modal("토큰 발급","Home Assistant 화면 시연",`<p class="muted">프로필 → 보안 → 장기 액세스 토큰에서 토큰을 만들고 복사하세요.</p>
     <div class="dialog-actions">${button("DayBox로 돌아가기","ha-connect-local")}</div>`,undefined,()=>showHaConnection("running")),
   "ha-device-add":()=>showHaDevices(),

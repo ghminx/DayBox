@@ -46,30 +46,12 @@ internal static class DeckStartMenu
         Dictionary<(string Executable, string Arguments, string WorkingDirectory), AppShortcut> apps)
     {
         var label = Path.GetFileNameWithoutExtension(file);
-        if (ReadLink(shell, file) is not { } target || IsRemovalShortcut(label, target.Executable) ||
+        if (WindowsShortcut.Read(shell, file) is not { } target || IsRemovalShortcut(label, target.Executable) ||
             !File.Exists(target.Executable)) return;
         var key = (target.Executable.ToUpperInvariant(), target.Arguments, target.WorkingDirectory.ToUpperInvariant());
         var app = new AppShortcut(label, file, target.Executable, target.Arguments);
         if (file.Equals(currentTarget, StringComparison.OrdinalIgnoreCase)) apps[key] = app;
         else apps.TryAdd(key, app);
-    }
-
-    private static (string Executable, string Arguments, string WorkingDirectory)? ReadLink(object shell, string file)
-    {
-        object? link = null;
-        try
-        {
-            link = ((dynamic)shell).CreateShortcut(file);
-            var shortcut = (dynamic)link!;
-            string executable = Environment.ExpandEnvironmentVariables((string)shortcut.TargetPath);
-            if (!Path.IsPathFullyQualified(executable) || !Path.GetExtension(executable).Equals(".exe", StringComparison.OrdinalIgnoreCase))
-                return null;
-            string arguments = ((string)shortcut.Arguments).Trim();
-            string workingDirectory = Environment.ExpandEnvironmentVariables((string)shortcut.WorkingDirectory);
-            return (Path.GetFullPath(executable), arguments, Path.TrimEndingDirectorySeparator(workingDirectory));
-        }
-        catch (COMException) { return null; }
-        finally { if (link is not null) Marshal.ReleaseComObject(link); }
     }
 
     private static bool IsRemovalShortcut(string label, string executable) =>

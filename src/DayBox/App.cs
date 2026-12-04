@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -148,10 +150,22 @@ internal sealed class App : Application
         return true;
     }
 
+    private static async Task StartLocalServiceAsync(string name, Func<Task> start, CancellationToken token)
+    {
+        try { await start(); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) when (HomeAssistantSetup.IsSetupError(ex) ||
+            ex is InvalidDataException or CryptographicException or JsonException or System.Runtime.InteropServices.COMException)
+        {
+            Trace.TraceWarning("{0} 자동 시작 실패 ({1})", name, ex.GetType().Name);
+        }
+    }
+
     private void RunPanel(string path, bool allowLoginRegistration, PortableUpdateWorker? startupUpdate)
     {
         using var store = new CalendarStore(path);
         using var updates = new PortableUpdateController(path, !allowLoginRegistration, Shutdown);
+        using var localServices = new CancellationTokenSource();
         if (startupUpdate is not null) updates.SetStartupMessage(startupUpdate.StartupMessage);
         ApplyTheme(store.ReadTheme().Mode);
         var panel = new ProductPanel(store) { Updates = updates };
@@ -235,10 +249,22 @@ internal sealed class App : Application
             Dispatcher.BeginInvoke(() => startupUpdate.AcknowledgeStartup(), DispatcherPriority.Send);
         else if (store.ReadUpdatePreference().CheckAtStartup)
             Dispatcher.BeginInvoke(new Action(() => _ = updates.CheckAsync(manual: false)), DispatcherPriority.Background);
+        if (allowLoginRegistration)
+        {
+            var profilePath = store.HomeAssistantProfilePath;
+            var token = localServices.Token;
+            _ = Task.Run(() => StartLocalServiceAsync("Home Assistant", () => HomeAssistantSetup.StartConfiguredMachineAsync(profilePath, token), token), token);
+            _ = Task.Run(() => StartLocalServiceAsync("Bluetooth 브리지", () =>
+            {
+                WindowsBluetoothBridge.StartExisting(token);
+                return Task.CompletedTask;
+            }, token), token);
+        }
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         try { Run(); }
         finally
         {
+            localServices.Cancel();
             desktopTimer.Stop();
             backupTimer.Stop();
             panelBackupTimer.Stop();
