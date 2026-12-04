@@ -76,6 +76,7 @@ internal partial class ProductPanel
 
     internal void SetPanelVisible(bool visible)
     {
+        if (!visible) FinishStickyNoteEdit();
         panelVisible = visible;
         if (!visible) { TabPicker.IsOpen = false; dayList?.Window.Close(); ResetDeckDragLayout(); }
         if (visible && HomePage.Visibility == Visibility.Visible) UpdateHomeTime(refreshAgenda: true);

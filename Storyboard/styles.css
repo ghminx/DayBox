@@ -498,14 +498,6 @@ progress,progress::-webkit-progress-bar{background:var(--subtle)}
 .choice-option[aria-selected=true] .choice-icon{background:var(--card);color:var(--accent-ink)}
 .choice-check{visibility:hidden;color:var(--accent-ink)}
 .choice-option[aria-selected=true] .choice-check{visibility:visible}
-.note-body,.note-editor{overflow-wrap:anywhere;white-space:pre-wrap}
-.note-body{margin-top:6px}
-.note-body ul,.note-editor ul{margin:0;padding-inline-start:1.4em;list-style:disc}
-.note-toolbar{display:flex;gap:5px;margin-bottom:5px}
-.note-toolbar .icon-button{width:34px;height:34px}
-.note-editor{min-height:170px;max-height:270px;overflow:auto;border:1px solid var(--line);
-  border-radius:8px;padding:9px;background:var(--card);font-size:13px;font-weight:400}
-.note-card .icon-button{width:25px;height:25px}
 .widget-live-content>.widget-clock{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;overflow:hidden;padding:10px}
 .widget-clock .card-head{margin:0 0 3px}
 .widget-clock .card-title h3{font-size:14px}
@@ -875,12 +867,17 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .widget-live-content .home-agenda-list {margin:0;font-size:14px}
 .home-agenda .agenda-empty{margin:3px 0 0}
 [data-agenda-count]:not([data-agenda-count="3"]){display:none}
-.widget-live-content .note-body {border-inline-start:2px solid var(--warm);padding-inline-start:8px}
-.note-actions{display:flex;gap:3px;flex:none}
-.widget-live-content>.note-card{display:flex;flex-direction:column;overflow:hidden}
-.note-card .card-head{flex:none}
-.widget-live-content .note-body{overflow:auto;min-height:0}
-.widget-live-content .note-hint{font-size:.9em}
+.widget-live-content>.note-card{display:flex;flex-direction:column;overflow:hidden;padding:10px}
+.note-card .card-head{flex:none;margin-bottom:3px}
+.note-card .icon-button{width:25px;height:25px}
+.note-body{position:relative;flex:1;overflow:auto;min-height:1.5em;margin-top:4px;padding:3px 8px;
+  border-inline-start:2px solid var(--warm);overflow-wrap:anywhere;white-space:pre-wrap;cursor:text;caret-color:var(--warm)}
+.note-body:focus{outline:2px solid var(--warm);outline-offset:-2px;border-radius:4px}
+.note-body[data-empty=true]::before{position:absolute;pointer-events:none;content:"메모를 작성하세요";color:var(--soft);font-size:.9em}
+.note-body ul{margin:0;padding-inline-start:1.4em;list-style:disc}
+.note-toolbar{display:flex;gap:4px;flex:none;margin-top:6px}
+.note-toolbar .icon-button{width:29px;height:25px}
+.note-error{margin:3px 0 0;color:var(--rose);font-size:11px}
 .media-card{height:100%;display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0}
 .media-track{display:flex;align-items:center;gap:10px;min-width:0}
 .media-track-copy{flex:1;min-width:0}

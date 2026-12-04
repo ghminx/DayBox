@@ -40,6 +40,7 @@ internal partial class ProductPanel : UserControl
         (state, userTabs) = store.ReadPanelConfiguration();
         panelVisible = state.Visible;
         InitializeComponent();
+        InitializeStickyNotes();
         brightness = new BrightnessController(store);
         Dispatcher.ShutdownStarted += (_, _) => brightness.Dispose();
         InitializeTheme();
@@ -345,6 +346,7 @@ internal partial class ProductPanel : UserControl
 
     private void ShowPage(UIElement page, SettingsSection? section = null)
     {
+        FinishStickyNoteEdit();
         if (page != DeckPage) ClearDeckDrag();
         if (page != CalendarPage) dayList?.Window.Close();
         if (settingsSection == SettingsSection.Calendar && section != SettingsSection.Calendar)

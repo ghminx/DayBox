@@ -30,6 +30,7 @@ internal partial class ProductPanel
 
     private void StartWidgetEditing()
     {
+        FinishStickyNoteEdit();
         widgetDraft ??= (HomeWidget[])EditedWidgets.Clone();
         HomeWidgetNotice.Text = "";
         RenderHome();
@@ -56,6 +57,7 @@ internal partial class ProductPanel
 
     private void LayoutHomeWidgets()
     {
+        FinishStickyNoteEdit();
         var widgets = EditedWidgets;
         var edit = widgetDraft is not null;
         var tab = ActiveUserTab;
@@ -223,7 +225,7 @@ internal partial class ProductPanel
         card.Height = height;
         var minimum = widget.Kind switch
         {
-            HomeWidgetKind.Note => 72, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
+            HomeWidgetKind.Note => 146, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.Agents => agentMinimumMeasuredHeight,

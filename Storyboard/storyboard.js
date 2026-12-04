@@ -575,6 +575,7 @@ function backupContents() {
   return JSON.stringify({events,deck,prefs,pages,layout});
 }
 
+const noteLengthLimit = 500;
 let state = readState();
 let lastSavedContents = backupContents();
 let weatherLocationAllowed = false;
@@ -584,6 +585,9 @@ try {
 let scene = "home";
 let lastBuiltinTab = "home";
 let widgetDraft = null;
+let activeNote = null;
+let noteGridRefreshPending = false;
+const unsavedNotes = new WeakMap();
 let deckDraft = null;
 let widgetGesture = null;
 let settingsTab = "calendar";
@@ -1388,7 +1392,8 @@ function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=f
   canvas.append(probe);
   const card=probe.firstElementChild.firstElementChild;
   let minimum=widgetMinHeight(widget,width);
-  if(card.hasAttribute("data-agenda-empty") || widget.key==="note")minimum=72;
+  if(card.hasAttribute("data-agenda-empty"))minimum=72;
+  if(widget.key==="note")minimum=146;
   if(widget.key==="ai")minimum=72;
   if(widget.key==="system" && width>=460 && card.querySelector(".resource-model,.resource-capacity"))minimum=171;
   const measure=()=>clamp(Math.ceil(card.getBoundingClientRect().height),minimum,maxHeight);
@@ -1602,6 +1607,8 @@ function storedWidgetSlot({x,y,w,h,autoHeight,alignRow,manualWidth}) {
 }
 function refreshWidgetGrid(surface=canvas.querySelector(".widget-surface")) {
   if(!surface)return;
+  if(activeNote){noteGridRefreshPending=true;return;}
+  noteGridRefreshPending=false;
   const route=scene==="layout"?layoutView:scene;
   const widgets=standaloneWidgets.has(route) ? [{key:route}] :
     widgetDraft?.widgets || currentPage(route)?.widgets || state.prefs.homeWidgets;
@@ -1721,6 +1728,58 @@ function validNoteFormat(text,format){
     (index===0 || number>format.bullets[index-1]));
 }
 
+function noteCard(widget){
+  const {text="",format}=unsavedNotes.get(widget) ?? widget;
+  const invalid=text.length>noteLengthLimit;
+  const formatButton=(command,label,content)=>`<button type="button" class="icon-button" data-note-format="${command}" aria-label="${label}" title="${label}">${content}</button>`;
+  return `<section class="card note-card">${cardHeading("스티커 메모","edit",
+    iconButton("메모 삭제","page-widget-remove","x",`data-id="${esc(widgetKey(widget))}"`))}
+    <div class="note-body" data-note-body data-empty="${!text && !format}" contenteditable="true" role="textbox"
+      aria-multiline="true" aria-label="메모 내용" aria-invalid="${invalid}" spellcheck="false">${noteMarkup(text,format)}</div>
+    <p class="note-error" role="alert" ${invalid?'':'hidden'}>메모는 ${noteLengthLimit}자까지 저장할 수 있습니다.</p>
+    <div class="note-toolbar" role="group" aria-label="메모 서식" hidden>
+      ${formatButton("bold","굵게","<strong>B</strong>")}
+      ${formatButton("strikeThrough","취소선","<s>ab</s>")}
+      ${formatButton("insertUnorderedList","글머리표",icon("list"))}
+    </div></section>`;
+}
+
+function beginNoteEdit(body){
+  const id=body.closest(".widget-tile")?.dataset.widgetId;
+  const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
+  if(!widget || widgetDraft || editing || activeNote?.body===body)return;
+  finishNoteEdit();
+  const card=body.closest(".note-card");
+  const toolbar=card.querySelector(".note-toolbar");
+  activeNote={body,card,toolbar,widget,dirty:false};
+  toolbar.hidden=false;
+}
+
+function finishNoteEdit(){
+  if(!activeNote)return;
+  const {body,toolbar,widget,dirty}=activeNote;
+  activeNote=null;
+  if(dirty){
+    const note=readNote(body);
+    if(note.text.length>noteLengthLimit)unsavedNotes.set(widget,note);
+    else {
+      unsavedNotes.delete(widget);
+      widget.text=note.text;
+      if(note.format)widget.format=note.format;
+      else delete widget.format;
+      persist();
+      if(body.closest('[data-height-mode="auto"]'))noteGridRefreshPending=true;
+      body.scrollTop=0;
+    }
+  }
+  if(document.activeElement===body || toolbar.contains(document.activeElement))document.activeElement.blur();
+  toolbar.hidden=true;
+}
+
+function refreshAfterNoteEdit(){
+  if(!activeNote && noteGridRefreshPending)refreshWidgetGrid();
+}
+
 function mediaContent() {
   const playing=mediaDemoState==="playing";
   const track=mediaDemoTracks[mediaTrackIndex];
@@ -1791,13 +1850,7 @@ function widgetCard(widget) {
   if(widget.key==="batteries")return batteryCard();
   if(widget.key==="wol")return wolCard();
   if(widget.key==="media")return `<section class="card media-card" aria-label="미디어">${mediaContent()}</section>`;
-  if(widget.key==="note"){
-    const attrs=`data-id="${esc(widgetKey(widget))}"`;
-    const empty=!widget.text?.trim() && !widget.format;
-    return `<section class="card note-card">${cardHeading("스티커 메모","editor",
-      `<div class="note-actions">${iconButton("메모 편집","note-edit","edit",attrs)}${iconButton("메모 삭제","page-widget-remove","x",attrs)}</div>`)}
-      <div class="note-body${empty ? " note-hint" : ""}" tabindex="0" role="region" aria-label="메모 내용">${empty ? "편집을 눌러 메모를 작성하세요." : noteMarkup(widget.text,widget.format)}</div></section>`;
-  }
+  if(widget.key==="note")return noteCard(widget);
   if(widget.key==="weather-summary")return `<section class="card weather-card">${weatherContent()}</section>`;
   return homeCards(widget)[widget.key];
 }
@@ -2201,6 +2254,8 @@ function renderWidgetPage(title,widgets) {
   </div>`;
 }
 function render() {
+  finishNoteEdit();
+  noteGridRefreshPending=false;
   widgetGesture=null;
   clearDeckDrag();
   closeDeckMenu();
@@ -2948,7 +3003,7 @@ function validWidgets(widgets) {
         (mode!=="separate" || haDemoDevices.some(device=>device.climateId===id && widget.haDevices.includes(device.id))))) && validWidgetSlots(widget) &&
     (widget.key==="note"
       ? typeof widget.id==="string" && /^[\w-]{1,100}$/.test(widget.id) &&
-        (widget.text===undefined || typeof widget.text==="string" && widget.text.length<=500) &&
+        (widget.text===undefined || typeof widget.text==="string" && widget.text.length<=noteLengthLimit) &&
         validNoteFormat(widget.text,widget.format)
       : widget.format===undefined))
     && new Set(widgets.map(widgetKey)).size===widgets.length;
@@ -3819,47 +3874,6 @@ const actions={
     if(widget.key==="note")confirmDelete("스티커 메모를 삭제할까요?","스티커 메모",()=>{remove();dialog.close();});
     else remove();
   },
-  "note-edit":({id})=>{
-    const widget=activeWidgetPage()?.widgets.find(item=>widgetKey(item)===id);
-    if(!widget)return;
-    const formatButton=(command,label,content)=>`<button type="button" class="icon-button" data-note-format="${command}" aria-label="${label}" title="${label}">${content}</button>`;
-    modal("스티커 메모","",`<form><div class="note-toolbar" role="group" aria-label="메모 서식">
-      ${formatButton("bold","굵게","<strong>B</strong>")}
-      ${formatButton("strikeThrough","취소선","<s>ab</s>")}
-      ${formatButton("insertUnorderedList","글머리표",icon("list"))}
-      </div><div class="field"><span id="note-label">메모 내용</span>
-      <div id="note-editor" class="note-editor" role="textbox" aria-multiline="true" aria-labelledby="note-label"
-        contenteditable="true" autofocus>${noteMarkup(widget.text ?? "",widget.format)}</div></div>
-      <p class="notice" role="alert" id="note-error" hidden></p>
-      <div class="dialog-actions">${button("취소","close-dialog")}<button type="submit" class="action-button">저장</button></div></form>`,()=>{
-        const {text,format}=readNote($("note-editor"));
-        if(text.length>500){
-          const error=$("note-error");
-          error.hidden=false;
-          error.textContent="메모는 500자까지 저장할 수 있습니다.";
-          return;
-        }
-        editPageWidgets(()=>{
-          widget.text=text;
-          if(format)widget.format=format;
-          else delete widget.format;
-        });
-        dialog.close();
-      });
-    const editor=$("note-editor");
-    editor.addEventListener("paste",event=>{
-      event.preventDefault();
-      document.execCommand("insertText",false,event.clipboardData.getData("text/plain"));
-    });
-    editor.addEventListener("drop",event=>event.preventDefault());
-    for(const control of dialog.querySelectorAll("[data-note-format]")){
-      control.addEventListener("mousedown",event=>event.preventDefault());
-      control.addEventListener("click",()=>{
-        editor.focus();
-        document.execCommand(control.dataset.noteFormat);
-      });
-    }
-  },
   "calendar-view":({view})=>{state.prefs.view=view;persist();render();},
   "calendar-prev":()=>changeCalendar(-1),
   "calendar-next":()=>changeCalendar(1),
@@ -3976,6 +3990,16 @@ const actions={
 };
 
 document.addEventListener("click",event=>{
+  if(activeNote){
+    const format=event.target.closest("[data-note-format]");
+    if(format && activeNote.toolbar.contains(format)){
+      activeNote.body.focus();
+      document.execCommand(format.dataset.noteFormat);
+      return;
+    }
+    if(!activeNote.card.contains(event.target))finishNoteEdit();
+  }
+  if(noteGridRefreshPending)requestAnimationFrame(refreshAfterNoteEdit);
   const route=event.target.closest("[data-route]");
   if(route){
     event.preventDefault();
@@ -4003,10 +4027,39 @@ document.addEventListener("pointerdown",event=>{
   closeChoices(event.target.closest(".choice-field"));
 });
 document.addEventListener("focusin",event=>{
+  if(event.target.matches("[data-note-body]"))beginNoteEdit(event.target);
   closeChoices(event.target.closest(".choice-field"));
   if(!event.target.closest("#deck-context"))closeDeckMenu();
 });
+document.addEventListener("focusout",event=>{
+  if(activeNote && event.target.closest(".note-card")===activeNote.card &&
+    event.relatedTarget!==activeNote.body && !activeNote.toolbar.contains(event.relatedTarget))finishNoteEdit();
+});
+canvas.addEventListener("mousedown",event=>{
+  if(event.target.closest("[data-note-format]"))event.preventDefault();
+});
+canvas.addEventListener("paste",event=>{
+  if(!event.target.closest("[data-note-body]"))return;
+  event.preventDefault();
+  document.execCommand("insertText",false,event.clipboardData.getData("text/plain"));
+});
+canvas.addEventListener("drop",event=>{
+  if(event.target.closest("[data-note-body]"))event.preventDefault();
+});
+document.addEventListener("keyup",refreshAfterNoteEdit);
+window.addEventListener("blur",()=>{finishNoteEdit();refreshAfterNoteEdit();});
+window.addEventListener("pagehide",finishNoteEdit);
 document.addEventListener("input",event=>{
+  if(activeNote?.body===event.target){
+    const {body,card}=activeNote;
+    const {text,format}=readNote(body);
+    activeNote.dirty=true;
+    body.dataset.empty=String(!text && !format);
+    const invalid=text.length>noteLengthLimit;
+    body.setAttribute("aria-invalid",String(invalid));
+    card.querySelector(".note-error").hidden=!invalid;
+    return;
+  }
   if(event.target.matches("[data-process-search]")){
     processQuery=event.target.value;
     const card=event.target.closest(".process-card");
@@ -4237,6 +4290,12 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"]){
   });
 }
 document.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && activeNote && activeNote.card.contains(event.target)){
+    event.preventDefault();
+    finishNoteEdit();
+    refreshAfterNoteEdit();
+    return;
+  }
   if(event.key==="Escape" && deckDrag?.ghost && !deckDrag.finishing){
     finishDeckDrag(deckDrag,false);
     event.preventDefault();
