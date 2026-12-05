@@ -25,6 +25,7 @@ internal static class AgentLayoutTests
         application.Resources["DayBoxSemiBold"] = new FontFamily(fontPath, "./#NanumSquare Bold");
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+        CheckStickyNoteLineSpacing();
         CheckDesktopPlacement();
         CheckMiniBigDialog(application);
         CheckMediaTransition();
@@ -57,6 +58,57 @@ internal static class AgentLayoutTests
 
         System.Drawing.Rectangle Bounds(System.Drawing.Rectangle area, double scale) =>
             (System.Drawing.Rectangle)fit.Invoke(null, [saved, area, scale])!;
+    }
+
+    private static void CheckStickyNoteLineSpacing()
+    {
+        var note = TypeOf("StickyNoteDocument");
+        var create = note.GetMethod("Create", Members)!;
+        var read = note.GetMethod("Read", Members)!;
+        var edited = CreateEditor("첫 줄");
+        Enter(edited, "둘째 줄");
+        var saved = read.Invoke(null, [edited.Document])!;
+        var savedText = (string)saved.GetType().GetField("Item1")!.GetValue(saved)!;
+        Check(savedText == "첫 줄\n둘째 줄", $"Enter 한 번이 줄바꿈 한 개로 저장됨 ({savedText.Replace("\n", "↵")})");
+
+        var editedGap = LineGap(edited);
+        var savedGap = LineGap(CreateEditor("첫 줄\n둘째 줄"));
+        Check(Math.Abs(editedGap - savedGap) <= 1, $"Enter 직후와 저장 후 줄 간격 일치 ({editedGap:F1}, {savedGap:F1})");
+        var pasted = CreateEditor("");
+        pasted.Selection.Text = "첫 줄\r\n둘째 줄";
+        var pastedGap = LineGap(pasted);
+        Check(Math.Abs(pastedGap - savedGap) <= 1, $"여러 줄 입력 직후와 저장 후 줄 간격 일치 ({pastedGap:F1}, {savedGap:F1})");
+        var newParagraph = CreateEditor("첫 줄");
+        newParagraph.Document.Blocks.Add(new Paragraph(new Run("둘째 줄")));
+        var newParagraphGap = LineGap(newParagraph);
+        Check(Math.Abs(newParagraphGap - savedGap) <= 1, $"새 문단의 기본 여백이 줄 사이에 추가되지 않음 ({newParagraphGap:F1}, {savedGap:F1})");
+        var emptyLine = CreateEditor("첫 줄");
+        Enter(emptyLine, "");
+        Enter(emptyLine, "둘째 줄");
+        var withEmptyLine = read.Invoke(null, [emptyLine.Document])!;
+        Check((string)withEmptyLine.GetType().GetField("Item1")!.GetValue(withEmptyLine)! == "첫 줄\n\n둘째 줄", "Enter 두 번으로 넣은 빈 줄 유지");
+        Console.WriteLine("PASS WPF 스티커 메모 Enter 줄 간격과 의도적인 빈 줄 유지");
+
+        RichTextBox CreateEditor(string text) => new((FlowDocument)create.Invoke(null, [text, null])!) { FontSize = 15 };
+
+        static void Enter(RichTextBox editor, string next)
+        {
+            var end = editor.Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+            end.InsertParagraphBreak().InsertTextInRun(next);
+        }
+
+        static double LineGap(RichTextBox editor)
+        {
+            var size = new Size(320, 180);
+            editor.Measure(size);
+            editor.Arrange(new Rect(size));
+            editor.UpdateLayout();
+            var lines = editor.Document.Blocks.OfType<Paragraph>().ToArray();
+            var first = lines[0].ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            var second = lines[1].ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            Check(!first.IsEmpty && !second.IsEmpty && second.Top > first.Top, "WPF 줄 위치 측정 가능");
+            return second.Top - first.Top;
+        }
     }
 
     private static void CheckProcessSearch()

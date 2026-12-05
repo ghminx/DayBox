@@ -12,6 +12,10 @@ internal static class StickyNoteDocument
     public static FlowDocument Create(string text, StickyNoteFormat? format)
     {
         var document = new FlowDocument { PagePadding = new Thickness(0), ColumnWidth = double.PositiveInfinity };
+        document.Resources[typeof(Paragraph)] = new Style(typeof(Paragraph))
+        {
+            Setters = { new Setter(Block.MarginProperty, new Thickness(0)) }
+        };
         var lines = text.ReplaceLineEndings("\n").Split('\n');
         var marks = format?.Marks ?? [];
         var bullets = (format?.Bullets ?? []).ToHashSet();
@@ -20,7 +24,7 @@ internal static class StickyNoteDocument
         List? list = null;
         for (var line = 0; line < lines.Length; line++)
         {
-            var paragraph = new Paragraph { Margin = new Thickness(0) };
+            var paragraph = new Paragraph();
             var value = lines[line];
             var position = 0;
             while (markIndex < marks.Length && marks[markIndex].Start < offset + value.Length)
