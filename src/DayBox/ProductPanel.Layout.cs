@@ -57,9 +57,11 @@ internal partial class ProductPanel
         catch (Win32Exception ex) { CalendarDialogs.Alert("위치·크기 초기화", ex.Message); }
     }
 
-    internal void RestorePlacement()
+    internal void RestorePlacement(bool refreshDisplay = false)
     {
-        if (!editingLayout && desktop.IsConnected) desktop.Move(DesktopTile.RestoreBounds(appearance.Bounds));
+        if (editingLayout || !desktop.IsConnected) return;
+        var placement = DesktopTile.RestoreBounds(appearance.Bounds);
+        if (refreshDisplay || desktop.Bounds != placement) desktop.Move(placement);
     }
 
     private void SetLayoutEditor(bool enabled)

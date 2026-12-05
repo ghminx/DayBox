@@ -232,7 +232,11 @@ internal sealed class App : Application
         RefreshLoginStartup();
         Reconnect();
         var desktopTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
-        desktopTimer.Tick += (_, _) => Reconnect();
+        desktopTimer.Tick += (_, _) =>
+        {
+            if (host.IsConnected) RestorePlacement(displayChanged: false);
+            else Reconnect();
+        };
         desktopTimer.Start();
         var backupQueued = false;
         var panelBackupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
@@ -392,11 +396,16 @@ internal sealed class App : Application
         void DisplayChanged(object? sender, EventArgs args) => Dispatcher.BeginInvoke(() =>
         {
             panel.RefreshBrightnessOnDisplayChanged();
-            try { panel.RestorePlacement(); }
+            RestorePlacement(displayChanged: true);
+        });
+
+        void RestorePlacement(bool displayChanged)
+        {
+            try { panel.RestorePlacement(refreshDisplay: displayChanged); }
             catch (Win32Exception ex)
             {
-                if (activeReminder is null) ShowNotification("DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error);
+                if (displayChanged && activeReminder is null) ShowNotification("DayBox 배치 복원", ex.Message, Forms.ToolTipIcon.Error);
             }
-        });
+        }
     }
 }

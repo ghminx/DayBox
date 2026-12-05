@@ -25,6 +25,7 @@ internal static class AgentLayoutTests
         application.Resources["DayBoxSemiBold"] = new FontFamily(fontPath, "./#NanumSquare Bold");
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+        CheckDesktopPlacement();
         CheckMiniBigDialog(application);
         CheckMediaTransition();
         CheckMediaLayoutStability();
@@ -40,6 +41,22 @@ internal static class AgentLayoutTests
             CheckLayout(application, database);
         }
         finally { profile.Delete(recursive: true); }
+    }
+
+    private static void CheckDesktopPlacement()
+    {
+        var desktop = TypeOf("DesktopTile");
+        var fit = desktop.GetMethod("FitPlacement", Members)!;
+        var saved = Create("PanelBounds", "right", 12d, 10d, 680d, 668d);
+        var primary = new System.Drawing.Rectangle(0, 0, 3840, 2076);
+        var portrait = new System.Drawing.Rectangle(3840, 0, 1600, 2560);
+        Check(Bounds(primary, 1.75) == new System.Drawing.Rectangle(21, 18, 1190, 1169), "기본 모니터에서 저장 크기 임시 표시");
+        Check(Bounds(portrait, 2) == new System.Drawing.Rectangle(3864, 20, 1360, 1336), "세로 모니터 재연결 후 저장 위치와 크기 적용");
+        Check(Bounds(new(3840, 0, 640, 900), 2) == new System.Drawing.Rectangle(3840, 0, 640, 900), "작은 작업 영역 안으로 보정");
+        Console.WriteLine("PASS WPF 저장된 패널 배치의 모니터별 DPI와 작업 영역 보정");
+
+        System.Drawing.Rectangle Bounds(System.Drawing.Rectangle area, double scale) =>
+            (System.Drawing.Rectangle)fit.Invoke(null, [saved, area, scale])!;
     }
 
     private static void CheckProcessSearch()

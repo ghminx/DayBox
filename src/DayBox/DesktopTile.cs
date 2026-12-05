@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Interop;
@@ -129,16 +128,19 @@ internal sealed class DesktopTile : IDisposable
 
     public static Rectangle RestoreBounds(PanelBounds? placement)
     {
-        var screen = Forms.Screen.AllScreens.FirstOrDefault(screen => MonitorId(screen) == placement?.Monitor)
-            ?? Forms.Screen.PrimaryScreen!;
-        var work = screen.WorkingArea;
-        var scale = MonitorScale(screen);
+        var (monitor, work) = FindPlacementMonitor(placement?.Monitor);
+        return FitPlacement(placement, work, MonitorScale(monitor));
+    }
+
+    internal static Rectangle FitPlacement(PanelBounds? placement, Rectangle work, double scale)
+    {
         var margin = Pixels(16, scale);
-        var size = FitSize(screen, placement?.Width ?? 760, placement?.Height ?? 560);
+        var size = FitSize(work, scale, placement?.Width ?? 760, placement?.Height ?? 560);
         if (placement is null)
         {
-            size.Width = Math.Min(size.Width, Math.Max(FitSize(screen, 0, 0).Width, work.Width - 2 * margin));
-            size.Height = Math.Min(size.Height, Math.Max(FitSize(screen, 0, 0).Height, work.Height - 2 * margin));
+            var minimum = FitSize(work, scale, 0, 0);
+            size.Width = Math.Min(size.Width, Math.Max(minimum.Width, work.Width - 2 * margin));
+            size.Height = Math.Min(size.Height, Math.Max(minimum.Height, work.Height - 2 * margin));
         }
         var x = placement is null ? work.Right - size.Width - margin
             : work.Left + Pixels(Math.Clamp(placement.X, 0, work.Width / scale), scale);
@@ -148,21 +150,39 @@ internal sealed class DesktopTile : IDisposable
             Math.Clamp(y, work.Top, work.Bottom - size.Height), size.Width, size.Height);
     }
 
+    private static (nint Monitor, Rectangle WorkArea) FindPlacementMonitor(string? preferred)
+    {
+        (nint Monitor, Rectangle WorkArea)? target = null, fallback = null;
+        // 화면 변경 이벤트 때 캐시된 목록 대신 현재 연결된 모니터를 조회
+        EnumDisplayMonitors(0, 0, (monitor, _, _, _) =>
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(monitor, ref info)) return true;
+            var work = Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
+            if (work.Width <= 0 || work.Height <= 0) return true;
+            var isPrimary = (info.Flags & 1) != 0;
+            if (fallback is null || isPrimary) fallback = (monitor, work);
+            var matches = preferred is null ? isPrimary : string.Equals(MonitorId(info.Device), preferred, StringComparison.OrdinalIgnoreCase);
+            if (!matches) return true;
+            target = (monitor, work);
+            return false;
+        }, 0);
+        return target ?? fallback ?? throw new Win32Exception("현재 연결된 모니터를 찾을 수 없습니다.");
+    }
+
     public static PanelBounds CaptureBounds(Rectangle bounds)
     {
         var screen = Forms.Screen.FromRectangle(bounds);
         var scale = MonitorScale(screen);
         var work = screen.WorkingArea;
-        return new PanelBounds(MonitorId(screen), (bounds.X - work.X) / scale, (bounds.Y - work.Y) / scale,
+        return new PanelBounds(MonitorId(screen.DeviceName), (bounds.X - work.X) / scale, (bounds.Y - work.Y) / scale,
             bounds.Width / scale, bounds.Height / scale);
     }
 
-    public static Size MinimumSize(Forms.Screen screen) => FitSize(screen, 0, 0);
+    public static Size MinimumSize(Forms.Screen screen) => FitSize(screen.WorkingArea, MonitorScale(screen), 0, 0);
 
-    private static Size FitSize(Forms.Screen screen, double width, double height)
+    private static Size FitSize(Rectangle area, double scale, double width, double height)
     {
-        var area = screen.WorkingArea;
-        var scale = MonitorScale(screen);
         return new Size(Pixels(Math.Clamp(width, Math.Min(360, area.Width / scale), area.Width / scale), scale),
             Pixels(Math.Clamp(height, Math.Min(300, area.Height / scale), area.Height / scale), scale));
     }
@@ -180,10 +200,10 @@ internal sealed class DesktopTile : IDisposable
     private static double MonitorScale(nint monitor) =>
         GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96.0 : GetDpiForSystem() / 96.0;
 
-    private static string MonitorId(Forms.Screen screen)
+    private static string MonitorId(string name)
     {
         var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-        return EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.Id) ? device.Id : screen.DeviceName;
+        return EnumDisplayDevices(name, 0, ref device, 1) && !string.IsNullOrEmpty(device.Id) ? device.Id : name;
     }
 
     public void SetVisible(bool visible)
@@ -204,6 +224,15 @@ internal sealed class DesktopTile : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect32 { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public Rect32 Bounds;
+        public Rect32 Work;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DisplayDevice
     {
         public int Size;
@@ -214,6 +243,7 @@ internal sealed class DesktopTile : IDisposable
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
     }
     private delegate bool EnumWindow(nint window, nint data);
+    private delegate bool EnumMonitor(nint monitor, nint deviceContext, nint bounds, nint data);
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint window, StringBuilder name, int capacity);
     [DllImport("user32")] private static extern bool EnumWindows(EnumWindow callback, nint data);
     [DllImport("user32")] private static extern bool IsWindow(nint window);
@@ -222,6 +252,8 @@ internal sealed class DesktopTile : IDisposable
     [DllImport("user32", SetLastError = true)] private static extern bool ScreenToClient(nint window, ref Point32 point);
     [DllImport("user32", SetLastError = true)] private static extern bool GetWindowRect(nint window, out Rect32 rect);
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice data, uint flags);
+    [DllImport("user32")] private static extern bool EnumDisplayMonitors(nint deviceContext, nint clip, EnumMonitor callback, nint data);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
     [DllImport("user32")] private static extern nint MonitorFromPoint(Point32 point, uint flags);
     [DllImport("user32")] private static extern nint MonitorFromRect(ref Rect32 rect, uint flags);
     [DllImport("shcore")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);

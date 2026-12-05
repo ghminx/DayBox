@@ -2304,6 +2304,11 @@ function fitBox(box) {
   const h = clamp(box.h,Math.min(300,area.height),area.height);
   return {w,h,x:clamp(box.x,8,area.width-w+8),y:clamp(box.y,8,area.height-h+8)};
 }
+function resizePanelToStage() {
+  if (!rect) return;
+  rect = presetMode === "custom" ? fitBox(editing ? rect : state.layout ?? rect) : preset(presetMode);
+  updateGeometry();
+}
 function preset(mode) {
   const area = available();
   const w = Math.min(mode === "narrow" ? 448 : 760,area.width - (area.width > 820 ? 74 : area.width > 530 ? 65 : 0));
@@ -2403,11 +2408,12 @@ function finishLayout(apply, withNavigation = true) {
   if (!editing) return;
   if (apply) {
     state.layout = {...rect};
+    presetMode = "custom";
     persist();
     notice("패널 배치를 적용했습니다.");
   } else {
-    rect = fitBox(beforeEdit.rect);
     presetMode = beforeEdit.mode;
+    rect = fitBox(presetMode === "custom" ? state.layout ?? beforeEdit.rect : beforeEdit.rect);
     state.prefs.opacity = beforeEdit.opacity;
     if (withNavigation) notice("배치 변경을 취소했습니다.");
   }
@@ -4521,7 +4527,7 @@ window.addEventListener("resize",()=>{
 $("tray-menu").addEventListener("toggle",event=>$("tray-trigger").setAttribute("aria-expanded",String(event.newState==="open")));
 document.querySelectorAll("i[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 panel.querySelector(".resize-handles").innerHTML=["n","s","w","e","nw","ne","sw","se"].map(edge=>`<span class="resize-handle ${edge}" data-drag="${edge}"></span>`).join("");
-new ResizeObserver(()=>{if(rect){rect=presetMode==="custom"?fitBox(rect):preset(presetMode);updateGeometry();}}).observe(stage);
+new ResizeObserver(resizePanelToStage).observe(stage);
 window.addEventListener("hashchange",()=>navigate(location.hash.slice(1),false));
 systemTheme.addEventListener("change",()=>{if(state.prefs.theme==="system")render();});
 if(state.layout)presetMode="custom";

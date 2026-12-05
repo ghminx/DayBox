@@ -8,15 +8,29 @@ const fixtures = require('./Fixtures/widget-layout-regressions.json');
 const source = fs.readFileSync(path.join(__dirname, '../Storyboard/storyboard.js'), 'utf8');
 
 function storyboard() {
+  const stage = {};
   const context = vm.createContext({
-    document: {getElementById: () => ({})}, matchMedia: () => ({matches:false}),
+    document: {getElementById: id => id === 'desktop' ? stage : ({})}, matchMedia: () => ({matches:false}),
     dayboxWeather: {create: () => ({})}
   });
   vm.runInContext(source.slice(0, source.indexOf('document.addEventListener("click"')) + `
     render = () => {};
     notice = () => {};
+    updateGeometry = () => {};
     globalThis.demo = {
       widgetLayout, recommendWidgetLayout, saveWidgetGesture, deckTargetMissing, deckTargetExamples,
+      setPanel: (saved, draft) => {
+        state.layout = saved;
+        rect = draft ?? saved;
+        editing = !!draft;
+        presetMode = 'custom';
+      },
+      resizePanel: (width, height) => {
+        stage.clientWidth = width;
+        stage.clientHeight = height;
+        resizePanelToStage();
+        return {...rect};
+      },
       setMeasuredRows: (rows) => {
         widgetNaturalSize = (widget) => ({h:rows[widget.key],displayHeight:rows[widget.key]*40-8,info:0,scroll:0,clipped:false});
       },
@@ -32,6 +46,17 @@ function storyboard() {
   })();`, context);
   return context.demo;
 }
+
+test('패널을 임시로 좁은 화면에 맞춘 뒤 다시 넓히면 마지막 적용 위치와 크기로 돌아간다', () => {
+  const demo = storyboard();
+  const saved = {x:520,y:38,w:480,h:390};
+  demo.setPanel(saved);
+  assert.equal(demo.resizePanel(430, 470).x, 8);
+  assert.deepEqual({...demo.resizePanel(1100, 560)}, saved);
+  const draft = {...saved,x:140};
+  demo.setPanel(saved, draft);
+  assert.deepEqual({...demo.resizePanel(1100, 560)}, draft);
+});
 
 function edit(demo, widgets, width, index, edge, change) {
   const layout = demo.widgetLayout(widgets, 'wide', width);
