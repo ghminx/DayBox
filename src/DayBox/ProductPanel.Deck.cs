@@ -18,6 +18,7 @@ internal partial class ProductPanel
     private List<DeckEntry>? deckDraft;
     private int deckColumns;
     private readonly DispatcherTimer homeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<Action<IReadOnlyList<DeckAppWindows.Window>>> deckAppIndicators = [];
     private DateTime agendaRefreshedAt;
     private bool manageDeck;
     private bool panelVisible = true;
@@ -34,7 +35,11 @@ internal partial class ProductPanel
         DeckTiles.PreviewDragLeave += (_, _) => DeckBoardOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
         DeckTiles.PreviewDrop += DeckExternalDrop;
         InitializeDeckDrag();
-        homeTimer.Tick += (_, _) => UpdateHomeTime();
+        homeTimer.Tick += (_, _) =>
+        {
+            if (DeckPage.Visibility == Visibility.Visible) RefreshDeckAppIndicators();
+            else UpdateHomeTime();
+        };
         HomeFavoritesCard.SizeChanged += (_, e) => HomeFavorites.Columns = e.NewSize.Width >= 320 ? 2 : 1;
         Loaded += (_, _) => UpdateResourceSampling();
         Unloaded += (_, _) => StopResourceSampling();
@@ -105,9 +110,10 @@ internal partial class ProductPanel
     private void UpdateHomeTick()
     {
         var clockVisible = HomeClockCard.Parent is not null;
-        homeTimer.Interval = TimeSpan.FromSeconds(clockVisible ? 1 : 15);
-        homeTimer.IsEnabled = panelVisible && HomePage.Visibility == Visibility.Visible &&
-            (clockVisible || HomeAgendaCard.Parent is not null);
+        var deckVisible = DeckPage.Visibility == Visibility.Visible && !manageDeck && deckAppIndicators.Count > 0;
+        homeTimer.Interval = TimeSpan.FromSeconds(deckVisible ? 2 : clockVisible ? 1 : 15);
+        homeTimer.IsEnabled = panelVisible && (deckVisible || HomePage.Visibility == Visibility.Visible &&
+            (clockVisible || HomeAgendaCard.Parent is not null));
     }
 
     private void UpdateDeckAndHomeLayout()
@@ -227,6 +233,7 @@ internal partial class ProductPanel
         DeckTiles.AllowDrop = manageDeck;
         DeckTiles.Margin = new Thickness(manageDeck ? 7 : 0);
         DeckTiles.Children.Clear();
+        deckAppIndicators.Clear();
         for (int index = 0; index < entries.Count; index++)
             DeckTiles.Children.Add(manageDeck ? EditTile(entries[index], index) : RunTile(entries[index], centered: true));
         if (manageDeck)
@@ -237,6 +244,15 @@ internal partial class ProductPanel
             DeckTiles.Children.Add(add);
         }
         ArrangeDeckTiles(Math.Max(1, DeckTiles.ColumnDefinitions.Count));
+        RefreshDeckAppIndicators();
+        UpdateHomeTick();
+    }
+
+    private void RefreshDeckAppIndicators()
+    {
+        if (!panelVisible || manageDeck || DeckPage.Visibility != Visibility.Visible || deckAppIndicators.Count == 0) return;
+        var windows = DeckAppWindows.Read();
+        foreach (var refresh in deckAppIndicators) refresh(windows);
     }
 
     private void DeckExternalDragOver(object sender, DragEventArgs e)
@@ -396,14 +412,56 @@ internal partial class ProductPanel
         return true;
     }
 
-    private static Button RunTile(DeckEntry entry, bool centered = false)
+    private Button RunTile(DeckEntry entry, bool centered = false)
     {
         var button = TileButton(entry, centered, out var status);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var originalToolTip = button.ToolTip;
         var launch = DeckTarget.CanOpen(entry.Action) || entry.Action == DeckAction.Project;
+        var identity = centered ? DeckAppWindows.Resolve(entry) : null;
+        var running = false;
+        var showingResult = false;
         int latestRequest = 0;
+        if (identity is not null)
+            deckAppIndicators.Add(windows =>
+            {
+                var detected = DeckAppWindows.Find(windows, identity) is not null;
+                if (running == detected) return;
+                running = detected;
+                AutomationProperties.SetName(button, running ? $"{entry.Name} · 실행 중" : entry.Name);
+                if (!showingResult) ResetStatus();
+            });
         button.Click += async (_, _) =>
+        {
+            if (identity is null || DeckAppWindows.Find(DeckAppWindows.Read(), identity) is null)
+            {
+                await Run(() => DeckRunner.RunAsync(entry));
+                return;
+            }
+            if (identity.SingleWindow)
+            {
+                await Run(() => Task.FromResult(FocusExisting()));
+                return;
+            }
+            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var focus = new MenuItem { Header = "기존 창으로 전환" };
+            focus.Click += async (_, _) => await Run(() => Task.FromResult(FocusExisting()));
+            var open = new MenuItem { Header = "새로 열기" };
+            open.Click += async (_, _) => await Run(() => Task.FromResult(new DeckRunResult(
+                DeckRunner.Open(entry.Action, entry.Target, identity.VisualStudioCode))));
+            menu.Items.Add(focus);
+            menu.Items.Add(open);
+            menu.IsOpen = true;
+        };
+        return button;
+
+        DeckRunResult FocusExisting()
+        {
+            var current = DeckAppWindows.Find(DeckAppWindows.Read(), identity!);
+            return current is null ? new("기존 창을 찾을 수 없습니다.", true) : DeckAppWindows.Activate(current);
+        }
+
+        async Task Run(Func<Task<DeckRunResult>> action)
         {
             if (!button.IsEnabled) return;
             int request = ++latestRequest;
@@ -411,12 +469,14 @@ internal partial class ProductPanel
             button.IsEnabled = false;
             try
             {
-                var result = await DeckRunner.RunAsync(entry);
+                var result = await action();
+                showingResult = true;
                 SetStatus(result.Message, result.HasError ? "ErrorBrush" : "SuccessBrush");
                 clear = launch && !result.HasError;
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
             {
+                showingResult = true;
                 SetStatus(ex.Message, "ErrorBrush");
             }
             finally
@@ -427,11 +487,16 @@ internal partial class ProductPanel
             if (!clear) return;
             await Task.Delay(2000);
             if (request != latestRequest) return;
-            SetStatus(DeckDescription(entry), "MutedBrush");
+            showingResult = false;
+            ResetStatus();
+        }
+
+        void ResetStatus()
+        {
+            SetStatus(running ? "● 실행 중" : DeckDescription(entry), running ? "SuccessBrush" : "MutedBrush");
             button.ToolTip = originalToolTip;
             AutomationProperties.SetHelpText(button, "");
-        };
-        return button;
+        }
 
         void SetStatus(string message, string brush)
         {

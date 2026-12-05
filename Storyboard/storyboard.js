@@ -505,6 +505,8 @@ const demoDeck = [
   ["a2","VS Code","app","editor","#9edcf5","Code.exe",true],
   ["a3","프로젝트 위키","url","globe","#b8f2d4","https://example.com",true],
   ["a4","회의 안건","file","file","#ffd9ae","C:\\Demo\\회의안건.txt",false],
+  ["a5","계산기","app","calculator","#ffd9ae","calc.exe",false],
+  ["a6","카카오톡","app","mail","#f4d49f","KakaoTalk.exe",false],
   ["a8","이전 자료","folder","folder","#ffbdcb","C:\\Missing\\Archive",false,true]
 ];
 
@@ -613,6 +615,9 @@ let volume = 42;
 let mute = false;
 let playing = false;
 let deckFeedback = null;
+const initialRunningApps = ["code.exe","kakaotalk.exe"];
+const demoRunningApps = new Set(initialRunningApps);
+const demoSingleWindowApps = new Set(["kakaotalk.exe"]);
 let dataFeedback = null;
 
 function notice(message, kind = "ok") {
@@ -1154,15 +1159,23 @@ function renderCalendar() {
 }
 
 
+function deckAppKey(kind,target) {
+  if(kind!=="app")return null;
+  const key=target.trim().toLowerCase();
+  return !key || deckSettingsTools.some(([,path])=>path.toLowerCase()===key) ? null : key;
+}
+
 function renderLaunchTile(item, mode = "launch") {
   const status = deckFeedback?.id === item.id ? deckFeedback : null;
+  const running = scene==="deck" && mode==="launch" && demoRunningApps.has(deckAppKey(item.kind,item.target));
   const text = status?.detail ?? (item.kind === "volume" ? `${volume}%` :
     item.kind === "mute" ? (mute ? "켜짐" : "꺼짐") : deckKinds[item.kind][0]);
   const tone = status?.kind === "ok" ? "success" : status?.kind === "error" ? "fail" : "";
   return `<button type="button" class="deck-tile" style="--chip:${color(item.color)}" data-action="${mode}" data-id="${esc(item.id)}"
-    aria-label="${esc(item.name)}" title="${esc(item.name)}"${mode==="deck-item"?' aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
+    aria-label="${esc(item.name)}${running ? " · 실행 중" : ""}" title="${esc(item.name)}${running ? " · 실행 중" : ""}"${mode==="deck-item"?' aria-describedby="deck-edit-help" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"':""}>
     <i class="deck-icon">${tileIcon(item.kind === "media" && playing ? {...item,icon:"pause"} : item)}</i>
-    <span class="deck-label"><b>${esc(item.name)}</b><small class="${tone}">${esc(text)}</small></span></button>`;
+    <span class="deck-label"><b>${esc(item.name)}</b>${running ? '<small class="deck-running">실행 중</small>' : ""}
+    ${!running || status?.kind==="error" ? `<small class="${tone}">${esc(text)}</small>` : ""}</span></button>`;
 }
 
 function renderDeck() {
@@ -2900,12 +2913,21 @@ function applyChoice(field,value) {
     updatePrefs(input);
   }
 }
-function launch(item) {
+function launch(item, control, choice) {
   if (!item) return;
   const {kind,name,target}=item;
   const reason=deckTargetMissing(item) ? "설치된 앱을 찾지 못했습니다. Deck 설정에서 앱을 다시 선택하세요." :
     item.missing || (deckKinds[kind][2] && !target.trim()) ? "대상을 찾지 못했습니다. 덱 편집에서 경로를 다시 지정하세요." :
     item.needsConfirmation ? "이 PC에서 실행 경로를 확인하고 버튼을 다시 저장하세요." : "";
+  const key=deckAppKey(kind,target);
+  const running=scene==="deck" && demoRunningApps.has(key);
+  if(!reason && running && !choice && !demoSingleWindowApps.has(key)){
+    const bounds=control.getBoundingClientRect();
+    const attrs=`data-id="${esc(item.id)}"`;
+    widgetActionMenu(button("기존 창으로 전환","deck-open-app","external","process-menu-item",`${attrs} data-choice="focus"`) +
+      button("새로 열기","deck-open-app","plus","process-menu-item",`${attrs} data-choice="new"`),bounds.left,bounds.bottom+6,$("deck-launch-menu"));
+    return;
+  }
   if (reason) deckFeedback={id:item.id,kind:"error",text:`${name} · ${reason}`,detail:reason};
   else {
     let detail=`열기 요청 · ${target}`;
@@ -2918,7 +2940,10 @@ function launch(item) {
       if(failed.length) detail+=` · 찾지 못함: ${failed.map(entry=>entry.target).join(", ")}`;
       deckFeedback={id:item.id,kind:failed.length?"error":"ok",text:`${name} · ${detail} (시연)`,detail};
     } else {
-      if(deckKinds[kind][2])detail="열기 요청을 보냈습니다.";
+      if(deckKinds[kind][2]){
+        detail=running && choice!=="new" ? "기존 창으로 전환했습니다." : "열기 요청을 보냈습니다.";
+        if(key)demoRunningApps.add(key);
+      }
       deckFeedback={id:item.id,kind:"ok",text:`${name} · ${detail} (시연)`,detail};
     }
   }
@@ -3908,7 +3933,12 @@ const actions={
     state.events=state.events.filter(item=>item.id!==id);
     saveEvent("일정을 삭제했습니다.",agendaDate);
   },()=>editEvent(agendaDate,event));},
-  launch:({id})=>launch(findDeck(id)),
+  launch:({id},control)=>launch(findDeck(id),control),
+  "deck-open-app":({id,choice})=>{
+    $("deck-launch-menu").hidePopover();
+    launch(findDeck(id),null,choice);
+    [...canvas.querySelectorAll('[data-action="launch"]')].find(tile=>tile.dataset.id===id)?.focus();
+  },
   "deck-apply":()=>{state.deck=deckDraft.items;state.prefs.cols=deckDraft.cols;persist();navigate("deck");notice("Deck 변경을 적용했습니다.");},
   "deck-cancel":()=>{navigate("deck");notice("Deck 변경을 취소했습니다.");},
   "deck-new":()=>editDeckItem(),
@@ -3999,7 +4029,7 @@ const actions={
   "restore-undo":()=>undoRestore(),
   "close-dialog":()=>modalBack ? modalBack() : dialog.close(),
   reset:()=>modal("시연을 초기화할까요?","추가한 일정, 버튼, 표시 설정을 시연 시작 상태로 되돌립니다.",`<form><div class="dialog-actions">${button("취소","close-dialog")}<button class="action-button" type="submit">초기화</button></div></form>`,()=>{
-    state=defaults();restoreLayout(null);editing=false;beforeEdit=null;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
+    state=defaults();demoRunningApps.clear();initialRunningApps.forEach(key=>demoRunningApps.add(key));restoreLayout(null);editing=false;beforeEdit=null;deckFeedback=null;dataFeedback=null;rollbackSnapshot=null;
     expandedProcesses.clear();endedProcesses.clear();clearTimeout(processMessageTimer);processMessage="";processSort="cpu";processQuery="";
     brightnessDisplays=clone(brightnessExamples);
     mediaDemoState="paused";

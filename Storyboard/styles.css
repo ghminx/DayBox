@@ -203,6 +203,8 @@ progress::-moz-progress-bar{background:var(--meter,#ac97ff);border-radius:999px}
 .deck-tile small{font-size:11px;color:var(--panel-muted);overflow-wrap:anywhere}
 .deck-tile small.fail{color:var(--rose)}
 .deck-tile small.success{color:var(--mint)}
+.deck-tile .deck-running{display:inline-flex;align-items:center;gap:4px;justify-content:center;color:var(--mint)}
+.deck-running::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
 .deck-edit{display:grid;gap:6px;margin-top:11px}
 .edit-row{display:flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--outline);border-radius:13px;padding:7px 9px;min-width:0}
 .edit-row .deck-icon,.edit-row .setting-icon{width:29px;height:29px}
@@ -842,6 +844,8 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .process-instance :is(th,td){color:var(--panel-muted);font-size:11px}
 .process-message{margin-top:6px;color:var(--panel-muted);font-size:11px}
 .process-context{width:150px}
+#deck-launch-menu{width:max-content}
+#deck-launch-menu .process-menu-item{display:flex;align-items:center;gap:7px}
 .process-menu-item{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;color:var(--text);background:none;text-align:left;font-size:12px}
 .process-menu-item:hover:not(:disabled){background:var(--raised)}
 .process-menu-danger{color:var(--rose)}

@@ -96,7 +96,7 @@ internal sealed class WindowsProcessSampler
     private static bool IsWebView(ProcessTarget target) => target.Name.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase);
     private static string OwnerKey(ProcessTarget target) => target.AppId is { } appId ? "app:" + appId : target.Path ?? "name:" + target.Name;
 
-    private static string? ReadAppId(SafeProcessHandle handle)
+    internal static string? ReadAppId(SafeProcessHandle handle)
     {
         uint length = 0;
         if (GetApplicationUserModelId(handle, ref length, null) != InsufficientBuffer) return null;
@@ -122,7 +122,7 @@ internal sealed class WindowsProcessSampler
         return result;
     }
 
-    private static string? ReadPath(Process process)
+    internal static string? ReadPath(Process process)
     {
         try { return process.MainModule?.FileName; }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }

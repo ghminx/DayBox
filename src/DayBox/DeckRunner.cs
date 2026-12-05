@@ -41,7 +41,7 @@ internal static class DeckRunner
         };
     }
 
-    internal static string Open(DeckAction action, string target)
+    internal static string Open(DeckAction action, string target, string? newCodeWindow = null)
     {
         if (action == DeckAction.App && DeckTarget.TryInstalledApp(target, out var appId))
         {
@@ -57,7 +57,8 @@ internal static class DeckRunner
             throw new InvalidOperationException("파일을 찾을 수 없습니다. 경로를 다시 지정하세요.");
 
         if (action == DeckAction.Url && DeckTarget.TryWebUrl(target, out var uri)) target = uri!.AbsoluteUri;
-        var start = new ProcessStartInfo(target) { UseShellExecute = true };
+        var start = new ProcessStartInfo(newCodeWindow ?? target) { UseShellExecute = true };
+        if (newCodeWindow is not null) start.ArgumentList.Add("--new-window");
         if (action == DeckAction.App && settingsPage is null) start.WorkingDirectory = Path.GetDirectoryName(target)!;
         try { using var process = Process.Start(start); }
         catch (Win32Exception ex) { throw new InvalidOperationException($"Windows에서 대상을 열 수 없습니다. {ex.Message}", ex); }
