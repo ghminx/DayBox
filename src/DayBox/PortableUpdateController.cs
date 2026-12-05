@@ -40,7 +40,7 @@ internal sealed class PortableUpdateController(string database, bool isolated, A
             Status = Release switch
             {
                 null => manual ? "최신 버전을 사용하고 있습니다." : Status,
-                { } release => $"새 버전 {release.Version}{(release.Preview ? " · 프리뷰" : "")}" +
+                { } release => AvailableVersion(release) +
                     (ManualRequired ? "\n검증 가능한 ZIP을 찾지 못했습니다. 릴리스 페이지를 확인하세요." : "")
             };
             if (!manual && Release is { } available) AutomaticOffer?.Invoke(available);
@@ -61,12 +61,12 @@ internal sealed class PortableUpdateController(string database, bool isolated, A
     {
         if (Busy || ManualRequired || Release is not { } release) return;
         Busy = Installing = true;
-        Status = "다운로드 및 SHA-256 검증 중…";
+        Status = AvailableVersion(release);
         Changed?.Invoke();
         try
         {
             await PortableUpdateWorker.ArmAsync(new PortableUpdateFeed(client), release, CurrentVersion, database, isolated, lifetime.Token);
-            Status = "배포 폴더를 교체하고 다시 시작하는 중…";
+            Status = "";
         }
         catch (ManualUpdateException ex)
         {
@@ -87,6 +87,8 @@ internal sealed class PortableUpdateController(string database, bool isolated, A
         }
         restart();
     }
+
+    private static string AvailableVersion(DayBoxRelease release) => $"새 버전 {release.Version}{(release.Preview ? " · 프리뷰" : "")}";
 
     private static bool IsUpdateError(Exception error) =>
         PortableUpdateWorker.IsExpected(error) || error is HttpRequestException or OperationCanceledException;

@@ -219,7 +219,21 @@ internal static class AgentLayoutTests
         OpenSettings(() => Check(popup is { IsVisible: false }, "설정 창을 다시 열면 자동 업데이트 창을 가림"));
         Pump();
         Check(popup is { IsVisible: true }, "설정 창을 닫으면 자동 업데이트 창 복귀");
+        var apply = Elements(popup!).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "업데이트");
         var later = Elements(popup!).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "나중에");
+        var buttonSize = apply.RenderSize;
+        var popupSize = popup!.RenderSize;
+        SetInstallState(true, "새 버전 9.0.0");
+        CheckSpinner(apply);
+        Check(apply.RenderSize == buttonSize && popup.RenderSize == popupSize && !later.IsEnabled &&
+            !Elements(popup).OfType<TextBlock>().Any(text => text.IsVisible && text.Text.Contains("SHA-256")),
+            "업데이트 진행 시 창과 버튼 크기를 유지하고 기술 문구를 감춤");
+        popup.Close();
+        Check(popup.IsVisible, "업데이트 진행 중 닫기 제한");
+        SetInstallState(false, "업데이트 준비에 실패했습니다.");
+        Check(apply.IsEnabled && later.IsEnabled && !Elements(apply).OfType<ProgressBar>().Any() &&
+            Elements(popup).OfType<TextBlock>().Any(text => text.IsVisible && text.Text == "업데이트 준비에 실패했습니다."),
+            "실패하면 스피너가 사라지고 오류 안내와 버튼 복구");
         later.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
         Check(Offer() is null, "닫은 업데이트 창을 다시 띄우지 않음");
@@ -232,15 +246,40 @@ internal static class AgentLayoutTests
             {
                 var buttons = Elements(about).OfType<Button>().ToArray();
                 var releasePage = buttons.Single(button => Equals(button.Content, "릴리스 보기"));
-                var install = buttons.Single(button => Equals(button.Content, "업데이트하고 다시 시작"));
+                var install = buttons.Single(button => AutomationProperties.GetName(button) == "업데이트하고 다시 시작");
                 Check(releasePage.TranslatePoint(new Point(), about).Y == install.TranslatePoint(new Point(), about).Y &&
                     releasePage.ActualHeight == install.ActualHeight && install.IsEnabled,
                     "About 업데이트 버튼의 상단 위치와 높이를 릴리스 보기 버튼에 맞춤");
+                SetInstallState(false, "새 버전 9.0.0");
+                var bounds = (install.TranslatePoint(new Point(), about), install.RenderSize);
+                SetInstallState(true, "새 버전 9.0.0");
+                CheckSpinner(install);
+                Check((install.TranslatePoint(new Point(), about), install.RenderSize) == bounds, "About 버튼 위치와 크기 유지");
             }
-            finally { about.Close(); }
+            finally { SetInstallState(false, ""); about.Close(); }
         }));
         Call(panel, "OpenAbout");
         Console.WriteLine("PASS About 업데이트 버튼과 릴리스 보기 버튼 정렬");
+        Console.WriteLine("PASS 두 업데이트 버튼의 스피너, 창·버튼 크기 유지와 실패 표시 복구");
+
+        void SetInstallState(bool installing, string status)
+        {
+            updates.GetType().GetProperty("Busy", Members)!.SetValue(updates, installing);
+            updates.GetType().GetProperty("Installing", Members)!.SetValue(updates, installing);
+            Call(updates, "SetStartupMessage", status);
+            ((Action)Field(updates, "Changed").GetValue(updates)!).Invoke();
+            Pump();
+        }
+
+        static void CheckSpinner(Button button)
+        {
+            var spinner = Elements(button).OfType<ProgressBar>().Single();
+            Check(spinner.IsVisible && spinner.IsIndeterminate && !button.IsEnabled &&
+                AutomationProperties.GetName(button) == "업데이트 중", "버튼 안에서 스피너와 진행 상태 표시");
+            var ring = Elements(spinner).OfType<System.Windows.Shapes.Path>().Single();
+            Check(ring.RenderTransform is RotateTransform rotation &&
+                (!SystemParameters.ClientAreaAnimation || rotation.HasAnimatedProperties), "시스템 애니메이션 설정에 맞춰 회전");
+        }
 
         void OpenSettings(Action duringSettings)
         {

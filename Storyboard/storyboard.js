@@ -3597,6 +3597,15 @@ function showSettingsHub() {
 }
 const aboutVersion = "1.0.2";
 
+function showUpdatePreview() {
+  modal(`${mark("reset")}업데이트가 있습니다`, "", `<div class="update-offer">
+    <strong>DayBox 1.0.4로 업데이트할까요?</strong>
+    <p>업데이트가 끝나면 DayBox가 다시 시작됩니다.</p>
+    <div class="dialog-actions">${button("나중에", "close-dialog", "x", "quiet-button", "autofocus")}
+    ${button(`${icon("check")}<span class="update-spinner" role="status" aria-label="업데이트 중" hidden></span>업데이트`, "preview-update", null, "action-button")}</div></div>`, undefined,
+    () => { if (dialog.querySelector(".update-spinner").hidden) dialog.close(); });
+}
+
 function showAboutDayBox() {
   const repository = "https://github.com/ghminx/DayBox";
   modal("About DayBox", "Windows desktop dashboard", `<dl class="card about-details">
@@ -3616,6 +3625,12 @@ function showAboutDayBox() {
 }
 
 const actions={
+  "preview-update":()=>{
+    dialog.querySelector('[data-action="preview-update"] svg').setAttribute("hidden", "");
+    dialog.querySelector(".update-spinner").hidden = false;
+    dialog.querySelectorAll("button").forEach(control => { control.disabled = true; });
+    setTimeout(() => dialog.close(), 2500);
+  },
   "ha-connect":()=>showHaConnection(),
   "ha-install-server":showHaServerSetup,
   "ha-connect-installed":()=>showHaConnection("stopped"),
@@ -4533,6 +4548,7 @@ systemTheme.addEventListener("change",()=>{if(state.prefs.theme==="system")rende
 if(state.layout)presetMode="custom";
 rect=state.layout?fitBox(state.layout):preset("wide");
 navigate(location.hash.slice(1)||"home",false);
+if (new URLSearchParams(location.search).get("preview") === "update") showUpdatePreview();
 document.fonts.ready.then(()=>{
   if(!widgetGesture)refreshWidgetGrid();
 });

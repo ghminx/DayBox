@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -249,10 +250,10 @@ internal partial class ProductPanel
             heading.Text = updates.ManualRequired ? $"새 버전 · {version}" : $"{version}로 업데이트할까요?";
             description.Text = updates.ManualRequired ? "릴리스 페이지에서 Windows용 ZIP을 확인하세요." :
                 "업데이트가 끝나면 DayBox가 다시 시작됩니다.";
-            status.Text = updates.Status == initialStatus ? "" : updates.Status;
+            status.Text = updates.Installing || updates.Status == initialStatus ? "" : updates.Status;
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            DayBoxIcons.SetButtonLabel(apply, updates.ManualRequired ? "릴리스 보기" : "업데이트",
-                updates.ManualRequired ? DayBoxIcons.External : DayBoxIcons.Check);
+            if (updates.ManualRequired) DayBoxIcons.SetButtonLabel(apply, "릴리스 보기", DayBoxIcons.External);
+            else SetUpdateButtonLabel(apply, "업데이트", updates.Installing);
             apply.IsEnabled = !updates.Busy;
             later.IsEnabled = !updates.Installing;
         }
@@ -295,6 +296,21 @@ internal partial class ProductPanel
         }
         error.Visibility = Visibility.Collapsed;
         await updates.InstallAsync();
+    }
+
+    private static void SetUpdateButtonLabel(Button button, string text, bool installing)
+    {
+        DayBoxIcons.SetButtonLabel(button, text, DayBoxIcons.Check);
+        if (!installing) return;
+
+        var label = (StackPanel)button.Content;
+        var icon = (FrameworkElement)label.Children[0];
+        var spinner = new ProgressBar { Width = icon.Width, Height = icon.Height, Margin = icon.Margin };
+        spinner.SetResourceReference(StyleProperty, "UpdateSpinner");
+        spinner.SetBinding(Control.ForegroundProperty, new Binding(nameof(Control.Foreground)) { Source = button });
+        label.Children.RemoveAt(0);
+        label.Children.Insert(0, spinner);
+        AutomationProperties.SetName(button, "업데이트 중");
     }
 
     private void ShowAboutDayBox(Window? owner)
@@ -367,6 +383,7 @@ internal partial class ProductPanel
                 actions.Visibility = updates.Release is null ? Visibility.Collapsed : Visibility.Visible;
                 install.Visibility = updates.ManualRequired ? Visibility.Collapsed : Visibility.Visible;
                 install.IsEnabled = !updates.Busy;
+                SetUpdateButtonLabel(install, "업데이트하고 다시 시작", updates.Installing);
             }
             RefreshUpdate();
             updates.Changed += RefreshUpdate;

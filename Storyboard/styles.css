@@ -423,6 +423,14 @@ input[type=color]::-moz-color-swatch{border:1px solid var(--outline);border-radi
 .app-dialog::backdrop{background:var(--backdrop)}
 .app-dialog:has(.settings-hub,.restore-form){width:min(680px,calc(100vw - 24px))}
 .app-dialog:has(#deck-form){width:min(620px,calc(100vw - 24px))}
+.app-dialog:has(.update-offer){width:min(420px,calc(100vw - 24px))}
+.app-dialog:has(.update-offer) .dialog-head h2{display:flex;align-items:center;gap:10px}
+.app-dialog:has(.update-offer) .dialog-head h2 i{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--accent-ink);background:var(--accent-bg);flex:none}
+.update-offer p{margin:5px 0 0;color:var(--soft)}
+.update-offer .dialog-actions{border-top:1px solid var(--outline);margin-top:14px;padding-top:13px}
+.update-spinner{display:block;width:14px;height:14px;flex:none;border:1.75px solid currentColor;border-right-color:transparent;border-radius:50%;animation:update-spin .85s linear infinite}
+@keyframes update-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.update-spinner{animation:none}}
 .app-dialog .dialog-content{padding:21px}
 .dialog-head{border-bottom:1px solid var(--outline);padding-bottom:13px}
 .home-agenda .quiet-button{background:var(--lav);border-color:var(--lav);color:var(--on-lav)}
