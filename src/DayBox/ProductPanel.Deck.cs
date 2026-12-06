@@ -148,6 +148,8 @@ internal partial class ProductPanel
         {
             case HomeWidgetKind.Agenda when agendaSize != size:
                 agendaSize = size;
+                WidgetAgendaTitle.Content = DayBoxIcons.WidgetLabel(size == WidgetSize.Small ? "다음 일정" : "오늘 일정",
+                    DayBoxIcons.Calendar, HomeWidgetKind.Agenda);
                 if (render) RenderHomeAgenda(DateTime.Now);
                 break;
             case HomeWidgetKind.Clock when clockSize != size:
@@ -183,10 +185,42 @@ internal partial class ProductPanel
         agendaRefreshedAt = now;
         if (HomeAgendaCard.Parent is null) return;
         var today = now.Date;
-        var items = store.ReadSchedules(today, today.AddDays(1));
         HomeAgenda.Children.Clear();
+        TodayAgendaButton.Tag = today;
+        if (agendaSize == WidgetSize.Small)
+        {
+            var upcoming = store.ReadNextSchedule(now);
+            TodayAgendaButton.Content = "일정 보기";
+            TodayAgendaButton.Visibility = upcoming is null ? Visibility.Collapsed : Visibility.Visible;
+            if (upcoming is null)
+            {
+                HomeAgenda.Children.Add(Detail("예정된 일정이 없습니다."));
+                return;
+            }
+
+            TodayAgendaButton.Tag = upcoming.Start.Date;
+            var starts = upcoming.AllDay ? "종일" : upcoming.Start.ToString("HH:mm", Korean);
+            if (upcoming.Start.Date != today) starts = $"{upcoming.Start.Month}/{upcoming.Start.Day} {starts}";
+            var remaining = TimeSpan.FromMinutes(Math.Ceiling((upcoming.Start - now).TotalMinutes));
+            var countdown = remaining.Days > 0 ? $"{remaining.Days}일 남음" :
+                remaining.Hours > 0 ? $"{remaining.Hours}시간 {remaining.Minutes}분 남음" : $"{remaining.Minutes}분 남음";
+            var label = Detail($"{starts} · {countdown}");
+            label.FontSize = 12;
+            label.Margin = new Thickness(0, 0, 0, 3);
+            var content = new StackPanel { Children = { label, new TextBlock
+            {
+                Text = upcoming.Text.Split('\n', 2)[0].TrimEnd(), TextTrimming = TextTrimming.CharacterEllipsis,
+                FontWeight = FontWeights.SemiBold
+            } } };
+            var card = new Border { Child = content, Padding = new Thickness(7, 4, 7, 4),
+                CornerRadius = new CornerRadius(6), ToolTip = Describe(upcoming, upcoming.Start.Date) };
+            card.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
+            HomeAgenda.Children.Add(card);
+            return;
+        }
+        var items = store.ReadSchedules(today, today.AddDays(1));
         if (items.Count == 0) HomeAgenda.Children.Add(Detail("오늘 등록된 일정이 없습니다."));
-        var visibleCount = agendaSize switch { WidgetSize.Small => 1, WidgetSize.Large => 3, _ => 2 };
+        var visibleCount = agendaSize == WidgetSize.Large ? 3 : 2;
         var rowGap = agendaSize == WidgetSize.Large ? 5 : 2;
         foreach (var item in items.Take(visibleCount))
         {
@@ -584,6 +618,6 @@ internal partial class ProductPanel
 
     private void HomeAgenda_Click(object sender, RoutedEventArgs e)
     {
-        OpenDayList(DateTime.Today);
+        OpenDayList(TodayAgendaButton.Tag is DateTime date ? date : DateTime.Today);
     }
 }

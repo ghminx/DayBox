@@ -478,6 +478,7 @@ internal static class AgentLayoutTests
         Save("종일 일정", true, today, today.AddDays(1));
         Save("오전 일정", false, today.AddHours(9), today.AddHours(10));
         Save(new string('A', 180), false, today.AddHours(15), today.AddHours(16));
+        Save("내일 일정", false, today.AddDays(1).AddHours(9), today.AddDays(1).AddHours(10));
         var panel = Create("ProductPanel", store);
         Field(panel, "panelVisible").SetValue(panel, false);
         Call(panel, "SelectPanelTab", Enum.Parse(TypeOf("PanelTab"), "Home"));
@@ -489,11 +490,23 @@ internal static class AgentLayoutTests
         card.Height = double.NaN;
         card.Margin = new Thickness(0);
         CheckSize(374, 152, 3, "일정 보기");
-        CheckSize(204, 112, 1, "외 2건");
+        CheckSize(204, 112, 1, "일정 보기");
+        Check(Elements(rows).OfType<TextBlock>().Any(text => text.Text == "15:00 · 25분 남음") &&
+            Elements(rows).OfType<TextBlock>().All(text => text.Text != "오전 일정" && text.Text != "종일 일정"),
+            "작은 카드에서 지나간 일정 대신 다음 일정과 남은 시간을 표시");
+        Call(panel, "RenderHomeAgenda", today.AddHours(16));
+        Check(listButton.Tag is DateTime date && date == today.AddDays(1) &&
+            Elements(rows).OfType<TextBlock>().Any(text => text.Text == "내일 일정"),
+            "오늘 일정이 끝나면 다음 날 일정과 해당 날짜 목록을 표시");
         CheckSize(204, 132, 2, "외 1건");
         Save("네 번째 일정", false, today.AddHours(17), today.AddHours(18));
         CheckSize(204, 152, 3, "외 1건");
         Console.WriteLine("PASS WPF 오늘 일정의 크기별 표시 개수와 행 간격, 전체 목록 버튼");
+        var formatUptime = panel.GetType().GetMethod("FormatUptime", Members)!;
+        Check((string?)formatUptime.Invoke(null, [TimeSpan.FromHours(54)]) == "Uptime 2d 6h" &&
+            (string?)formatUptime.Invoke(null, [TimeSpan.FromMinutes(42)]) == "Uptime 42m",
+            "PC 가동 시간의 일·시간 및 분 표기");
+        Console.WriteLine("PASS PC Status Uptime 표시 형식");
 
         void Save(string text, bool allDay, DateTime start, DateTime end) =>
             Call(store, "SaveSchedule", Create("Schedule", 0L, text, allDay, start, end, false, noReminder, false, null));
@@ -502,6 +515,7 @@ internal static class AgentLayoutTests
         {
             var density = Call(panel, "WidgetDensity", kind, (double)width, (double)height, false)!;
             Call(panel, "ApplyWidgetDensity", kind, density, true);
+            Call(panel, "RenderHomeAgenda", today.AddHours(14).AddMinutes(35));
             card.Measure(new Size(width, double.PositiveInfinity));
             Check(card.DesiredSize.Height <= height, $"{width}×{height}에서 전체 내용 높이 {card.DesiredSize.Height}");
             card.Arrange(new Rect(0, 0, width, height));

@@ -71,6 +71,7 @@ internal partial class ProductPanel
         HomeCards.RowDefinitions.Clear();
         HomeCards.ColumnDefinitions.Clear();
         resourcePanel = null;
+        resourceUptime = null;
         resourceDrives = null;
         agentPanel = null;
         wakeRows.Clear();

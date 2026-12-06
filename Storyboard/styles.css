@@ -1139,6 +1139,7 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 :root[data-theme=dark] .resources{--pc-cpu:#55c7f0;--pc-ram:#e985b7;--pc-gpu:#46cda4;--pc-vram:#f6be4e}
 .widget-live-content>.resources{padding:10px 12px}
 .resources .card-head{margin-bottom:6px}
+.resource-uptime{white-space:nowrap;font-variant-numeric:tabular-nums}
 .resource-grid,.resource-basic,.resource-adapters,.resource-adapter,.resource-unit{display:grid;min-width:0;gap:5px}
 .resource-basic,.resource-adapter{grid-template-columns:var(--resource-pair,minmax(0,1fr))}
 .resource-meter{display:grid;grid-template-columns:44px minmax(8px,1fr) auto;gap:2px 6px;align-items:center;

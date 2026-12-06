@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다음 일정 위젯 시안</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #15171a; color: #f0f0f5; font: 15px 'Malgun Gothic', sans-serif; }
+  main { max-width: 850px; margin: 0 auto; padding: 32px 24px; }
+  h1 { margin: 0; font-size: 25px; }
+  main > p { color: #afb3c0; margin: 8px 0 24px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .card { padding: 16px; border: 1px solid #454956; border-radius: 16px; background: #25272d; }
+  h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0 0 13px; }
+  .icon { width: 27px; height: 27px; border-radius: 7px; display: grid; place-items: center; background: #39334b; color: #d0befd; }
+  .icon svg { width: 16px; height: 16px; }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+  li { display: flex; align-items: center; gap: 10px; padding: 7px 9px; background: #202228; border-radius: 7px; }
+  li time { min-width: 42px; color: #c3aff7; font-variant-numeric: tabular-nums; }
+  li.past { color: #acb0bc; }
+  .appointment { background: #323044; padding: 11px 12px; border-radius: 9px; }
+  .when { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #d5c6fb; font-size: 13px; }
+  .appointment strong { display: block; margin-top: 5px; font-size: 18px; }
+  @media (max-width: 610px) { .cards { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>오늘 일정 위젯</h1>
+  <p>시연 기준 시각은 오후 1시 35분입니다.</p>
+  <div class="cards">
+    <section class="card" aria-label="기존 일정 목록">
+      <h2><span class="icon" aria-hidden="true">▦</span>오늘 일정</h2>
+      <ul>
+        <li class="past"><time datetime="10:00">10:00</time>연구노트 검토</li>
+        <li><time datetime="14:00">14:00</time>연구팀 회의</li>
+        <li><time datetime="16:30">16:30</time>보고서 제출</li>
+      </ul>
+    </section>
+    <section class="card" aria-label="작은 카드에서 다음 일정 표시">
+      <h2><span class="icon" aria-hidden="true">▦</span>다음 일정</h2>
+      <div class="appointment">
+        <div class="when"><time datetime="14:00">오후 2:00</time><span>25분 남음</span></div>
+        <strong>연구팀 회의</strong>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

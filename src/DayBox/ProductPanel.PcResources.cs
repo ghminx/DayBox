@@ -23,6 +23,7 @@ internal partial class ProductPanel
     private static readonly Lazy<string?> CpuModel = new(() =>
         (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Trim());
     private StackPanel? resourcePanel;
+    private TextBlock? resourceUptime;
     private UniformGrid? resourceDrives;
     private UniformGrid? resourceGauges;
     private bool resourceRings;
@@ -43,7 +44,13 @@ internal partial class ProductPanel
         shownMetrics = metrics;
         var content = new StackPanel();
         var title = DayBoxIcons.WidgetLabel("PC Status", DayBoxIcons.Metrics, HomeWidgetKind.PcResources);
-        content.Children.Add(title);
+        resourceUptime = Detail(FormatUptime(TimeSpan.FromMilliseconds(Environment.TickCount64)));
+        resourceUptime.FontSize = 11;
+        resourceUptime.Margin = new Thickness(6, 0, 0, 0);
+        resourceUptime.VerticalAlignment = VerticalAlignment.Center;
+        resourceUptime.ToolTip = "Windows 부팅 후 경과 시간";
+        DockPanel.SetDock(resourceUptime, Dock.Right);
+        content.Children.Add(new DockPanel { Children = { resourceUptime, title } });
         resourcePanel = new StackPanel();
         resourceGauges = new UniformGrid { Rows = 1, Visibility = Visibility.Collapsed };
         content.Children.Add(resourceGauges);
@@ -173,9 +180,14 @@ internal partial class ProductPanel
         return result.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    private static string FormatUptime(TimeSpan uptime) => uptime.Days > 0 ? $"Uptime {uptime.Days}d {uptime.Hours}h" :
+        uptime.Hours > 0 ? $"Uptime {uptime.Hours}h {uptime.Minutes}m" : $"Uptime {uptime.Minutes}m";
+
     private void RenderResources(PcResourceSnapshot snapshot)
     {
         if (resourcePanel is null) return;
+        if (resourceUptime is { } uptime)
+            uptime.Text = FormatUptime(TimeSpan.FromMilliseconds(Environment.TickCount64));
         if (resourceRows.Count == 0) resourcePanel.Children.Clear();
         resourceGauges!.Children.Clear();
         resourceGauges.Visibility = resourceRings ? Visibility.Visible : Visibility.Collapsed;

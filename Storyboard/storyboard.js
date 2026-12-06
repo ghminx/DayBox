@@ -904,7 +904,7 @@ function pcStatusCard(widget) {
       <strong>${percent(drive.used,drive.total)}%</strong>
       <small class="resource-capacity">· 여유 ${drive.total-drive.used} GB</small></div>`).join("")}</div>` : "";
   const meters=Number(!!cpu)+Number(!!ram)+Number(gpu)+Number(vram);
-  return `<section class="card resources">${cardHeading("PC Status","metrics",'<span class="muted micro">시연 값</span>')}
+  return `<section class="card resources">${cardHeading("PC Status","metrics",'<span class="resource-uptime muted micro" title="Windows 부팅 후 경과 시간 · 시연 값">Uptime 2d 6h</span>')}
     <div class="resource-grid" style="--metric-count:${Math.max(1,meters)}">
       ${cpu || ram ? `<div class="resource-basic" style="--group-metrics:${Number(!!cpu)+Number(!!ram)}">${cpu}${ram}</div>` : ""}${graphics}${storage}
     </div></section>`;
