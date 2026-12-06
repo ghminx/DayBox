@@ -66,6 +66,32 @@ internal static class WidgetLayoutRegressions
             throw new InvalidOperationException("이동 또는 높이 축소 시 아래 카드의 저장 좌표가 올바르게 갱신되지 않음");
         Console.WriteLine("PASS 위젯 이동 시 기존 간격 유지 및 높이 축소 시 아래 카드 당기기");
 
+        HomeWidget[] stack =
+        [
+            new(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "", WideCell: new(0, 0, 3, 4)),
+            new(HomeWidgetKind.Clock, WideCell: new(0, 5, 3, 3), NarrowCell: new(0, 12, 3, 3)),
+            new(HomeWidgetKind.Agenda, WideCell: new(0, 8, 3, 3)),
+            new(HomeWidgetKind.Favorites, WideCell: new(3, 5, 3, 3))
+        ];
+        var baseSlots = WidgetGrid.Arrange(stack, wide: true);
+        var stretched = baseSlots[0] with { Height = 7 };
+        int[] pushedRows = [0, 7, 10, 5];
+        var pushPreview = WidgetGrid.PreviewEdit(baseSlots, 0, stretched, pushDown: true);
+        if (pushPreview is null || !pushPreview.Select(cell => cell.Y).SequenceEqual(pushedRows) ||
+            WidgetGrid.PreviewEdit(baseSlots, 0, stretched, pushDown: false) is not null ||
+            WidgetGrid.PreviewEdit(baseSlots, 0, stretched with { Height = WidgetGrid.MaxRows - 1 }, pushDown: true) is not null)
+            throw new InvalidOperationException("위젯 높이 확대 시 아래 카드 이동 또는 배치 한계가 잘못됨");
+        var pushed = WidgetGrid.ApplyEdit(stack, baseSlots, 0, baseSlots[0], stretched, wide: true, resize: true);
+        var pushedDb = Path.Combine(folder, "widget-push-down.db");
+        using (var store = new CalendarStore(pushedDb)) store.SaveHomeWidgets(pushed);
+        using (var store = new CalendarStore(pushedDb))
+        {
+            var savedStack = store.ReadHomeWidgets();
+            if (!WidgetGrid.Arrange(savedStack, wide: true).SequenceEqual(pushPreview) || savedStack[1].NarrowCell != stack[1].NarrowCell)
+                throw new InvalidOperationException("아래로 밀린 위젯의 배치가 재실행 후 달라짐");
+        }
+        Console.WriteLine("PASS 아래로 늘린 위젯과 연쇄 이동 배치 저장·복원");
+
         HomeWidget[] audio = [new(HomeWidgetKind.Audio, WideCell: new(0, 0, 3, 3))];
         var stacked = WidgetGrid.Arrange(audio, true, (_, _) => 3, 714);
         var sideBySide = WidgetGrid.Arrange(audio, true, (_, _) => 3, 716);

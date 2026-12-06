@@ -18,7 +18,7 @@ function storyboard() {
     notice = () => {};
     updateGeometry = () => {};
     globalThis.demo = {
-      widgetLayout, recommendWidgetLayout, saveWidgetGesture, deckTargetMissing, deckTargetExamples,
+      widgetLayout, recommendWidgetLayout, saveWidgetGesture, widgetGestureSlots, deckTargetMissing, deckTargetExamples,
       setPanel: (saved, draft) => {
         state.layout = saved;
         rect = draft ?? saved;
@@ -93,6 +93,26 @@ test('카드를 옮길 때 간격을 유지하고 실제 높이를 줄일 때만
   edit(demo, resized, width, index, 's', start => ({h:start.h+shrink}));
   assert.equal(resized[1].slots.wide.y, expectedFollowerY);
   assert.equal(resized[1].slots.wide.w, input[1].slots.wide.w);
+});
+
+test('아래로 늘릴 때 겹치는 카드만 순서대로 밀고 배치 한계를 지킨다', () => {
+  const demo = storyboard();
+  const widgets = [
+    {key:'note', slots:{wide:{x:0,y:0,w:3,h:4}}},
+    {key:'clock', slots:{wide:{x:0,y:5,w:3,h:3},narrow:{x:0,y:12,w:3,h:3}}},
+    {key:'agenda', slots:{wide:{x:0,y:8,w:3,h:3}}},
+    {key:'favorites', slots:{wide:{x:3,y:5,w:3,h:3}}}
+  ];
+  const layout = demo.widgetLayout(widgets, 'wide', 1000);
+  const start = layout.get('note'), current = {...start,h:7};
+  const gesture = {widget:widgets[0],band:'wide',cols:6,key:'note',edge:'s',start,current,layout};
+  const preview = demo.widgetGestureSlots(gesture,current);
+  assert.deepEqual(widgets.map(widget=>preview.get(widget.key).y), [0,7,10,5]);
+  assert.equal(demo.widgetGestureSlots({...gesture,edge:'move'},current), null);
+  assert.equal(demo.widgetGestureSlots(gesture,{...start,h:639}), null);
+  demo.saveWidgetGesture(gesture,widgets);
+  assert.deepEqual(widgets.map(widget=>widget.slots.wide.y), [0,7,10,5]);
+  assert.equal(widgets[1].slots.narrow.y, 12);
 });
 
 test('추천은 어긋난 이웃을 같은 줄로 모으고 내용이 늘어도 아랫선을 맞춘다', () => {

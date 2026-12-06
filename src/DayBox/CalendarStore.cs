@@ -128,7 +128,7 @@ internal sealed partial class CalendarStore : IDisposable
     private const int DeckSchemaVersion = 2;
     private const int ReminderSchemaVersion = 4;
     private const int RepeatSchemaVersion = 5;
-    private const int SchemaVersion = 6;
+    private const int SchemaVersion = 7;
     private const string DateFormat = "yyyy-MM-dd'T'HH:mm:ss";
     private const string ScheduleSchema = """
         CREATE TABLE schedules (

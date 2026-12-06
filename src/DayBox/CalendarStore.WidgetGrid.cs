@@ -28,7 +28,7 @@ internal static class WidgetGrid
     {
         HomeWidgetKind.Agenda => (204, 112), HomeWidgetKind.Favorites => (196, 112), HomeWidgetKind.Clock => (135, 112),
         HomeWidgetKind.Agents => (208, 112), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
-        HomeWidgetKind.Media => (178, 112),
+        HomeWidgetKind.Media => (178, 112), HomeWidgetKind.Checklist => (228, 152),
         HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
         HomeWidgetKind.HomeAssistant => (248, 129), HomeWidgetKind.WakeOnLan => (208, 112),
         HomeWidgetKind.Brightness => (220, 176), HomeWidgetKind.Batteries => (196, 152),
@@ -194,6 +194,29 @@ internal static class WidgetGrid
     internal static int MinimumHeightAtWidth(HomeWidgetKind kind, double cardWidth) =>
         kind == HomeWidgetKind.Audio && cardWidth >= AudioSideBySideWidth ? 96 : MinimumPixels(kind).Height;
 
+    internal static WidgetCell[]? PreviewEdit(WidgetCell[] displayed, int index, WidgetCell next, bool pushDown)
+    {
+        var start = displayed[index];
+        var moved = (WidgetCell[])displayed.Clone();
+        moved[index] = next;
+        var placed = new List<WidgetCell> { next };
+        foreach (var position in Enumerable.Range(0, displayed.Length).OrderBy(i => displayed[i].Y))
+        {
+            if (position == index) continue;
+            var original = displayed[position];
+            var cell = original;
+            while (placed.FirstOrDefault(cell.Overlaps) is { } obstacle)
+            {
+                if (!pushDown || original.Y < start.Y + start.Height) return null;
+                cell = cell with { Y = obstacle.Y + obstacle.Height };
+                if (cell.Y + cell.Height > MaxRows) return null;
+            }
+            moved[position] = cell;
+            placed.Add(cell);
+        }
+        return moved;
+    }
+
     internal static HomeWidget[] ApplyEdit(HomeWidget[] widgets, WidgetCell[] displayed, int index, WidgetCell before, WidgetCell after,
         bool wide, bool resize)
     {
@@ -211,6 +234,17 @@ internal static class WidgetGrid
         };
         changes = changes with { X = Math.Min(changes.X, Columns(wide) - changes.Width), Y = Math.Min(changes.Y, MaxRows - changes.Height) };
         SaveCell(index, changes);
+        if (resize && !after.AutoHeight && after.Y == before.Y && after.Height > before.Height &&
+            PreviewEdit(displayed, index, after, pushDown: true) is { } pushed)
+        {
+            for (var position = 0; position < pushed.Length; position++)
+            {
+                if (position == index || pushed[position].Y == displayed[position].Y) continue;
+                var original = (wide ? widgets[position].WideCell : widgets[position].NarrowCell) ?? displayed[position];
+                var y = pushed[position].Y;
+                SaveCell(position, original with { Y = y, Height = Math.Min(original.Height, MaxRows - y) });
+            }
+        }
         if (!resize || after.Height >= before.Height || after.Y + after.Height >= before.Y + before.Height) return edited;
 
         var slots = (WidgetCell[])displayed.Clone();

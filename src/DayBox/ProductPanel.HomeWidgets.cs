@@ -98,6 +98,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
+                HomeWidgetKind.Checklist => ChecklistCard(tab, widget),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
                 HomeWidgetKind.Agents => CreateAgentCard(widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
@@ -226,7 +227,7 @@ internal partial class ProductPanel
         var minimum = widget.Kind switch
         {
             HomeWidgetKind.Note => 146, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
-            HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192,
+            HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192, HomeWidgetKind.Checklist => 216,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.Agents => agentMinimumMeasuredHeight,
             HomeWidgetKind.HomeAssistant => 129,
@@ -419,6 +420,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Favorites => "즐겨찾기",
         HomeWidgetKind.Clock => "시계",
         HomeWidgetKind.Note => "스티커 메모",
+        HomeWidgetKind.Checklist => "체크리스트",
         HomeWidgetKind.PcResources => "PC Status",
         HomeWidgetKind.Agents => "AI Usage",
         HomeWidgetKind.Weather => "날씨",
@@ -442,6 +444,7 @@ internal partial class ProductPanel
         if (kind == HomeWidgetKind.HomeAssistant) return (DayBoxIcons.Draw(DayBoxIcons.House, size), "연결된 조명·가전·센서 상태와 제어를 표시합니다.");
         if (kind == HomeWidgetKind.WakeOnLan) return (DayBoxIcons.Draw(DayBoxIcons.Power, size), "같은 네트워크의 PC를 켭니다.");
         if (kind == HomeWidgetKind.Clock) return (DayBoxIcons.Draw(DayBoxIcons.Clock, size), "현재 날짜와 시간을 초 단위로 표시합니다.");
+        if (kind == HomeWidgetKind.Checklist) return (DayBoxIcons.Draw(DayBoxIcons.List, size), "할 일을 추가하고 완료 항목을 표시합니다.");
         var (icon, description) = kind switch
         {
             HomeWidgetKind.Agenda => ("calendar", "오늘 일정과 전체 목록을 확인합니다."),

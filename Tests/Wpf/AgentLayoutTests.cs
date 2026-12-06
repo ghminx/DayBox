@@ -38,6 +38,7 @@ internal static class AgentLayoutTests
             var database = Path.Combine(profile.FullName, "daybox.db");
             CheckStartupUpdateDialog(application, database);
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
+            CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckWeatherLayout(application, database);
             CheckLayout(application, database);
         }
@@ -419,6 +420,54 @@ internal static class AgentLayoutTests
             }
         }
         Console.WriteLine("PASS 미디어 전환에서 카드 높이 및 곡 제목 위치 유지");
+    }
+
+    private static void CheckChecklist(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var ctor = TypeOf("HomeWidget").GetConstructors().Single();
+        var settings = ctor.GetParameters().Select(parameter => parameter.DefaultValue).ToArray();
+        settings[0] = Enum.Parse(TypeOf("HomeWidgetKind"), "Checklist");
+        var widget = ctor.Invoke(settings);
+        var widgets = Array.CreateInstance(TypeOf("HomeWidget"), 1);
+        widgets.SetValue(widget, 0);
+        Call(store, "SaveHomeWidgets", widgets);
+        var panel = Create("ProductPanel", store);
+        var card = (Border)Call(panel, "ChecklistCard", null!, widget)!;
+        Fit(157);
+        var input = Elements(card).OfType<TextBox>().Single();
+        foreach (var title in new[] { "연구노트 작성", "회의 확인", "보고서 전달", "자료 정리" })
+        {
+            input.Text = title;
+            Click("할 일 추가");
+        }
+        Check(Elements(card).OfType<CheckBox>().Any(box => AutomationProperties.GetName(box) == "자료 정리"),
+            "추가한 항목의 마지막 페이지를 표시함");
+        Click("이전 페이지");
+        Check(Button("다음 페이지").IsEnabled, "이전 페이지에서 다음으로 이동 가능");
+        Fit(280);
+        Check(VisualTreeHelper.GetParent(Button("다음 페이지")) is StackPanel { Visibility: Visibility.Collapsed },
+            "전체 항목이 들어갈 때 페이지 탐색을 숨김");
+        var done = Elements(card).OfType<CheckBox>().Single(box => AutomationProperties.GetName(box) == "연구노트 작성");
+        done.IsChecked = true;
+        done.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Click("회의 확인 삭제");
+        using var reopened = (IDisposable)Create("CalendarStore", database);
+        var restored = ((Array)Call(reopened, "ReadHomeWidgets")!).GetValue(0)!;
+        var items = (Array)restored.GetType().GetProperty("ChecklistItems")!.GetValue(restored)!;
+        Check(items.Length == 3 && (bool)items.GetValue(0)!.GetType().GetProperty("Done")!.GetValue(items.GetValue(0))!,
+            "추가, 완료 및 삭제를 DB에서 복원함");
+        Console.WriteLine("PASS WPF 체크리스트 추가·완료·삭제, 크기별 페이지 및 재실행 복원");
+
+        Button Button(string name) => Elements(card).OfType<Button>().Single(button => AutomationProperties.GetName(button) == name);
+        void Click(string name) => Button(name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        void Fit(int height)
+        {
+            var size = new Size(330, height);
+            card.Measure(size);
+            card.Arrange(new Rect(size));
+            card.UpdateLayout();
+        }
     }
 
     private static void CheckAgendaLayout(string database)

@@ -40,6 +40,8 @@ try
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 3);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 4);
     BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 5);
+    BackupFormatTests.UpgradeAndReadLegacyBackup(folder, 6);
+    BackupFormatTests.ChecklistBackup(folder);
     BackupFormatTests.CheckLegacyAutomaticBackup(folder, 2);
     BackupFormatTests.CheckLegacyAutomaticBackup(folder, 4);
     BackupFormatTests.RefreshAutomaticBackupAfterEachSave(folder);

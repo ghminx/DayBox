@@ -3530,12 +3530,39 @@ function widgetGestureAt(handle) {
   return {tile,surface,band,key,widget,width,layout,start,current:start,heights:new Map(),
     min,cols:widgetColumns[band],edge:handle.dataset.widgetHandle};
 }
+function widgetGestureSlots(gesture,next) {
+  const {layout,key,edge,start}=gesture;
+  const canPush=edge.includes("s") && next.h>start.h;
+  const placed=new Map([[key,next]]);
+  for(const [id,original] of [...layout].sort((a,b)=>a[1].y-b[1].y)){
+    if(id===key)continue;
+    let slot=original;
+    let obstacle;
+    while((obstacle=[...placed.values()].find(other=>overlapsWidget(slot,other)))){
+      if(!canPush || original.y<start.y+start.h)return null;
+      slot={...slot,y:obstacle.y+obstacle.h};
+      if(slot.y+slot.h>maxWidgetRows)return null;
+    }
+    placed.set(id,slot);
+  }
+  return placed;
+}
+function previewWidgetSlots(gesture,layout) {
+  for(const tile of gesture.surface.querySelectorAll(".widget-tile")){
+    const slot=layout.get(tile.dataset.widgetId);
+    if(!slot)continue;
+    tile.style.gridArea=widgetGridArea(slot);
+    if(tile!==gesture.tile)continue;
+    tile.style.blockSize=widgetDisplayHeight(slot);
+    tile.dataset.heightMode=slot.autoHeight?"auto":"manual";
+  }
+}
 function changeWidgetSlot(gesture,dx,dy) {
   const next=proposedWidgetSlot(gesture,dx,dy);
   const tooShort=gesture.widget.key==="audio" && !next.autoHeight && next.w!==gesture.start.w &&
     next.h<widgetRows(widgetMinHeight(gesture.widget,widgetSpanWidth(gesture.width,gesture.cols,next.w)),gesture.band);
-  const blocked=tooShort || next.y<0 || next.y+next.h>maxWidgetRows ||
-    [...gesture.layout].some(([key,slot])=>key!==gesture.key && overlapsWidget(next,slot));
+  const positions=tooShort || next.y<0 || next.y+next.h>maxWidgetRows ? null : widgetGestureSlots(gesture,next);
+  const blocked=!positions;
   gesture.surface.classList.toggle("has-collision",blocked);
   gesture.blocked=blocked;
   if(gesture.pointer!==undefined){
@@ -3558,18 +3585,14 @@ function changeWidgetSlot(gesture,dx,dy) {
   }
   if(blocked)return;
   gesture.current=next;
-  gesture.tile.style.gridArea=widgetGridArea(next);
-  gesture.tile.style.blockSize=widgetDisplayHeight(next);
-  gesture.tile.dataset.heightMode=next.autoHeight?"auto":"manual";
+  previewWidgetSlots(gesture,positions);
 }
 function finishWidgetGesture(gesture,apply) {
   gesture.surface.classList.remove("has-collision","is-dragging");
   gesture.guide?.remove();
   const {start,current}=gesture;
   if(!apply || gesture.blocked){
-    gesture.tile.style.gridArea=widgetGridArea(start);
-    gesture.tile.style.blockSize=widgetDisplayHeight(start);
-    gesture.tile.dataset.heightMode=start.autoHeight?"auto":"manual";
+    previewWidgetSlots(gesture,gesture.layout);
     return;
   }
   if(["x","y","w","h"].every(key=>start[key]===current[key]))return;
@@ -3589,6 +3612,14 @@ function saveWidgetGesture(gesture,widgets) {
   slot.x=Math.min(slot.x,cols-slot.w);
   slot.y=Math.min(slot.y,maxWidgetRows-slot.h);
   widget.slots={...widget.slots,[band]:storedWidgetSlot(slot)};
+  if(edge.includes("s") && current.h>start.h){
+    for(const [id,next] of widgetGestureSlots(gesture,current)){
+      if(id===key || next.y===gesture.layout.get(id).y)continue;
+      const follower=widgets.find(item=>widgetKey(item)===id);
+      const original=follower.slots?.[band] ?? next;
+      follower.slots={...follower.slots,[band]:storedWidgetSlot({...original,y:next.y,h:Math.min(original.h,maxWidgetRows-next.y)})};
+    }
+  }
   if(edge!=="move" && current.h<start.h && current.y+current.h<start.y+start.h){
     const positions=new Map(gesture.layout);
     positions.set(key,current);

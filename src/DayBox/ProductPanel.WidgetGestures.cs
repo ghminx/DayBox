@@ -52,6 +52,8 @@ internal partial class ProductPanel
         AddTool("위젯 제거", DayBoxIcons.Close, () =>
         {
             if (widget.Kind == HomeWidgetKind.Note && !ConfirmStickyNoteRemoval(WidgetName(widget.Kind))) return;
+            if (widget.Kind == HomeWidgetKind.Checklist && widget.ChecklistItems is { Length: > 0 } &&
+                !CalendarDialogs.Confirm("체크리스트 삭제", "체크리스트와 안에 있는 항목을 삭제할까요?", "삭제")) return;
             StageHomeWidgets(EditedWidgets.Where((_, position) => position != index).ToArray());
         });
         if (WidgetGrid.Fits(slots[index], widget.Kind, wide))
@@ -102,6 +104,7 @@ internal partial class ProductPanel
 
             var origin = new Point();
             var saved = slots[index];
+            var preview = slots;
             var blocked = false;
             Border? guide = null;
             var guideLabel = new TextBlock { Margin = new Thickness(7), VerticalAlignment = VerticalAlignment.Top };
@@ -110,6 +113,7 @@ internal partial class ProductPanel
                 movingWidget = true;
                 blocked = false;
                 saved = slots[index];
+                preview = slots;
                 origin = Mouse.GetPosition(HomeCards);
                 handle.Focus();
                 guide = new Border { Child = guideLabel, IsHitTestVisible = false, Margin = new Thickness(4),
@@ -131,8 +135,8 @@ internal partial class ProductPanel
                 movingWidget = false;
                 if (guide is not null) HomeCards.Children.Remove(guide);
                 guide = null;
-                if (e.Canceled || blocked) slots[index] = saved;
-                else if (slots[index] != saved) SaveEdit(saved, slots[index], resize: !move);
+                if (!e.Canceled && !blocked && preview[index] != saved)
+                    SaveEdit(saved, preview[index], resize: !move);
                 RenderHome();
             };
             handle.PreviewKeyDown += (_, e) =>
@@ -149,7 +153,7 @@ internal partial class ProductPanel
                 var before = slots[index];
                 if (TryMove(before, dx, dy))
                 {
-                    SaveEdit(before, slots[index], resize: !move);
+                    SaveEdit(before, preview[index], resize: !move);
                     RenderHome();
                     var overlay = HomeCards.Children.OfType<Grid>().ElementAtOrDefault(index);
                     overlay?.Children.OfType<Thumb>().FirstOrDefault(thumb =>
@@ -166,8 +170,9 @@ internal partial class ProductPanel
                 if (measurement is { } fit) next = next with { Height = fit.Rows };
                 var tooShort = widget.Kind == HomeWidgetKind.Audio && !next.AutoHeight && next.Width != start.Width &&
                     next.Height < WidgetGrid.ManualRows(widget.Kind, slotWidth - 8);
-                blocked = tooShort || !WidgetGrid.Fits(next, widget.Kind, wide) ||
-                    slots.Where((_, position) => position != index).Any(next.Overlaps);
+                var positions = tooShort || !WidgetGrid.Fits(next, widget.Kind, wide) ? null :
+                    WidgetGrid.PreviewEdit(slots, index, next, pushDown: y > 0 && next.Height > start.Height);
+                blocked = positions is null;
                 frame.SetResourceReference(Border.BorderBrushProperty, blocked ? "ErrorBrush" : "FocusBrush");
                 if (guide is not null)
                 {
@@ -179,11 +184,16 @@ internal partial class ProductPanel
                         !move && (dx != 0 && next.Width == WidgetGrid.MinimumSpan(widget.Kind, WidgetGrid.Columns(wide), WidgetAreaWidth) ||
                         dy != 0 && next.Height == WidgetGrid.ManualRows(widget.Kind, slotWidth - 8)) ? "최소 크기" : "";
                 }
-                if (blocked || next == slots[index]) return false;
-                slots[index] = next;
-                EnsureWidgetRows(Math.Min(WidgetGrid.MaxRows, next.Y + next.Height + 2));
-                PositionWidget(card, next);
-                PositionWidget(controls, next);
+                if (positions is null || next == preview[index]) return false;
+                EnsureWidgetRows(Math.Min(WidgetGrid.MaxRows, positions.Max(cell => cell.Y + cell.Height) + 2));
+                var overlays = HomeCards.Children.OfType<Grid>().ToArray();
+                for (var position = 0; position < positions.Length; position++)
+                {
+                    if (positions[position] == preview[position]) continue;
+                    PositionWidget(renderedWidgetCards[position], positions[position]);
+                    PositionWidget(overlays[position], positions[position]);
+                }
+                preview = positions;
                 card.Height = controls.Height = measurement?.Height ?? double.NaN;
                 card.VerticalAlignment = controls.VerticalAlignment = next.AutoHeight ? VerticalAlignment.Top : VerticalAlignment.Stretch;
                 reset.Visibility = next.AutoHeight && !next.ManualWidth ? Visibility.Collapsed : Visibility.Visible;

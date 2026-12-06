@@ -26,7 +26,7 @@
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - Windows release files are currently unsigned. SmartScreen may warn on first run, and Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.5-win-x64.zip' -Algorithm SHA256`.
+- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.6-win-x64.zip' -Algorithm SHA256`.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
@@ -45,7 +45,7 @@
 
 | Use | Widgets and requirements |
 | --- | --- |
-| Daily planning | **Today's Schedule**, **Clock**, **Favorites**, and **Sticky Notes**. Today's Schedule reads from Calendar, and Favorites reads from Deck. |
+| Daily planning | Add tasks and mark them done in **Checklist**. Use the arrows at the top right when the list spans several pages. **Today's Schedule** reads from Calendar, and **Favorites** reads from Deck. **Clock** and **Sticky Notes** are also available. |
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** shows system metrics, including dedicated GPU usage where available. **Processes** shows system-wide CPU and memory usage alongside per-app figures and lets you search by app name, executable, publisher, or PID. |
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows, selected USB receivers, and a supported wired mouse. |
 | Smart home | Connect the **Home Assistant** widget to your server to control lights, switches, and appliances and view sensor readings. To use this PC’s Bluetooth with MiniBig, install the optional bridge from **Add device → Connect MiniBig**. Register the bridge as an ESPHome device in Home Assistant, then add your PushMini. |

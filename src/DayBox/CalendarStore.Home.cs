@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16, Checklist = 17 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -25,7 +25,14 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetCell? NarrowCell = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StickyNoteFormat? NoteFormat = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantTile[]? DeviceTiles = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantCard[]? DeviceCards = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantCard[]? DeviceCards = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChecklistItem[]? ChecklistItems = null);
+
+internal sealed record ChecklistItem(string Text, bool Done = false)
+{
+    internal const int MaxLength = 100;
+    internal const int Limit = 200;
+}
 
 internal enum HomeAssistantTileContent { Default, Controls, Readings, SeparateChoice }
 
@@ -216,6 +223,10 @@ internal sealed partial class CalendarStore
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
+            if (widget.ChecklistItems is { } items && (widget.Kind != HomeWidgetKind.Checklist ||
+                items.Length > ChecklistItem.Limit || items.Any(item => item is null ||
+                    string.IsNullOrWhiteSpace(item.Text) || item.Text.Length > ChecklistItem.MaxLength ||
+                    item.Text.Contains('\n') || item.Text.Contains('\r')))) return false;
             if (widget.AgentProviders is { } agents &&
                 (widget.Kind != HomeWidgetKind.Agents || agents == 0 || (agents & ~AgentProvider.All) != 0)) return false;
             if (widget.ResourceMetrics is { } metrics &&
