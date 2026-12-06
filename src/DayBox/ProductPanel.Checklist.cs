@@ -34,12 +34,16 @@ internal partial class ProductPanel
         body.Children.Add(header);
 
         var footer = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var input = CalendarDialogs.Input("");
+        const int inputHeight = 30;
+        var input = CalendarDialogs.Input("", inputHeight);
+        input.Height = inputHeight;
+        input.Padding = new Thickness(9, 3, 9, 3);
         input.MaxLength = ChecklistItem.MaxLength;
         input.ToolTip = "할 일 입력";
         AutomationProperties.SetName(input, "할 일 입력");
         var add = IconButton(DayBoxIcons.Plus, "할 일 추가");
         add.SetResourceReference(StyleProperty, "PrimaryButton");
+        add.Height = inputHeight;
         add.Margin = new Thickness(6, 0, 0, 0);
         add.IsEnabled = false;
         DockPanel.SetDock(add, Dock.Right);
