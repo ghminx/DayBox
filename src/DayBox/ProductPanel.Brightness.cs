@@ -13,6 +13,13 @@ internal partial class ProductPanel
     private readonly BrightnessController brightness;
     private BrightnessWidget? brightnessWidget;
 
+    private BrightnessWidget CreateBrightnessWidget()
+    {
+        var widget = new BrightnessWidget(brightness, () => OpenBrightnessShortcuts());
+        widget.ContentChanged += QueueWidgetReflow;
+        return widget;
+    }
+
     private void UpdateBrightnessWidget() => brightnessWidget?.SetActive(ShouldActivateHomeWidget(brightnessWidget));
 
     internal void RefreshBrightnessOnDisplayChanged()

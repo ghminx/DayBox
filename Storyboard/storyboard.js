@@ -196,6 +196,7 @@ const brightnessExamples = [
   {id:"unsupported", name:"디스플레이 3", level:null}
 ];
 let brightnessDisplays = clone(brightnessExamples);
+let lastSupportedBrightnessDisplays = [];
 const mediaDemoTracks = [
   {title:"새벽선",artist:"윤슬",duration:216,seek:true},
   {title:"푸른 창",artist:"여울",duration:192},
@@ -805,13 +806,15 @@ function agendaCard() {
 }
 function agentUsage(tool, period, used, reset, sessions, refresh) {
   const remaining = resetCountdown(reset,Date.now());
+  const resetDate = new Date(reset);
+  const resetLabel = `${resetDate.getMonth()+1}/${resetDate.getDate()} ${pad(resetDate.getHours())}:${pad(resetDate.getMinutes())}`;
   const updated=`마지막 사용량 확인 ${clockFormat.format(agentDemoReadAt)}`;
   return `<div class="agent-provider" role="group" aria-label="${tool}"${tool==="Claude Code" ? ' data-agent="claude"' : ""}>
     <b class="agent-name"><i class="session-logo">${icon(tool==="Codex" ? "code" : "spark")}</i><span>${tool}</span></b>
     ${refresh ? iconButton("사용량 새로고침","agent-refresh","reset") : ""}
     <span class="agent-usage" title="${updated}"><span class="agent-period">${period} 사용량</span><strong class="agent-percent">${used}%</strong></span>
     <progress class="agent-meter" aria-label="${tool} ${period} 사용량" title="${updated}" max="100" value="${used}"></progress>
-    <span class="agent-reset" title="한도 재설정까지 남은 시간">Reset <time data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}">${remaining}</time></span>
+    <span class="agent-reset">Reset <span class="agent-reset-countdown" data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}">${remaining}</span> · <time datetime="${resetDate.toISOString()}" aria-label="한도 재설정 시각 ${resetLabel}">${resetLabel}</time></span>
     <div class="agent-sessions"><span class="agent-sessions-heading">최근 세션</span>
       ${sessions.map(([name,stateLabel,time,status,desktopError])=>`<div class="agent-session-entry"><button type="button" class="session-row" data-action="session" data-tool="${tool}" data-name="${esc(name)}"${desktopError ? ' data-desktop-error="true"' : ""} title="${esc(name)} · ${time}">
         <i class="session-logo">${icon(tool==="Codex" ? "code" : "spark")}</i><span><b>${esc(name)}</b>${status!=="recent" ? `<small><span class="session-state ${status}">${stateLabel}</span> · ${time}</small>` : ""}</span><i class="arrow">${icon("external")}</i></button>
@@ -965,12 +968,14 @@ function currentBrightnessShortcuts() {
     typeof key==="string" && brightnessKeyPattern.test(key) && /(?:Ctrl|Alt)\+/.test(key)) &&
     typeof saved.target==="string" ? saved : {target:"all",keys:["",""]};
 }
-function brightnessCard() {
+function brightnessCard(measuring=false) {
   const monitors = brightnessDisplays.filter(display=>display.level!==null);
+  if(monitors.length)lastSupportedBrightnessDisplays=monitors;
+  const rows=measuring && !monitors.length ? lastSupportedBrightnessDisplays : monitors;
   return `<section class="card brightness-card">
     ${cardHeading("화면 밝기","sun",`<div class="brightness-actions">${iconButton("현재 밝기 새로고침","brightness-refresh","reset")}${button("단축키 설정","brightness-shortcuts",null,"quiet-button")}</div>`)}
     <div class="brightness-rows" role="region" aria-label="모니터 밝기 목록" tabindex="0">
-      ${monitors.length ? monitors.map(display=>`<div class="brightness-display">
+      ${rows.length ? rows.map(display=>`<div class="brightness-display">
         <div class="brightness-display-head">${mark("monitor")}<b>${display.name}</b><output data-brightness-level="${display.id}">${display.level}%</output></div>
         <input type="range" min="0" max="100" value="${display.level}" data-brightness-display="${display.id}" aria-label="${display.name} 밝기">
       </div>`).join("") : '<p class="muted">밝기를 조절할 수 있는 화면이 없습니다.</p>'}
@@ -1107,9 +1112,10 @@ function alertPreview(form,date) {
   const choice=form.elements.reminder.value;
   const daily=form.elements.allDay.checked;
   const time=daily?"09:00":form.elements.time.value;
-  if(choice==="0" || !date || !time) return "";
+  if(choice==="0" || !validEventDate(date) || !validEventTime(time)) return "";
   const offset = choice==="7" ? 1440 : ({2:5,3:10,4:30,5:60}[choice] ?? 0);
   const stamp=Date.parse(date+"T"+time+":00Z") - offset*60000;
+  if(!Number.isFinite(stamp))return "";
   return new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",hour:"numeric",minute:"2-digit",hourCycle:"h23",timeZone:"UTC"}).format(stamp);
 }
 
@@ -1395,6 +1401,7 @@ function widgetDefaultWidth(widget,band) {
 }
 
 function widgetNaturalSize(widget,width,band,markup=widgetCard(widget),inspect=false) {
+  if(widget.key==="brightness")markup=brightnessCard(true);
   const [,,maxHeight]=widgetDimensions[widget.key];
   const probe=document.createElement("article");
   probe.className="panel-page widget-tile widget-measure";
@@ -2514,6 +2521,19 @@ function saveEvent(message, agendaDate, eventId) {
   openDay(agendaDate,eventId);
   notice(message);
 }
+function eventDateTimeField(label,name,type,value="") {
+  const format=type==="date"?"YYYY-MM-DD":"HH:mm";
+  return `<div class="field"><label for="event-${name}">${label}</label>
+    <div class="event-date-time">
+      <input id="event-${name}" name="${name}" type="text" value="${esc(value)}" placeholder="${format}" aria-label="${label} (${format})" autocomplete="off">
+      <button type="button" class="icon-button" aria-label="${label} 선택">${icon(type==="date"?"calendar":"clock")}</button>
+      <input type="${type}" class="event-native-picker" aria-hidden="true" tabindex="-1">
+    </div></div>`;
+}
+const validEventDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value+"T00:00:00Z")) && new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+const validEventTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+
 function editEvent(agendaDate,event) {
   const date=event?.date ?? agendaDate;
   const occurrence=event?.repeatMonthly ? eventsFor(agendaDate).find(item=>item.id===event.id) : null;
@@ -2527,16 +2547,16 @@ function editEvent(agendaDate,event) {
     ${field("일정 내용",`<textarea name="title" maxlength="480" required autofocus>${esc([event?.title,event?.notes].filter(Boolean).join("\n"))}</textarea>`)}
     ${check("종일","allDay",!event?.time)}
     <div class="form-grid">
-      ${field("시작 날짜",`<input name="startDate" type="date" required value="${date}">`)}
-      ${field("마지막 날짜",`<input name="endDate" type="date" required value="${event?.endDate || keyDate(finish)}">`)}
+      ${eventDateTimeField("시작 날짜","startDate","date",date)}
+      ${eventDateTimeField("마지막 날짜","endDate","date",event?.endDate || keyDate(finish))}
     </div>
     <div class="form-grid" data-event-times ${event?.time?"":"hidden"}>
-      ${field("시작 시각",`<input name="time" type="time" value="${event?.time || "09:00"}">`)}
-      ${field("종료 시각",`<input name="endTime" type="time" value="${event?.endTime || defaultEndTime}">`)}
+      ${eventDateTimeField("시작 시각","time","time",event?.time || "09:00")}
+      ${eventDateTimeField("종료 시각","endTime","time",event?.endTime || defaultEndTime)}
     </div>
     ${check("매달 같은 날짜에 반복","repeatMonthly",event?.repeatMonthly)}
     <div class="event-repeat-options" ${event?.repeatMonthly?"":"hidden"}>
-      ${field("반복 종료일 (선택)",`<input name="repeatUntil" type="date" value="${esc(event?.repeatUntil)}">`)}
+      ${eventDateTimeField("반복 종료일 (선택)","repeatUntil","date",event?.repeatUntil)}
       <p class="dialog-note event-repeat-hint"></p>
     </div>
     <div class="event-display-settings">
@@ -2560,11 +2580,20 @@ function editEvent(agendaDate,event) {
     if (!title) { $("event-error").textContent="일정 내용을 입력하세요."; return; }
     const startDate=data.get("startDate"), endDate=data.get("endDate"), allDay=data.has("allDay");
     const time=allDay?"":data.get("time"), endTime=allDay?"":data.get("endTime");
+    if (!validEventDate(startDate) || !validEventDate(endDate)) {
+      $("event-error").textContent="날짜는 YYYY-MM-DD 형식으로 입력하세요.";
+      return;
+    }
+    if (!allDay && (!validEventTime(time) || !validEventTime(endTime))) {
+      $("event-error").textContent="시각은 HH:mm 형식으로 입력하세요.";
+      return;
+    }
     if (endDate<startDate || (!allDay && (!time||!endTime||`${endDate}T${endTime}`<=`${startDate}T${time}`))) {
       $("event-error").textContent="종료는 시작보다 늦어야 합니다.";
       return;
     }
     const repeatMonthly=data.has("repeatMonthly"), repeatUntil=repeatMonthly?data.get("repeatUntil")||null:null;
+    if(repeatUntil && !validEventDate(repeatUntil)){$("event-error").textContent="반복 종료일을 YYYY-MM-DD 형식으로 입력하세요.";return;}
     if(repeatUntil && repeatUntil<startDate){$("event-error").textContent="반복 종료일은 시작일 이후로 선택하세요.";return;}
     const entry={id:event?.id||id(),date:startDate,endDate,title,time,endTime,notes:"",color:color(event?.color),showDDay:data.has("showDDay"),reminder:Number(data.get("reminder")),repeatMonthly,repeatUntil};
     if (event) state.events[state.events.indexOf(event)]=entry;
@@ -2572,6 +2601,18 @@ function editEvent(agendaDate,event) {
     saveEvent(event ? "일정을 수정했습니다." : "일정을 추가했습니다.",agendaDate,entry.id);
   },()=>openDay(agendaDate,event?.id));
   const form=dialog.querySelector("form");
+  for(const field of form.querySelectorAll(".event-date-time")){
+    const [text,button,picker]=field.children;
+    button.addEventListener("click",()=>{
+      picker.value=text.value;
+      picker.showPicker();
+    });
+    picker.addEventListener("change",()=>{
+      text.value=picker.value;
+      text.dispatchEvent(new Event("input",{bubbles:true}));
+      text.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+  }
   const preview=form.querySelector(".event-alert-preview");
   const demo=form.querySelector(".event-alert-demo");
   const summary=form.querySelector(".event-alert-time");
@@ -2582,13 +2623,13 @@ function editEvent(agendaDate,event) {
     if (event) return;
     const {startDate,endDate,time,endTime,allDay}=form.elements;
     if (allDay.checked) {
-      if (followStartDate && startDate.value) endDate.value=startDate.value;
+      if (followStartDate && validEventDate(startDate.value)) endDate.value=startDate.value;
       return;
     }
-    if (!followStartTime || !time.value) return;
+    if (!followStartTime || !validEventTime(time.value)) return;
     const [hours,minutes]=time.value.split(":").map(Number);
     endTime.value=`${pad((hours+1)%24)}:${pad(minutes)}`;
-    if (followStartDate && startDate.value)
+    if (followStartDate && validEventDate(startDate.value))
       endDate.value=keyDate(plusDays(at(startDate.value),hours===23?1:0));
   }
   form.elements.endTime.addEventListener("input",()=>{followStartTime=false;});
@@ -2601,7 +2642,7 @@ function editEvent(agendaDate,event) {
   function updateRepeat(){
     repeat.hidden=!form.elements.repeatMonthly.checked;
     const date=form.elements.startDate.value;
-    const day=date ? at(date).getDate() : "";
+    const day=validEventDate(date) ? at(date).getDate() : "";
     repeatHint.textContent=(day?`매달 ${day}일에 표시합니다. `:"")+"해당 날짜가 없는 달은 말일에 표시합니다. 수정·삭제는 반복 일정 전체에 적용됩니다.";
   }
   function updateAlert() {
@@ -3855,7 +3896,12 @@ const actions={
   "media-previous":()=>moveMediaTrack(-1),
   "media-next":()=>moveMediaTrack(1),
   "brightness-shortcuts":showBrightnessShortcuts,
-  "brightness-refresh":()=>notice("시연용 화면 밝기를 확인했습니다."),
+  "brightness-refresh":()=>{
+    const available=brightnessDisplays.some(display=>display.level!==null);
+    brightnessDisplays=available ? [] : lastSupportedBrightnessDisplays;
+    render();
+    notice(available ? "시연용 화면 밝기를 잠시 읽을 수 없습니다." : "시연용 화면 밝기를 다시 확인했습니다.");
+  },
   "battery-refresh":()=>{
     keyboardBatteryDemoStale = !keyboardBatteryDemoStale;
     render();

@@ -40,6 +40,7 @@ internal static class AgentLayoutTests
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckWeatherLayout(application, database);
+            CheckBrightnessRecovery(Path.Combine(profile.FullName, "brightness.db"));
             CheckLayout(application, database);
         }
         finally { profile.Delete(recursive: true); }
@@ -531,7 +532,8 @@ internal static class AgentLayoutTests
             {
                 var second = (Border)rows.Children[1];
                 var gap = second.TranslatePoint(new Point(), rows).Y - first.TranslatePoint(new Point(0, first.ActualHeight), rows).Y;
-                Check(gap >= 5, "일정 세 건 표시 시 행 간격 확보");
+                var roundingTolerance = 1 / VisualTreeHelper.GetDpi(rows).DpiScaleY;
+                Check(second.Margin.Top == 5 && gap >= 5 - roundingTolerance, "일정 세 건 표시 시 행 간격 확보");
             }
         }
     }
@@ -605,6 +607,49 @@ internal static class AgentLayoutTests
         double Top(FrameworkElement element) => element.TranslatePoint(new Point(), card).Y;
     }
 
+    private static void CheckBrightnessRecovery(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var widgets = (Array)System.Text.Json.JsonSerializer.Deserialize(
+            """[{"Kind":11}]""", TypeOf("HomeWidget").MakeArrayType())!;
+        Call(store, "SaveHomeWidgets", widgets);
+        var panel = (FrameworkElement)Create("ProductPanel", store);
+        Field(panel, "panelVisible").SetValue(panel, false);
+        Call(panel, "SelectPanelTab", Enum.Parse(TypeOf("PanelTab"), "Home"));
+        var size = new Size(1050, 900);
+        panel.Measure(size);
+        panel.Arrange(new Rect(size));
+        panel.UpdateLayout();
+        var card = (Border)Field(panel, "brightnessWidget").GetValue(panel)!;
+        var controller = Field(panel, "brightness").GetValue(panel)!;
+        var rows = (StackPanel)Field(card, "rows").GetValue(card)!;
+        var retry = (DispatcherTimer)Field(card, "retry").GetValue(card)!;
+        var emptyHeight = card.Height;
+        Field(panel, "panelVisible").SetValue(panel, true);
+        Publish(3);
+        var availableHeight = card.Height;
+        Check(availableHeight > emptyHeight && rows.Children.Count == 3, "밝기 응답으로 자동 높이 갱신");
+        Publish(0);
+        Check(card.Height == availableHeight && rows.Children[0] is TextBlock && retry.IsEnabled,
+            "밝기 조회가 비어도 높이 유지와 재조회 예약");
+        Publish(3);
+        Check(card.Height == availableHeight && rows.Children.Count == 3 && !retry.IsEnabled,
+            "편집 없이 밝기 슬라이더 복원 및 재조회 종료");
+        Call(card, "SetActive", false);
+        Console.WriteLine("PASS WPF 밝기 조회 중단 시 높이 유지, 편집 없이 목록 복원");
+
+        void Publish(int count)
+        {
+            var monitors = Array.CreateInstance(TypeOf("BrightnessMonitor"), count);
+            for (var i = 0; i < count; i++)
+                monitors.SetValue(Create("BrightnessMonitor", $"test{i}", $"화면 {i}", 50), i);
+            card.GetType().GetProperty("Active", Members)!.SetValue(card, true);
+            controller.GetType().GetProperty("Monitors", Members)!.SetValue(controller, monitors);
+            ((Action)Field(controller, "Changed").GetValue(controller)!).Invoke();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
     private static void CheckLayout(Application application, string database)
     {
         using var store = (IDisposable)Create("CalendarStore", database);
@@ -642,6 +687,22 @@ internal static class AgentLayoutTests
             Call(panel, "FitAgents", (double)width, (double)height, false);
             card.Measure(size);
             card.Arrange(new Rect(size));
+            var resets = Elements(card).OfType<TextBlock>()
+                .Where(text => text.Inlines.FirstInline is Run { Text: "Reset " }).ToArray();
+            Check(resets.Length >= 2, $"{width}×{height}에서 두 제공자의 리셋 정보 표시");
+            foreach (var deadline in new[] { now.AddDays(6), now.AddHours(3) })
+            {
+                var date = deadline.ToLocalTime().ToString("M'/'d HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
+                Check(resets.Any(text => text.Inlines.LastInline is Run run && run.Text == $" · {date}"),
+                    $"{width}×{height}에서 현지 리셋 시각 표시");
+            }
+            foreach (var reset in resets)
+            {
+                var origin = reset.TranslatePoint(new Point(0, 0), card);
+                Check(reset.DesiredSize.Width - reset.Margin.Left - reset.Margin.Right <= reset.ActualWidth + 1 &&
+                    origin.X + reset.ActualWidth <= width + 1 && origin.Y + reset.ActualHeight <= height + 1,
+                    $"{width}×{height}에서 리셋 정보 잘림");
+            }
             var buttons = Elements(card).OfType<Button>().ToArray();
             Check(buttons.Where(button => button.ToolTip is "세션 열기 옵션").All(button => button.ActualWidth >= 32), "세션 옵션 버튼 최소 폭");
             return buttons.Count(button => AutomationProperties.GetName(button) is { } name &&

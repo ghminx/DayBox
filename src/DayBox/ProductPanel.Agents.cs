@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -421,15 +422,21 @@ internal partial class ProductPanel
     {
         var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
         var text = $"{hours / 24}d {hours % 24}h";
+        var localReset = reset.ToLocalTime();
+        var stamp = localReset.ToString("M'/'d HH':'mm", CultureInfo.InvariantCulture);
+        var description = $"한도 재설정까지 {text} · {localReset:M월 d일 HH:mm}";
         var countdown = new TextBlock { FontSize = fontSize, TextWrapping = TextWrapping.NoWrap,
-            VerticalAlignment = VerticalAlignment.Center, ToolTip = "한도 재설정까지 남은 시간" };
+            VerticalAlignment = VerticalAlignment.Center, ToolTip = description };
         var label = new Run("Reset ");
         label.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
         var value = new Run(text) { FontWeight = FontWeights.SemiBold };
         value.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
         countdown.Inlines.Add(label);
         countdown.Inlines.Add(value);
-        AutomationProperties.SetName(countdown, $"한도 재설정까지 {text}");
+        var date = new Run($" · {stamp}");
+        date.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        countdown.Inlines.Add(date);
+        AutomationProperties.SetName(countdown, description);
         return countdown;
     }
 

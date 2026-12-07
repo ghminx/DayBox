@@ -15,12 +15,16 @@ internal sealed class BrightnessWidget : Border
     private readonly StackPanel rows = new();
     private readonly TextBlock status = CalendarDialogs.ErrorText();
     private readonly DispatcherTimer applyDelay = new() { Interval = TimeSpan.FromMilliseconds(170) };
+    private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly Dictionary<string, int> pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, Slider Slider, TextBlock Percent)> controls = [];
     private readonly TextBlock empty = new() { Text = "밝기를 조절할 수 있는 화면이 없습니다.", TextWrapping = TextWrapping.Wrap };
     private bool updating;
+    private bool hadSupportedMonitor;
+    private double lastAvailableHeight;
 
     internal bool Active { get; private set; }
+    internal event Action? ContentChanged;
 
     internal BrightnessWidget(BrightnessController controller, Action openShortcuts)
     {
@@ -58,6 +62,11 @@ internal sealed class BrightnessWidget : Border
         card.Children.Add(monitorList);
         rows.Children.Add(new TextBlock { Text = "연결된 화면 확인 중…" });
         controller.Changed += Render;
+        retry.Tick += async (_, _) =>
+        {
+            retry.Stop();
+            if (Active) await controller.RefreshAsync();
+        };
         applyDelay.Tick += async (_, _) =>
         {
             applyDelay.Stop();
@@ -77,8 +86,15 @@ internal sealed class BrightnessWidget : Border
         else
         {
             applyDelay.Stop();
+            retry.Stop();
             pending.Clear();
         }
+    }
+
+    internal double PreserveHeight(double measuredHeight)
+    {
+        if (controls.Count > 0) lastAvailableHeight = measuredHeight;
+        return controls.Count == 0 ? Math.Max(measuredHeight, lastAvailableHeight) : measuredHeight;
     }
 
     private void Render()
@@ -88,18 +104,26 @@ internal sealed class BrightnessWidget : Border
         try
         {
             var monitors = controller.Monitors.Where(monitor => monitor.Percent.HasValue).ToArray();
+            var listChanged = controls.Count != monitors.Length ||
+                controls.Where((control, index) => control.Id != monitors[index].Id).Any();
+            var oldStatus = status.Text;
             if (monitors.Length == 0)
             {
                 rows.Children.Clear();
                 controls.Clear();
                 if (controller.Notice.Length == 0) rows.Children.Add(empty);
+                if (hadSupportedMonitor) retry.Start();
             }
-            else if (controls.Count != monitors.Length ||
-                controls.Where((control, index) => control.Id != monitors[index].Id).Any())
+            else
             {
-                rows.Children.Clear();
-                controls.Clear();
-                foreach (var monitor in monitors) AddMonitor(monitor);
+                hadSupportedMonitor = true;
+                retry.Stop();
+                if (listChanged)
+                {
+                    rows.Children.Clear();
+                    controls.Clear();
+                    foreach (var monitor in monitors) AddMonitor(monitor);
+                }
             }
             for (int index = 0; index < controls.Count; index++)
             {
@@ -110,6 +134,7 @@ internal sealed class BrightnessWidget : Border
             }
             status.Text = string.Join("\n", new[] { controller.Notice, controller.ShortcutNotice }.Where(message => message.Length != 0));
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (listChanged || status.Text != oldStatus) ContentChanged?.Invoke();
         }
         finally { updating = false; }
     }

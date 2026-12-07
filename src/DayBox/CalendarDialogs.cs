@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Markup;
 using Microsoft.Data.Sqlite;
+using Calendar = System.Windows.Controls.Calendar;
 
 namespace DayBox;
 
@@ -33,13 +34,13 @@ internal static class CalendarDialogs
         AddField(form, "일정 내용", text);
         form.Children.Add(allDay);
         var row = dates.Row();
-        var startDate = new DatePicker { SelectedDate = start.Date, Language = XmlLanguage.GetLanguage("ko-KR") };
-        var endDate = new DatePicker { SelectedDate = finish.Date, Language = XmlLanguage.GetLanguage("ko-KR") };
-        row.Left("시작 날짜", startDate);
-        row.Right("마지막 날짜", endDate);
+        var (startDate, startDateField) = DateInput(start.Date, start.Date, "시작 날짜");
+        var (endDate, endDateField) = DateInput(finish.Date, start.Date, "마지막 날짜");
+        row.Left("시작 날짜", startDateField);
+        row.Right("마지막 날짜", endDateField);
         var times = dates.Row();
-        var (startTime, startInput) = TimeInput(item is { AllDay: false } ? start.ToString("HH:mm") : "09:00", "시작 시각");
-        var (endTime, endInput) = TimeInput(item is { AllDay: false } ? end.ToString("HH:mm") : "10:00", "종료 시각");
+        var (startTime, startInput) = TimeInput(item is { AllDay: false } ? start.ToString("HH:mm", CultureInfo.InvariantCulture) : "09:00", "시작 시각");
+        var (endTime, endInput) = TimeInput(item is { AllDay: false } ? end.ToString("HH:mm", CultureInfo.InvariantCulture) : "10:00", "종료 시각");
         times.Left("시작 시각", startInput);
         times.Right("종료 시각", endInput);
         times.Container.Visibility = allDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
@@ -49,9 +50,9 @@ internal static class CalendarDialogs
         allDay.Checked += (_, _) => { times.Container.Visibility = Visibility.Collapsed; UpdateDefaultEnd(); };
         allDay.Unchecked += (_, _) => { times.Container.Visibility = Visibility.Visible; UpdateDefaultEnd(); };
         endTime.TextChanged += (_, _) => { if (!updatingEnd) followStartTime = false; };
-        endDate.SelectedDateChanged += (_, _) => { if (!updatingEnd) followStartDate = false; };
+        endDate.TextChanged += (_, _) => { if (!updatingEnd) followStartDate = false; };
         startTime.TextChanged += (_, _) => UpdateDefaultEnd();
-        startDate.SelectedDateChanged += (_, _) => UpdateDefaultEnd();
+        startDate.TextChanged += (_, _) => UpdateDefaultEnd();
 
         void UpdateDefaultEnd()
         {
@@ -61,15 +62,15 @@ internal static class CalendarDialogs
             {
                 if (allDay.IsChecked == true)
                 {
-                    if (followStartDate) endDate.SelectedDate = startDate.SelectedDate;
+                    if (followStartDate) endDate.Text = startDate.Text;
                 }
                 else if (followStartTime && TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"],
                              CultureInfo.InvariantCulture, DateTimeStyles.None, out var from))
                 {
                     var suggested = from.AddHours(1, out var nextDay);
                     endTime.Text = suggested.ToString("HH:mm", CultureInfo.InvariantCulture);
-                    if (followStartDate && startDate.SelectedDate is { } date)
-                        endDate.SelectedDate = date == DateTime.MaxValue.Date ? date : date.AddDays(nextDay);
+                    if (followStartDate && ReadDate(startDate) is { } date)
+                        endDate.Text = FormatDate(date == DateTime.MaxValue.Date ? date : date.AddDays(nextDay));
                 }
             }
             finally { updatingEnd = false; }
@@ -77,21 +78,21 @@ internal static class CalendarDialogs
         var monthly = new CheckBox { Content = "매달 같은 날짜에 반복", IsChecked = item?.RepeatMonthly == true, Margin = new Thickness(0, 6, 0, 4) };
         form.Children.Add(monthly);
         var repeatOptions = new StackPanel();
-        var repeatUntil = new DatePicker { SelectedDate = item?.RepeatUntil, Language = XmlLanguage.GetLanguage("ko-KR") };
-        AddField(repeatOptions, "반복 종료일 (선택)", repeatUntil);
+        var (repeatUntil, repeatUntilField) = DateInput(item?.RepeatUntil, start.Date, "반복 종료일");
+        AddField(repeatOptions, "반복 종료일 (선택)", repeatUntilField);
         var repeatHint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         repeatHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         repeatOptions.Children.Add(repeatHint);
         form.Children.Add(repeatOptions);
         monthly.Checked += (_, _) => UpdateRepeat();
         monthly.Unchecked += (_, _) => UpdateRepeat();
-        startDate.SelectedDateChanged += (_, _) => UpdateRepeat();
+        startDate.TextChanged += (_, _) => UpdateRepeat();
         UpdateRepeat();
 
         void UpdateRepeat()
         {
             repeatOptions.Visibility = monthly.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            var frequency = startDate.SelectedDate is { } date ? $"매달 {date.Day}일에 표시합니다. " : "";
+            var frequency = ReadDate(startDate) is { } date ? $"매달 {date.Day}일에 표시합니다. " : "";
             repeatHint.Text = frequency + "해당 날짜가 없는 달은 말일에 표시합니다. 수정·삭제는 반복 일정 전체에 적용됩니다.";
         }
 
@@ -129,7 +130,7 @@ internal static class CalendarDialogs
         void UpdateAlertTime()
         {
             alertTime.Visibility = Visibility.Collapsed;
-            if (startDate.SelectedDate is not { } date || SelectedReminder() == ScheduleReminder.None) return;
+            if (ReadDate(startDate) is not { } date || SelectedReminder() == ScheduleReminder.None) return;
             var daily = allDay.IsChecked == true;
             if (!daily)
             {
@@ -143,7 +144,7 @@ internal static class CalendarDialogs
         }
 
         reminder.SelectionChanged += (_, _) => UpdateAlertTime();
-        startDate.SelectedDateChanged += (_, _) => UpdateAlertTime();
+        startDate.TextChanged += (_, _) => UpdateAlertTime();
         startTime.TextChanged += (_, _) => UpdateAlertTime();
         allDay.Checked += (_, _) => UpdateChoices(ScheduleReminder.None);
         allDay.Unchecked += (_, _) => UpdateChoices(ScheduleReminder.None);
@@ -153,9 +154,9 @@ internal static class CalendarDialogs
         {
             var title = text.Text.Trim();
             if (title.Length == 0) { error.Text = "일정 내용을 입력하세요."; Keyboard.Focus(text); return; }
-            if (startDate.SelectedDate is not { } startsAt || endDate.SelectedDate is not { } endsAt)
+            if (ReadDate(startDate) is not { } startsAt || ReadDate(endDate) is not { } endsAt)
             {
-                error.Text = "시작 날짜와 마지막 날짜를 선택하세요.";
+                error.Text = "시작 날짜와 마지막 날짜를 YYYY-MM-DD 형식으로 입력하세요.";
                 return;
             }
 
@@ -176,7 +177,12 @@ internal static class CalendarDialogs
                 endsAt += to.ToTimeSpan();
             }
             if (endsAt <= startsAt) { error.Text = "종료는 시작보다 늦어야 합니다."; return; }
-            var last = monthly.IsChecked == true ? repeatUntil.SelectedDate : null;
+            var last = monthly.IsChecked == true ? ReadDate(repeatUntil) : null;
+            if (monthly.IsChecked == true && last is null && !string.IsNullOrWhiteSpace(repeatUntil.Text))
+            {
+                error.Text = "반복 종료일을 YYYY-MM-DD 형식으로 입력하세요.";
+                return;
+            }
             if (last is { } date && date < startsAt.Date)
             {
                 error.Text = "반복 종료일은 시작일 이후로 선택하세요.";
@@ -782,44 +788,111 @@ internal static class CalendarDialogs
         VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled
     };
 
+    private static string FormatDate(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateTime? ReadDate(TextBox text) =>
+        DateTime.TryParseExact(text.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private static (TextBox Text, DockPanel Field) DateInput(DateTime? value, DateTime initialMonth, string label)
+    {
+        var calendar = new Calendar { Language = XmlLanguage.GetLanguage("ko-KR") };
+        calendar.SetResourceReference(Calendar.CalendarDayButtonStyleProperty, "ScheduleDayButton");
+        calendar.SetResourceReference(Calendar.CalendarButtonStyleProperty, "ScheduleMonthButton");
+        calendar.SetResourceReference(Calendar.CalendarItemStyleProperty, "ScheduleCalendarItem");
+        var (text, field, choose, popup) = PickerInput(value is { } date ? FormatDate(date) : "", label,
+            DayBoxIcons.Calendar, calendar);
+        choose.ToolTip = "달력에서 " + label + " 선택";
+        var initializing = false;
+        choose.Click += (_, _) =>
+        {
+            var selected = ReadDate(text);
+            initializing = true;
+            calendar.DisplayMode = CalendarMode.Month;
+            calendar.DisplayDate = selected ?? initialMonth;
+            calendar.SelectedDate = selected;
+            initializing = false;
+            popup.IsOpen = true;
+            calendar.Focus();
+        };
+        calendar.SelectedDatesChanged += (_, _) =>
+        {
+            if (initializing || calendar.SelectedDate is not { } selected) return;
+            text.Text = FormatDate(selected);
+            popup.IsOpen = false;
+            choose.Focus();
+        };
+        return (text, field);
+    }
+
     private static (TextBox Text, DockPanel Field) TimeInput(string value, string label)
     {
-        var field = new DockPanel();
-        var text = Input(value);
-        AutomationProperties.SetName(text, label);
-        var choose = new Button { Content = DayBoxIcons.Draw(DayBoxIcons.Clock, 14), Width = 34, Padding = new Thickness(0),
-            Margin = new Thickness(4, 0, 0, 0), ToolTip = label + " 선택" };
-        AutomationProperties.SetName(choose, label + " 선택");
-        var popup = new Popup { PlacementTarget = choose, Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = false };
-        var body = new StackPanel { Margin = new Thickness(4) };
+        var body = new StackPanel();
+        var (text, field, choose, popup) = PickerInput(value, label, DayBoxIcons.Clock, body);
         var values = new WrapPanel();
-        var hours = new ListBox { ItemsSource = Enumerable.Range(0, 24).Select(i => i.ToString("00")), Width = 58, Height = 130, Margin = new Thickness(0, 0, 4, 0) };
-        var minutes = new ListBox { ItemsSource = Enumerable.Range(0, 60).Select(i => i.ToString("00")), Width = 58, Height = 130 };
+        var hours = TimeList(24);
+        hours.Margin = new Thickness(0, 0, 4, 0);
+        var minutes = TimeList(60);
         AutomationProperties.SetName(hours, "시");
         AutomationProperties.SetName(minutes, "분");
         values.Children.Add(hours);
         values.Children.Add(minutes);
         body.Children.Add(values);
-        body.Children.Add(DialogButton("적용", () => { text.Text = $"{hours.SelectedItem}:{minutes.SelectedItem}"; popup.IsOpen = false; choose.Focus(); }));
-        var frame = new Border { Child = body, Padding = new Thickness(4), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
-        frame.SetResourceReference(Border.BackgroundProperty, "CardBrush");
-        frame.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
-        popup.Child = frame;
-        body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; popup.IsOpen = false; choose.Focus(); } };
+        var apply = DialogButton("적용", () => { text.Text = $"{hours.SelectedItem}:{minutes.SelectedItem}"; popup.IsOpen = false; choose.Focus(); });
+        apply.Margin = new Thickness(0, 6, 0, 0);
+        apply.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        body.Children.Add(apply);
         choose.Click += (_, _) =>
         {
-            TimeOnly.TryParse(text.Text, CultureInfo.InvariantCulture, out var initial);
+            if (!TimeOnly.TryParseExact(text.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var initial))
+                initial = TimeOnly.ParseExact(value, "HH:mm", CultureInfo.InvariantCulture);
             hours.SelectedIndex = initial.Hour;
             minutes.SelectedIndex = initial.Minute;
             popup.IsOpen = true;
             hours.ScrollIntoView(hours.SelectedItem);
             minutes.ScrollIntoView(minutes.SelectedItem);
-            hours.Focus();
+            hours.UpdateLayout();
+            if (hours.ItemContainerGenerator.ContainerFromIndex(hours.SelectedIndex) is ListBoxItem item) item.Focus();
+        };
+        return (text, field);
+
+        static ListBox TimeList(int count)
+        {
+            var list = new ListBox { ItemsSource = Enumerable.Range(0, count).Select(i => i.ToString("00", CultureInfo.InvariantCulture)),
+                Width = 64, Height = 132 };
+            list.SetResourceReference(FrameworkElement.StyleProperty, "FileList");
+            list.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "FileListRow");
+            return list;
+        }
+    }
+
+    private static (TextBox Text, DockPanel Field, Button Choose, Popup Popup) PickerInput(
+        string value, string label, string icon, FrameworkElement body)
+    {
+        var field = new DockPanel();
+        var text = Input(value, 34);
+        text.SetResourceReference(Control.BackgroundProperty, "CardBrush");
+        text.SetResourceReference(TextBox.SelectionBrushProperty, "AccentBrush");
+        AutomationProperties.SetName(text, label);
+        var choose = new Button { Content = DayBoxIcons.Draw(icon, 14), Width = 34, Padding = new Thickness(0),
+            Margin = new Thickness(4, 0, 0, 0), ToolTip = label + " 선택" };
+        AutomationProperties.SetName(choose, label + " 선택");
+        var frame = new Border { Child = body, Padding = new Thickness(6), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        frame.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+        frame.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+        var popup = new Popup { Child = frame, PlacementTarget = choose, Placement = PlacementMode.Bottom,
+            AllowsTransparency = true, StaysOpen = false };
+        frame.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            popup.IsOpen = false;
+            choose.Focus();
         };
         DockPanel.SetDock(choose, Dock.Right);
         field.Children.Add(choose);
         field.Children.Add(text);
-        return (text, field);
+        return (text, field, choose, popup);
     }
 
     internal static Button DialogButton(string title, Action click)

@@ -104,7 +104,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Agents => CreateAgentCard(widget.AgentProviders ?? AgentProvider.All),
                 HomeWidgetKind.Weather => CreateWeatherCard(density),
                 HomeWidgetKind.Processes => processWidget ??= new ProcessWidget(),
-                HomeWidgetKind.Brightness => brightnessWidget ??= new BrightnessWidget(brightness, () => OpenBrightnessShortcuts()),
+                HomeWidgetKind.Brightness => brightnessWidget ??= CreateBrightnessWidget(),
                 HomeWidgetKind.Batteries => batteryWidget ??= new BatteryWidget(),
                 HomeWidgetKind.Audio => DeckAudioCard,
                 HomeWidgetKind.Media => mediaWidget ??= CreateMediaWidget(),
@@ -225,6 +225,7 @@ internal partial class ProductPanel
         card.Measure(new Size(slotWidth, double.PositiveInfinity));
         var natural = Math.Max(0, card.DesiredSize.Height - card.Margin.Top - card.Margin.Bottom);
         card.Height = height;
+        if (card is BrightnessWidget brightnessCard) natural = brightnessCard.PreserveHeight(natural);
         var minimum = widget.Kind switch
         {
             HomeWidgetKind.Note => 146, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
