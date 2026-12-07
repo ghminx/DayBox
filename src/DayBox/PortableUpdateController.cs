@@ -15,7 +15,8 @@ internal sealed class PortableUpdateController(string database, bool isolated, A
         typeof(PortableUpdateController).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? typeof(PortableUpdateController).Assembly.GetName().Version!.ToString(3);
     internal static Version CurrentVersion { get; } =
-        Version.Parse(typeof(PortableUpdateController).Assembly.GetName().Version!.ToString(3));
+        Version.TryParse(VersionText, out var version) ? version :
+            typeof(PortableUpdateController).Assembly.GetName().Version!;
 
     internal event Action? Changed;
     internal event Action<DayBoxRelease>? AutomaticOffer;

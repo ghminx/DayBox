@@ -22,6 +22,11 @@ internal static class PortableUpdateTests
         var available = PortableUpdateFeed.SelectRelease(releases.RootElement, current);
         Require(available is { Preview: true, Download: not null } && available.Version == new Version(0, 10, 0),
             "Numeric release order, preview inclusion, draft exclusion");
+        using var revisionJson = JsonDocument.Parse(JsonSerializer.Serialize(new[] { Row("1.0.8.1", hash), Row("1.0.8", hash) }));
+        Require(PortableUpdateFeed.SelectRelease(revisionJson.RootElement, new Version(1, 0, 8))?.Version == new Version(1, 0, 8, 1),
+            "Four-part hotfix ranks above its base release");
+        Require(PortableUpdateFeed.SelectRelease(revisionJson.RootElement, new Version(1, 0, 8, 1)) is null,
+            "An installed four-part version is not offered again");
         using var manualJson = JsonDocument.Parse(JsonSerializer.Serialize(new[] { Row("1.0.0", ""), entries[1] }));
         Require(PortableUpdateFeed.SelectRelease(manualJson.RootElement, current) is { Download: null, Size: 0 },
             "A newer package without a GitHub digest is manual");

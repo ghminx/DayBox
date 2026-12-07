@@ -35,7 +35,9 @@ internal static class PortableUpdatePackage
         if (version.OriginalFilename is not (Executable or "DayBox.dll") ||
             version.FileMajorPart < 0 || version.FileMinorPart < 0 || version.FileBuildPart < 0)
             throw new InvalidDataException("DayBox 실행 파일 버전을 확인할 수 없습니다.");
-        return new(version.FileMajorPart, version.FileMinorPart, version.FileBuildPart);
+        return version.FilePrivatePart == 0
+            ? new(version.FileMajorPart, version.FileMinorPart, version.FileBuildPart)
+            : new(version.FileMajorPart, version.FileMinorPart, version.FileBuildPart, version.FilePrivatePart);
     }
 
     internal static void WriteManifest(string root)
@@ -174,7 +176,9 @@ internal static class PortableUpdatePackage
     private static void RequireManagedVersion(string root, Version expected)
     {
         var assembly = AssemblyName.GetAssemblyName(Path.Combine(root, "DayBox.dll"));
-        if (assembly.Name != "DayBox" || assembly.Version?.ToString(3) != expected.ToString())
+        var expectedAssemblyVersion = expected.Revision < 0
+            ? new Version(expected.Major, expected.Minor, expected.Build, 0) : expected;
+        if (assembly.Name != "DayBox" || assembly.Version != expectedAssemblyVersion)
             throw new InvalidDataException("DayBox 실행 파일과 앱 DLL의 버전이 일치하지 않습니다.");
     }
 

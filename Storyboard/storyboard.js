@@ -2619,22 +2619,26 @@ function editEvent(agendaDate,event) {
   const repeat=form.querySelector(".event-repeat-options");
   const repeatHint=form.querySelector(".event-repeat-hint");
   let followStartTime=!event, followStartDate=!event;
-  function updateDefaultEnd() {
-    if (event) return;
+  function updateDefaultEnd(suggest=false) {
     const {startDate,endDate,time,endTime,allDay}=form.elements;
     if (allDay.checked) {
-      if (followStartDate && validEventDate(startDate.value)) endDate.value=startDate.value;
+      if (suggest && followStartDate && validEventDate(startDate.value)) endDate.value=startDate.value;
       return;
     }
-    if (!followStartTime || !validEventTime(time.value)) return;
+    if (!validEventDate(startDate.value) || !validEventTime(time.value)) return;
+    const comparableEnd=validEventDate(endDate.value) && validEventTime(endTime.value);
+    const needsCorrection=comparableEnd && `${endDate.value}T${endTime.value}`<=`${startDate.value}T${time.value}`;
+    if (!needsCorrection && !(suggest && followStartTime)) return;
     const [hours,minutes]=time.value.split(":").map(Number);
+    const suggestedDate=keyDate(plusDays(at(startDate.value),hours===23?1:0));
+    if (!validEventDate(suggestedDate)) return;
     endTime.value=`${pad((hours+1)%24)}:${pad(minutes)}`;
-    if (followStartDate && validEventDate(startDate.value))
-      endDate.value=keyDate(plusDays(at(startDate.value),hours===23?1:0));
+    if (needsCorrection || followStartDate) endDate.value=suggestedDate;
   }
   form.elements.endTime.addEventListener("input",()=>{followStartTime=false;});
   form.elements.endDate.addEventListener("input",()=>{followStartDate=false;});
-  form.elements.time.addEventListener("input",updateDefaultEnd);
+  form.elements.time.addEventListener("input",()=>updateDefaultEnd(true));
+  form.addEventListener("submit",()=>updateDefaultEnd());
   function previewDate(){
     const start=form.elements.startDate.value;
     return occurrence && start===event.date && form.elements.repeatMonthly.checked ? occurrence.date : start;
@@ -2654,12 +2658,13 @@ function editEvent(agendaDate,event) {
   form.elements.allDay.addEventListener("change",()=>{
     const allDay=form.elements.allDay.checked;
     form.querySelector("[data-event-times]").hidden=allDay;
-    updateDefaultEnd();
+    updateDefaultEnd(true);
     form.querySelector(".event-reminder-choice").innerHTML=reminderChoice(allDay,"0");
     updateAlert();
   });
   form.addEventListener("change",event=>{
-    if(event.target.name==="startDate")updateDefaultEnd();
+    if(event.target.name==="startDate")updateDefaultEnd(true);
+    if(["endDate","endTime"].includes(event.target.name))updateDefaultEnd();
     if(["reminder","repeatMonthly","startDate","time"].includes(event.target.name))updateAlert();
     if(["repeatMonthly","startDate"].includes(event.target.name))updateRepeat();
     if(["repeatMonthly","repeatUntil","startDate"].includes(event.target.name))

@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $project = Join-Path $repo 'src/DayBox/DayBox.csproj'
 $version = ([xml](Get-Content -Raw $project)).Project.PropertyGroup.Version
+$numericVersion = [version]$version
+$installerVersion = if ($numericVersion.Revision -lt 0) { "$version.0" } else { $version }
 $output = Join-Path $repo "bin/releases/$version"
 $work = Join-Path $output ("installer-build-" + [guid]::NewGuid().ToString('N'))
 $payload = Join-Path $work 'payload'
@@ -40,7 +42,7 @@ foreach ($art in @(@('panel',164,314,68),@('header',150,57,36))) {
     $graphics.Dispose(); $bitmap.Dispose()
 }
 $logo.Dispose(); $icon.Dispose()
-& $MakeNsis /INPUTCHARSET UTF8 /V2 "/DVERSION=$version" "/DWORK=$work" "/DOUTFILE=$setup" (Join-Path $PSScriptRoot 'setup.nsi')
+& $MakeNsis /INPUTCHARSET UTF8 /V2 "/DVERSION=$version" "/DNUMERICVERSION=$installerVersion" "/DWORK=$work" "/DOUTFILE=$setup" (Join-Path $PSScriptRoot 'setup.nsi')
 if ($LASTEXITCODE) { throw "makensis ($LASTEXITCODE)" }
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

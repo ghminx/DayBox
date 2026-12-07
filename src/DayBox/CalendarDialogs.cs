@@ -47,30 +47,45 @@ internal static class CalendarDialogs
         var followStartTime = item is null;
         var followStartDate = item is null;
         var updatingEnd = false;
-        allDay.Checked += (_, _) => { times.Container.Visibility = Visibility.Collapsed; UpdateDefaultEnd(); };
-        allDay.Unchecked += (_, _) => { times.Container.Visibility = Visibility.Visible; UpdateDefaultEnd(); };
-        endTime.TextChanged += (_, _) => { if (!updatingEnd) followStartTime = false; };
-        endDate.TextChanged += (_, _) => { if (!updatingEnd) followStartDate = false; };
-        startTime.TextChanged += (_, _) => UpdateDefaultEnd();
-        startDate.TextChanged += (_, _) => UpdateDefaultEnd();
-
-        void UpdateDefaultEnd()
+        allDay.Checked += (_, _) => { times.Container.Visibility = Visibility.Collapsed; UpdateDefaultEnd(suggest: true); };
+        allDay.Unchecked += (_, _) => { times.Container.Visibility = Visibility.Visible; UpdateDefaultEnd(suggest: true); };
+        endTime.TextChanged += (_, _) =>
         {
-            if (item is not null) return;
+            if (updatingEnd) return;
+            followStartTime = false;
+            if (!endTime.IsKeyboardFocusWithin) UpdateDefaultEnd();
+        };
+        endDate.TextChanged += (_, _) =>
+        {
+            if (updatingEnd) return;
+            followStartDate = false;
+            if (!endDate.IsKeyboardFocusWithin) UpdateDefaultEnd();
+        };
+        endTime.LostKeyboardFocus += (_, _) => UpdateDefaultEnd();
+        endDate.LostKeyboardFocus += (_, _) => UpdateDefaultEnd();
+        startTime.TextChanged += (_, _) => UpdateDefaultEnd(suggest: true);
+        startDate.TextChanged += (_, _) => UpdateDefaultEnd(suggest: true);
+
+        void UpdateDefaultEnd(bool suggest = false)
+        {
             updatingEnd = true;
             try
             {
                 if (allDay.IsChecked == true)
                 {
-                    if (followStartDate) endDate.Text = startDate.Text;
+                    if (suggest && followStartDate) endDate.Text = startDate.Text;
                 }
-                else if (followStartTime && TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"],
-                             CultureInfo.InvariantCulture, DateTimeStyles.None, out var from))
+                else if (ReadDate(startDate) is { } date && TryReadTime(startTime, out var from))
                 {
+                    var needsCorrection = ReadDate(endDate) is { } last && TryReadTime(endTime, out var to) &&
+                        last + to.ToTimeSpan() <= date + from.ToTimeSpan();
+                    if (!needsCorrection && !(suggest && followStartTime)) return;
+
                     var suggested = from.AddHours(1, out var nextDay);
+                    if (nextDay != 0 && date == DateTime.MaxValue.Date) return;
                     endTime.Text = suggested.ToString("HH:mm", CultureInfo.InvariantCulture);
-                    if (followStartDate && ReadDate(startDate) is { } date)
-                        endDate.Text = FormatDate(date == DateTime.MaxValue.Date ? date : date.AddDays(nextDay));
+                    if (needsCorrection || followStartDate) endDate.Text = FormatDate(date.AddDays(nextDay));
+                    if (error.Text == "종료는 시작보다 늦어야 합니다.") error.Text = "";
                 }
             }
             finally { updatingEnd = false; }
@@ -134,8 +149,7 @@ internal static class CalendarDialogs
             var daily = allDay.IsChecked == true;
             if (!daily)
             {
-                if (!TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var time)) return;
+                if (!TryReadTime(startTime, out var time)) return;
                 date += time.ToTimeSpan();
             }
             if (new Schedule(0, "", daily, date, date, Reminder: SelectedReminder()).ReminderAt() is not { } when) return;
@@ -152,6 +166,7 @@ internal static class CalendarDialogs
         form.Children.Add(error);
         var actions = AddActions(form, window, "저장", () =>
         {
+            UpdateDefaultEnd();
             var title = text.Text.Trim();
             if (title.Length == 0) { error.Text = "일정 내용을 입력하세요."; Keyboard.Focus(text); return; }
             if (ReadDate(startDate) is not { } startsAt || ReadDate(endDate) is not { } endsAt)
@@ -167,8 +182,7 @@ internal static class CalendarDialogs
             }
             else
             {
-                if (!TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) ||
-                    !TimeOnly.TryParseExact(endTime.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var to))
+                if (!TryReadTime(startTime, out var from) || !TryReadTime(endTime, out var to))
                 {
                     error.Text = "시각은 HH:mm 형식으로 입력하세요.";
                     return;
@@ -793,6 +807,9 @@ internal static class CalendarDialogs
     private static DateTime? ReadDate(TextBox text) =>
         DateTime.TryParseExact(text.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
+    private static bool TryReadTime(TextBox text, out TimeOnly time) =>
+        TimeOnly.TryParseExact(text.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+
     private static (TextBox Text, DockPanel Field) DateInput(DateTime? value, DateTime initialMonth, string label)
     {
         var calendar = new Calendar { Language = XmlLanguage.GetLanguage("ko-KR") };
@@ -843,8 +860,7 @@ internal static class CalendarDialogs
         body.Children.Add(apply);
         choose.Click += (_, _) =>
         {
-            if (!TimeOnly.TryParseExact(text.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var initial))
+            if (!TryReadTime(text, out var initial))
                 initial = TimeOnly.ParseExact(value, "HH:mm", CultureInfo.InvariantCulture);
             hours.SelectedIndex = initial.Hour;
             minutes.SelectedIndex = initial.Minute;

@@ -87,7 +87,7 @@ internal sealed class PortableUpdateFeed(HttpClient client)
 
     private static Version? ReadVersion(string? tag) =>
         tag is not null && tag.StartsWith('v') && Version.TryParse(tag.AsSpan(1), out var version) &&
-        version.Build >= 0 && version.Revision < 0 && tag == $"v{version}" ? version : null;
+        version.Build >= 0 && version.Revision != 0 && tag == $"v{version}" ? version : null;
 
     internal static DayBoxRelease? SelectRelease(JsonElement releases, Version current)
     {

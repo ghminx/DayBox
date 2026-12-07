@@ -11,7 +11,7 @@ ManifestDPIAware true
 SetFont /LANG=1042 "맑은 고딕" 9
 SetCompressor zlib
 BrandingText "DayBox · ghmin"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMERICVERSION}"
 VIAddVersionKey /LANG=1042 "ProductName" "DayBox"
 VIAddVersionKey /LANG=1042 "FileDescription" "DayBox 설치 프로그램"
 VIAddVersionKey /LANG=1042 "FileVersion" "${VERSION}"
