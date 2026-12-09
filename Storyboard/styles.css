@@ -956,7 +956,7 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .agent-period{display:var(--agent-details,none);color:var(--panel-muted);font-size:12px}
 .agent-percent{font-size:var(--agent-percent-size,14px);font-variant-numeric:tabular-nums}
 .agent-credits{font-size:11px;color:var(--panel-muted);white-space:nowrap}
-.agent-credits b{color:var(--text);font-variant-numeric:tabular-nums}
+.agent-credits b{color:var(--text);font-size:var(--agent-percent-size,14px);font-variant-numeric:tabular-nums}
 .agent-meter{grid-area:meter;min-width:18px;height:5px;margin:0}
 .agent-provider:not([data-agent=claude]){--meter:var(--lav)}
 .agent-reset{grid-area:reset;font-size:11px;color:var(--panel-muted);white-space:nowrap}

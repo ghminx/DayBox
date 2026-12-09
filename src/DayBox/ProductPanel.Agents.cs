@@ -377,10 +377,14 @@ internal partial class ProductPanel
         usage.Children.Add(percent);
         if (!claude && reading.Credits is { } balance)
         {
-            var credits = Detail($"Credits {balance}");
+            var credits = Detail("");
             credits.FontSize = compact ? 10 : 12;
             credits.Margin = new Thickness(8, 0, 0, 0);
             credits.VerticalAlignment = VerticalAlignment.Center;
+            credits.Inlines.Add(new Run("Credits "));
+            var value = new Run(balance) { FontSize = percent.FontSize, FontWeight = FontWeights.Bold };
+            value.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
+            credits.Inlines.Add(value);
             usage.Children.Add(credits);
         }
 
