@@ -955,11 +955,14 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .agent-usage{grid-area:usage;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .agent-period{display:var(--agent-details,none);color:var(--panel-muted);font-size:12px}
 .agent-percent{font-size:var(--agent-percent-size,14px);font-variant-numeric:tabular-nums}
+.agent-credits{font-size:11px;color:var(--panel-muted);white-space:nowrap}
+.agent-credits b{color:var(--text);font-variant-numeric:tabular-nums}
 .agent-meter{grid-area:meter;min-width:18px;height:5px;margin:0}
 .agent-provider:not([data-agent=claude]){--meter:var(--lav)}
 .agent-reset{grid-area:reset;font-size:11px;color:var(--panel-muted);white-space:nowrap}
 .agent-reset-countdown{color:var(--accent-ink);font-weight:700}
 .agent-reset-countdown,.agent-reset time{font-variant-numeric:tabular-nums}
+.agent-reset time{color:var(--text)}
 .agent-sessions{grid-area:sessions;min-width:0}
 .agent-sessions-heading{display:var(--agent-status,none);margin:6px 0 4px;padding-top:4px;border-top:1px solid var(--outline);color:var(--panel-muted);font-size:11px}
 .agent-session-entry{display:none;align-items:center;gap:4px;margin-top:var(--agent-session-gap,3px)}

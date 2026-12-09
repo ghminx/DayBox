@@ -812,7 +812,7 @@ function agentUsage(tool, period, used, reset, sessions, refresh) {
   return `<div class="agent-provider" role="group" aria-label="${tool}"${tool==="Claude Code" ? ' data-agent="claude"' : ""}>
     <b class="agent-name"><i class="session-logo">${icon(tool==="Codex" ? "code" : "spark")}</i><span>${tool}</span></b>
     ${refresh ? iconButton("사용량 새로고침","agent-refresh","reset") : ""}
-    <span class="agent-usage" title="${updated}"><span class="agent-period">${period} 사용량</span><strong class="agent-percent">${used}%</strong></span>
+    <span class="agent-usage" title="${updated}"><span class="agent-period">${period} 사용량</span><strong class="agent-percent">${used}%</strong>${tool==="Codex" ? '<span class="agent-credits">Credits <b>2,200</b></span>' : ""}</span>
     <progress class="agent-meter" aria-label="${tool} ${period} 사용량" title="${updated}" max="100" value="${used}"></progress>
     <span class="agent-reset">Reset <span class="agent-reset-countdown" data-agent-reset="${reset}" aria-label="한도 재설정까지 ${remaining}">${remaining}</span> · <time datetime="${resetDate.toISOString()}" aria-label="한도 재설정 시각 ${resetLabel}">${resetLabel}</time></span>
     <div class="agent-sessions"><span class="agent-sessions-heading">최근 세션</span>

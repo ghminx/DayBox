@@ -260,7 +260,7 @@ internal partial class ProductPanel
                     provider.Children.Add(Detail(reading.Notice ?? $"{name} 사용량 조회 불가"));
                 if (detailed && limits.Length > 1)
                     secondaryQuotas.Add((provider, provider.Children.Count,
-                        AgentQuota(name, reading, limits[1], now, isClaude, wide, compact: false, detailed: false)));
+                        AgentQuota(name, reading with { Credits = null }, limits[1], now, isClaude, wide, compact: false, detailed: false)));
             }
 
             if (maxSessions == 0 || reading.Sessions.Length == 0) continue;
@@ -375,6 +375,14 @@ internal partial class ProductPanel
             usage.Children.Add(label);
         }
         usage.Children.Add(percent);
+        if (!claude && reading.Credits is { } balance)
+        {
+            var credits = Detail($"Credits {balance}");
+            credits.FontSize = compact ? 10 : 12;
+            credits.Margin = new Thickness(8, 0, 0, 0);
+            credits.VerticalAlignment = VerticalAlignment.Center;
+            usage.Children.Add(credits);
+        }
 
         var used = Math.Clamp(limit.Used, 0, 100);
         var meter = new Grid { Height = 5, MinWidth = 18, VerticalAlignment = VerticalAlignment.Center };
@@ -433,8 +441,11 @@ internal partial class ProductPanel
         value.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
         countdown.Inlines.Add(label);
         countdown.Inlines.Add(value);
-        var date = new Run($" · {stamp}");
-        date.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        var separator = new Run(" · ");
+        separator.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        countdown.Inlines.Add(separator);
+        var date = new Run(stamp);
+        date.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         countdown.Inlines.Add(date);
         AutomationProperties.SetName(countdown, description);
         return countdown;

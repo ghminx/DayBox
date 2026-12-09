@@ -11,6 +11,11 @@ internal static class AgentWidgetTests
             "secondary":{"usedPercent":30,"windowDurationMins":300,"resetsAt":1799999999}}}}
             """);
         var limits = AgentWidgetData.CodexLimits(quota.RootElement, now);
+        using var credits = JsonDocument.Parse("""{"rateLimitsByLimitId":{"codex":{"credits":{"balance":"2200.5"}}}}""");
+        using var zero = JsonDocument.Parse("""{"rateLimits":{"credits":{"balance":"0"}}}""");
+        Check(AgentWidgetData.CodexCredits(credits.RootElement) == "2,201" &&
+              AgentWidgetData.CodexCredits(zero.RootElement) == "0" &&
+              AgentWidgetData.CodexCredits(quota.RootElement) is null, "Codex 크레딧 잔액과 누락 구분");
         Check(limits is [{ Minutes: 10080, Used: 72 }], "Codex 주간 한도를 실제 기간으로 골라 만료된 값과 구분함");
 
         using var pro = JsonDocument.Parse("""

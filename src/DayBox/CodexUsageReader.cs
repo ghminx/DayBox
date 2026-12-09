@@ -65,7 +65,7 @@ internal static class CodexUsageReader
                     sessions[index] = session with { CompletedAt = AgentWidgetData.CodexCompleted(turns) };
                 }
             }
-            return new(limits, sessions, measuredAt, notice);
+            return new(limits, sessions, measuredAt, notice) { Credits = AgentWidgetData.CodexCredits(quota) };
 
             async Task Send(object payload) => await input.WriteLineAsync(JsonSerializer.Serialize(payload).AsMemory(), token).ConfigureAwait(false);
 

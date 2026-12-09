@@ -693,7 +693,7 @@ internal static class AgentLayoutTests
             foreach (var deadline in new[] { now.AddDays(6), now.AddHours(3) })
             {
                 var date = deadline.ToLocalTime().ToString("M'/'d HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
-                Check(resets.Any(text => text.Inlines.LastInline is Run run && run.Text == $" · {date}"),
+                Check(resets.Any(text => text.Inlines.LastInline is Run run && run.Text == date),
                     $"{width}×{height}에서 현지 리셋 시각 표시");
             }
             foreach (var reset in resets)

@@ -7,7 +7,10 @@ namespace DayBox;
 
 internal sealed record AgentLimit(int Minutes, double Used, DateTimeOffset? ResetAt, DateTimeOffset? MeasuredAt = null);
 internal sealed record AgentSession(string Id, string Title, string Folder, DateTimeOffset UpdatedAt, bool Active, DateTimeOffset? CompletedAt = null);
-internal sealed record AgentReading(AgentLimit[] Limits, AgentSession[] Sessions, DateTimeOffset? MeasuredAt, string? Notice = null);
+internal sealed record AgentReading(AgentLimit[] Limits, AgentSession[] Sessions, DateTimeOffset? MeasuredAt, string? Notice = null)
+{
+    public string? Credits { get; init; }
+}
 
 internal static class AgentWidgetData
 {
@@ -18,6 +21,16 @@ internal static class AgentWidgetData
         return new[] { Get(windows, "primary"), Get(windows, "secondary") }
             .Select(window => ReadLimit(window, (int)(Integer(window, "windowDurationMins") ?? 0), "usedPercent", "resetsAt", now))
             .OfType<AgentLimit>().DistinctBy(limit => limit.Minutes).ToArray();
+    }
+
+    public static string? CodexCredits(JsonElement payload)
+    {
+        var bucket = Get(Get(payload, "rateLimitsByLimitId"), "codex");
+        if (bucket.ValueKind != JsonValueKind.Object) bucket = Get(payload, "rateLimits");
+        var balance = Text(Get(bucket, "credits"), "balance");
+        return decimal.TryParse(balance, System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var amount)
+            ? decimal.Round(amount, 0, MidpointRounding.AwayFromZero).ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
     public static AgentSession[] CodexSessions(JsonElement payload) => Items(payload, "data").Select(thread =>
