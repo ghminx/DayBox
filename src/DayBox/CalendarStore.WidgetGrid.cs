@@ -28,7 +28,7 @@ internal static class WidgetGrid
     {
         HomeWidgetKind.Agenda => (204, 112), HomeWidgetKind.Favorites => (196, 112), HomeWidgetKind.Clock => (135, 112),
         HomeWidgetKind.Agents => (208, 112), HomeWidgetKind.PcResources => (206, 152), HomeWidgetKind.Note => (174, 112),
-        HomeWidgetKind.Media => (178, 112), HomeWidgetKind.Checklist => (228, 152),
+        HomeWidgetKind.Media => (178, 112), HomeWidgetKind.Checklist => (228, 152), HomeWidgetKind.Snippets => (224, 86),
         HomeWidgetKind.Audio => (206, 172), HomeWidgetKind.Weather => (205, 152), HomeWidgetKind.Processes => (276, 192),
         HomeWidgetKind.HomeAssistant => (248, 129), HomeWidgetKind.WakeOnLan => (208, 112),
         HomeWidgetKind.Brightness => (220, 176), HomeWidgetKind.Batteries => (196, 152),

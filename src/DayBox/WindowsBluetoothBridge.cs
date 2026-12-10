@@ -62,9 +62,10 @@ internal static class WindowsBluetoothBridge
 
     internal static string ReadKey() => File.ReadAllText(KeyFile).Trim();
 
-    internal static (bool Running, bool Connected) ReadStatus()
+    internal static (bool Running, bool Connected, bool ProcessRunning) ReadStatus()
     {
-        if (!ReadProcesses().Managed || !File.Exists(StatusFile)) return (false, false);
+        if (!ReadProcesses().Managed) return (false, false, false);
+        if (!File.Exists(StatusFile)) return (false, false, true);
         try
         {
             using var file = File.Open(StatusFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -79,11 +80,11 @@ internal static class WindowsBluetoothBridge
                 if (key == "Version") running = value == Version[1..];
                 if (key == "Home Assistant" && value is { Length: > 0 }) connected = value[0] is >= '1' and <= '9';
             }
-            return (running, connected);
+            return (running, connected, true);
         }
         catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            return (false, false);
+            return (false, false, true);
         }
     }
 

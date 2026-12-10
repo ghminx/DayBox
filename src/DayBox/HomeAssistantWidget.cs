@@ -28,6 +28,7 @@ internal sealed partial class HomeAssistantWidget : Border
     private readonly string profilePath;
     private readonly Button add;
     private readonly Button layout;
+    private readonly Button refresh;
     private readonly Button connectButton;
     private readonly StackPanel content = new();
     private readonly Grid dashboard = new();
@@ -38,6 +39,8 @@ internal sealed partial class HomeAssistantWidget : Border
     private readonly StackPanel editToolbar = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel primaryTools = new() { Orientation = Orientation.Horizontal };
     private readonly TextBlock status = Label("", true);
+    private readonly TextBlock connectionDetails = Label("", true);
+    private readonly Expander connectionStatus;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
     private HomeAssistantClient? client;
     private Dictionary<string, HomeAssistantEntity> entities = new(StringComparer.Ordinal);
@@ -60,10 +63,11 @@ internal sealed partial class HomeAssistantWidget : Border
     {
         profilePath = path;
         SetResourceReference(StyleProperty, "PanelCard");
+        refresh = IconControl("연결 상태 새로고침", DayBoxIcons.Refresh, async () => await RefreshAsync(manual: true));
         var settings = IconControl("연결 설정", "M4 7h16M4 17h16M8 4v6m8 4v6", ShowConnection);
         layout = IconControl("배치 편집", "M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3", StartCardEditing);
         add = IconControl("기기 추가", DayBoxIcons.Plus, ShowDevices);
-        foreach (var button in new[] { settings, layout, add })
+        foreach (var button in new[] { refresh, settings, layout, add })
         {
             button.MinWidth = 0;
             button.Width = button.Height = 34;
@@ -80,6 +84,12 @@ internal sealed partial class HomeAssistantWidget : Border
         shell.Children.Add(editToolbar);
         status.Margin = new Thickness(0, 3, 0, 8);
         content.Children.Add(status);
+        connectionStatus = new Expander { Content = connectionDetails, Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 0, 0, 8), IsExpanded = true };
+        connectionDetails.Margin = new Thickness(20, 4, 0, 0);
+        connectionStatus.Expanded += (_, _) => ContentChanged?.Invoke();
+        connectionStatus.Collapsed += (_, _) => ContentChanged?.Invoke();
+        content.Children.Add(connectionStatus);
         connectButton = CalendarDialogs.DialogButton("연결", ShowConnection);
         connectButton.HorizontalAlignment = HorizontalAlignment.Left;
         content.Children.Add(connectButton);
@@ -125,12 +135,18 @@ internal sealed partial class HomeAssistantWidget : Border
         else { timer.Stop(); request?.Cancel(); EndCardEditing(apply: false); }
     }
 
-    private async Task RefreshAsync(bool afterAction = false)
+    private async Task RefreshAsync(bool afterAction = false, bool manual = false)
     {
-        if (!active || editor is not null || client is not { } source || request is { IsCancellationRequested: false } || acting && !afterAction ||
+        if (!active || editor is not null || client is not { } source || !manual && request is { IsCancellationRequested: false } || acting && !afterAction ||
             !afterAction && Mouse.Captured is DependencyObject captured && IsAncestorOf(captured)) return;
+        if (manual) request?.Cancel();
         using var read = new CancellationTokenSource();
         request = read;
+        if (manual)
+        {
+            refresh.IsEnabled = false;
+            ShowConnectionStatus("연결 확인 중…", "가상 머신과 미니빅 브리지 상태를 확인하는 중입니다.", expand: true);
+        }
         try
         {
             var next = await source.ReadAsync(read.Token);
@@ -139,6 +155,16 @@ internal sealed partial class HomeAssistantWidget : Border
             available = true;
             status.Text = "";
             Render();
+            if (manual)
+            {
+                ShowConnectionStatus("서버 연결됨", "가상 머신과 미니빅 브리지 상태를 확인하는 중입니다.");
+                await RefreshConnectionDetailsAsync(source, read.Token);
+            }
+            else if (connectionStatus.Visibility == Visibility.Visible && !Equals(connectionStatus.Header, "서버 연결됨"))
+            {
+                connectionStatus.Visibility = Visibility.Collapsed;
+                ContentChanged?.Invoke();
+            }
             if (deviceRegistry is null && !registryRequested && selection.Length != 0)
             {
                 registryRequested = true;
@@ -159,11 +185,77 @@ internal sealed partial class HomeAssistantWidget : Border
         catch (Exception ex) when (ConnectionError(ex))
         {
             if (client != source || read.IsCancellationRequested) return;
+            var readDetails = manual || available || connectionStatus.Visibility != Visibility.Visible;
             available = false;
-            status.Text = Message(ex);
+            var summary = ex switch
+            {
+                InvalidDataException => ex.Message,
+                HttpRequestException or OperationCanceledException => "서버 응답 없음",
+                _ => "서버 상태를 읽지 못했습니다."
+            };
+            status.Text = "";
+            ShowConnectionStatus(summary, readDetails
+                ? "가상 머신과 미니빅 브리지 상태를 확인하는 중입니다." : connectionDetails.Text, expand: readDetails);
             Render();
+            if (readDetails) await RefreshConnectionDetailsAsync(source, read.Token);
         }
-        finally { if (request == read) request = null; }
+        finally
+        {
+            if (request == read) request = null;
+            if (manual) refresh.IsEnabled = true;
+        }
+    }
+
+    private void ShowConnectionStatus(string summary, string details, bool expand = false)
+    {
+        if (Equals(connectionStatus.Header, summary) && connectionDetails.Text == details &&
+            connectionStatus.Visibility == Visibility.Visible && (!expand || connectionStatus.IsExpanded)) return;
+        connectionStatus.Header = summary;
+        connectionDetails.Text = details;
+        connectionStatus.Visibility = Visibility.Visible;
+        if (expand) connectionStatus.IsExpanded = true;
+        ContentChanged?.Invoke();
+    }
+
+    private async Task RefreshConnectionDetailsAsync(HomeAssistantClient source, CancellationToken token)
+    {
+        var serverAvailable = available;
+        var bridgeTask = Task.Run(() =>
+        {
+            try
+            {
+                if (!WindowsBluetoothBridge.IsInstalled) return "설치 안 됨";
+                var (running, connected, processRunning) = WindowsBluetoothBridge.ReadStatus();
+                if (connected && running) return "실행 중 · 연결됨";
+                if (running) return serverAvailable ? "실행 중 · 연결 안 됨" : "실행 중 · 연결 확인 불가";
+                return processRunning ? "실행 중 · 상태 확인 불가" : "중지됨";
+            }
+            catch (Exception ex) when (HomeAssistantSetup.IsSetupError(ex)) { return "상태 확인 불가"; }
+        });
+        var machine = "외부 서버";
+        if (source.BaseUri.IsLoopback)
+        {
+            try
+            {
+                if (HomeAssistantSetup.VirtualBoxExecutable() is { } executable)
+                {
+                    var (vm, multiple) = await HomeAssistantSetup.FindVirtualMachineAsync(executable, token);
+                    machine = vm?.State switch
+                    {
+                        "running" => "실행 중",
+                        "starting" or "restoring" => "시작 중",
+                        "paused" => "일시정지",
+                        "poweroff" or "saved" or "aborted" => "중지됨",
+                        _ => multiple ? "여러 대 등록됨" : vm is null ? "등록된 가상 머신 없음" : "상태 확인 불가"
+                    };
+                }
+                else machine = "VirtualBox 없음";
+            }
+            catch (Exception ex) when (HomeAssistantSetup.IsSetupError(ex)) { machine = "상태 확인 불가"; }
+        }
+        var bridge = await bridgeTask;
+        if (token.IsCancellationRequested || client != source) return;
+        ShowConnectionStatus((string)connectionStatus.Header, $"가상 머신 · {machine}\n미니빅 브리지 · {bridge}");
     }
 
     private void ShowConnection()
@@ -239,6 +331,7 @@ internal sealed partial class HomeAssistantWidget : Border
                 entities = data;
                 available = true;
                 status.Text = "";
+                connectionStatus.Visibility = Visibility.Collapsed;
                 Render();
                 window.Close();
             }
@@ -572,9 +665,11 @@ internal sealed partial class HomeAssistantWidget : Border
             registration = Registration(item.entity), deviceName = DeviceName(item.entity)
         }) });
         add.Visibility = client is null ? Visibility.Collapsed : Visibility.Visible;
+        refresh.Visibility = client is null ? Visibility.Collapsed : Visibility.Visible;
         connectButton.Visibility = client is null ? Visibility.Visible : Visibility.Collapsed;
         layout.Visibility = selection.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (status.Text.Length == 0 && !available) status.Text = client is null ? "Home Assistant를 연결해 기기를 추가하세요." : "Home Assistant 연결 확인 중…";
+        if (status.Text.Length == 0 && !available && connectionStatus.Visibility != Visibility.Visible)
+            status.Text = client is null ? "Home Assistant를 연결해 기기를 추가하세요." : "Home Assistant 연결 확인 중…";
         if (available && selection.Length == 0 && status.Text.Length == 0) status.Text = "위젯에 표시할 기기를 추가하세요.";
         else if (available && status.Text == "위젯에 표시할 기기를 추가하세요.") status.Text = "";
         status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

@@ -2,6 +2,8 @@
 
 ## 열기
 
+- [Home Assistant 재연결·자주 쓰는 문구 시안](./design/reconnect-and-snippets.html)에서 연결 결과와 기기 상태 복귀, 문구 타일 복사·추가·편집·삭제를 시연함.
+
 - [Windows 설치·제거 시안](./design/installer.html)에서 설치 폴더 선택, 설치 완료, 사용자 데이터 보존 안내를 확인함.
 
 - `index.html`을 Edge 또는 Chrome에서 열어 실행함. HTML·CSS·JavaScript와 로고·배경 이미지·나눔스퀘어가 이 폴더에 포함됨. [나눔스퀘어 사용 고지](./assets/fonts/NanumSquare-OFL.txt)

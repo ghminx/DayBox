@@ -94,7 +94,7 @@ internal sealed partial class HomeAssistantWidget
         {
             if (busy) { install.IsEnabled = login.IsEnabled = false; return; }
             var installed = WindowsBluetoothBridge.IsInstalled;
-            var (running, connected) = WindowsBluetoothBridge.ReadStatus();
+            var (running, connected, _) = WindowsBluetoothBridge.ReadStatus();
             var migrated = WindowsBluetoothBridge.UsesExistingConfiguration;
             status.Text = connected ? "Home Assistant에 Bluetooth 브리지가 연결됐습니다." : running ?
                 "브리지가 실행 중입니다. ESPHome에 브리지를 등록하세요." : installed ?

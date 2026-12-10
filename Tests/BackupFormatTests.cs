@@ -35,6 +35,32 @@ internal static class BackupFormatTests
         Console.WriteLine("PASS 전체 백업에서 탭별 체크리스트와 완료 상태 복원");
     }
 
+    internal static void SnippetsBackup(string folder)
+    {
+        var sourcePath = Path.Combine(folder, "snippets-source.db");
+        var file = Path.Combine(folder, "snippets.daybox");
+        SavedSnippet[] home = [new("검토 기준", "첫 줄\r\n\r\n마지막 줄 ")];
+        SavedSnippet[] tab = [new("인수인계", "다음 작업\n확인 사항")];
+        using (var source = new CalendarStore(sourcePath))
+        {
+            source.SaveHomeWidgets([new(HomeWidgetKind.Snippets, Snippets: home)]);
+            source.SaveUserTabs([new(Guid.NewGuid(), "연구", [new(HomeWidgetKind.Snippets, Snippets: tab)])]);
+        }
+        using (var source = new CalendarStore(sourcePath))
+        {
+            if (!source.ReadHomeWidgets().Single().Snippets!.SequenceEqual(home))
+                throw new InvalidOperationException("재시작 후 여러 줄 문구나 여백이 달라짐");
+            source.ExportBackup(file);
+        }
+        using var target = new CalendarStore(Path.Combine(folder, "snippets-target.db"));
+        using var backup = target.OpenBackup(file);
+        target.RestoreBackup(backup, full: true);
+        if (!target.ReadHomeWidgets().Single().Snippets!.SequenceEqual(home) ||
+            !target.ReadPanelConfiguration().Tabs.Single().Widgets.Single().Snippets!.SequenceEqual(tab))
+            throw new InvalidOperationException("전체 백업에서 탭별 문구가 복원되지 않음");
+        Console.WriteLine("PASS 여러 줄 문구의 재시작 및 탭별 전체 백업 복원");
+    }
+
     internal static void TransferSchedulesWithoutLocalSettings(string folder)
     {
         var sourcePath = Path.Combine(folder, "transfer-source.db");
@@ -202,7 +228,7 @@ internal static class BackupFormatTests
         RemoveCalendarOptions(path, legacyVersion);
         RemoveCalendarOptions(oldBackup, legacyVersion);
         using var store = new CalendarStore(path);
-        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v7-*.db").SingleOrDefault();
+        var preserved = Directory.EnumerateFiles(profile, "daybox-before-v8-*.db").SingleOrDefault();
         if (preserved is null || Version(preserved) != legacyVersion ||
             ReadValue(preserved, "SELECT name FROM deck_entries") is not "기존 버튼" ||
             !Equals(ReadValue(preserved, "SELECT value FROM settings WHERE key='home-widgets'"),
@@ -211,16 +237,16 @@ internal static class BackupFormatTests
         using var backup = store.OpenBackup(oldBackup);
         store.RestoreBackup(backup, full: true);
         store.ExportBackup(newBackup);
-        if (Version(path) != 7 || Version(newBackup) != 7 || Version(oldBackup) != legacyVersion ||
+        if (Version(path) != 8 || Version(newBackup) != 8 || Version(oldBackup) != legacyVersion ||
             store.ReadDeck() is not [{ Name: "기존 버튼", Favorite: true }] || store.ReadHomeWidgets() is not [{ Kind: HomeWidgetKind.Clock }])
             throw new InvalidOperationException("이전 백업의 데이터나 새 형식 번호가 올바르지 않음");
         if (legacyVersion >= 5 && (store.ReadPanelConfiguration().Tabs is not
             [{ Name: "Device", Widgets: [{ Kind: HomeWidgetKind.WakeOnLan }] }] ||
             !CalendarStore.CheckStartupDatabase(preserved)))
             throw new InvalidOperationException("기존 WOL 탭과 보존본을 이전 후 사용할 수 없음");
-        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v7으로 내보냄");
+        Console.WriteLine($"PASS v{legacyVersion} 운영 DB를 보존한 뒤 이전하고 기존 백업을 복원해 v8로 내보냄");
 
-        Stamp(newBackup, 8);
+        Stamp(newBackup, 9);
         try { using var unsupported = store.OpenBackup(newBackup); }
         catch (CalendarStore.NewerBackupFormatException ex) when (ex.Message.Contains("최신 DayBox", StringComparison.Ordinal))
         {
@@ -255,7 +281,7 @@ internal static class BackupFormatTests
         store.CheckAutomaticBackup(second);
         var updated = Path.Combine(automatic, "자동-2026-12-01.daybox");
         using var backup = store.OpenBackup(updated);
-        if (Version(updated) != 7 || backup.Store.ReadSchedules(second, second.AddDays(1)) is not [{ Text: "새 일정" }] ||
+        if (Version(updated) != 8 || backup.Store.ReadSchedules(second, second.AddDays(1)) is not [{ Text: "새 일정" }] ||
             !File.ReadAllBytes(latest).SequenceEqual(original))
             throw new InvalidOperationException("이전 자동 백업 보존 또는 새 자동 백업 내용이 올바르지 않음");
         Console.WriteLine($"PASS v{version} 자동 백업을 보존하고 일정 변경 시에만 새 자동 백업을 생성함");
@@ -274,7 +300,7 @@ internal static class BackupFormatTests
         using var store = new CalendarStore(path);
         var preserved = Directory.EnumerateFiles(profile, "daybox-before-v2-*.db").Single();
         if (Version(preserved) != 1 || ReadValue(preserved, "SELECT text FROM schedules") is not "기존 일정" ||
-            Version(path) != 7 || store.ReadDeck().Count != 0 ||
+            Version(path) != 8 || store.ReadDeck().Count != 0 ||
             store.ReadSchedules(day, day.AddDays(1)) is not [{ Text: "기존 일정", ShowDDay: false, Reminder: ScheduleReminder.None }])
             throw new InvalidOperationException("v1 달력 이전에서 원본이나 기존 일정이 누락됨");
         Console.WriteLine("PASS v1 운영 DB의 원본과 일정을 보존하고 실행 덱 테이블을 생성함");
@@ -363,7 +389,7 @@ internal static class BackupFormatTests
         foreach (var path in new[] { today, older })
         {
             store.ExportBackup(path);
-            Stamp(path, 8);
+            Stamp(path, 9);
         }
 
         var latestBytes = File.ReadAllBytes(today);

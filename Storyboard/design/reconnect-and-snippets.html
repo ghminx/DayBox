@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DayBox · 재연결과 문구 복사 시안</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    main { max-width: 1190px; margin: auto; padding: clamp(16px,4vw,48px) clamp(12px,3vw,32px); }
+    .frame { padding: clamp(12px,3vw,26px); background: var(--ink); border: 1px solid var(--outline); border-radius: 20px; }
+    .heading, .widget-head, .device-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .heading { flex-wrap:wrap; margin-bottom:18px; }
+    .brand-line, .widget-title { display:flex; align-items:center; gap:10px; }
+    .brand-line img { width:34px; height:34px; }
+    h1, h2, h3, p { margin:0; }
+    h1 { font-size:21px; } h2 { font-size:17px; } h3 { font-size:15px; }
+    .back { color:var(--accent-ink); }
+    .widgets { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); align-items:start; gap:14px; }
+    .widget { container-type:inline-size; min-width:0; border:1px solid #4a4e61; border-radius:16px; background:linear-gradient(120deg,#2b2d37,var(--card) 80%); padding:16px; }
+    .widget-head { flex-wrap:wrap; margin-bottom:14px; }
+    .icon { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--accent-bg); color:var(--accent-ink); flex:none; }
+    .icon svg { width:18px; height:18px; }
+    svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .sprite { position:absolute; width:0; height:0; }
+    .control { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:5px 10px; border:1px solid var(--outline); border-radius:9px; background:var(--card); color:var(--text); font-weight:600; }
+    .control:hover:not(:disabled), .snippet:hover { background:var(--subtle); }
+    .assistant-actions { display:flex; gap:5px; margin-left:auto; }
+    .assistant-actions .control { width:34px; padding:0; }
+    .assistant-actions span svg { width:18px; height:18px; }
+    .primary { background:var(--lav); color:var(--on-lav); border-color:var(--lav); }
+    .primary:hover:not(:disabled) { background:var(--lav); filter:brightness(1.09); }
+    .connection { background:var(--ink); padding:10px 12px; border:1px solid var(--outline); border-radius:11px; margin-bottom:12px; }
+    .connection summary { display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--warm); font-weight:700; list-style:none; }
+    .connection summary::-webkit-details-marker { display:none; }
+    .connection summary::after { content:'›'; margin-left:auto; font-size:20px; line-height:1; }
+    .connection[open] summary::after { transform:rotate(90deg); }
+    .connection[data-status=connected] summary { color:var(--mint); }
+    .connection[data-status=checking] summary { color:var(--accent-ink); }
+    .checks { display:grid; gap:6px; margin:10px 0 0; font-size:13px; }
+    .checks div { display:flex; justify-content:space-between; gap:8px; }
+    .checks dt { color:var(--soft); } .checks dd { margin:0; text-align:right; }
+    .devices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .device { border:1px solid var(--outline); border-radius:12px; padding:11px; background:var(--raised); }
+    .device p, .empty { color:var(--soft); margin-top:6px; line-height:1.4; }
+    .device p { min-height:20px; }
+    .device button { padding-inline:8px; }
+    .snippets-widget { container-name: snippets-card; }
+    .snippets { display:grid; gap:6px; }
+    .snippet-area[data-height] { container: snippet-area / size; height:var(--snippet-height); }
+    .snippet-area[data-height] .snippets { height:100%; grid-auto-rows:minmax(36px,1fr); overflow:auto; }
+    .widgets:has(~ .simulation #wide-snippets:checked) .snippets-widget { grid-column:1 / -1; }
+    .snippet-slot { display:grid; grid-template-columns:minmax(0,1fr) 34px; min-height:36px; border:1px solid var(--outline); border-radius:9px; background:var(--raised); }
+    .snippet { min-width:0; padding:6px 10px; border:0; border-radius:8px 0 0 8px; background:none; color:var(--text); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .snippet[data-copied=true] { color:var(--mint); background:var(--mint-bg); }
+    .edit-tile { padding:0; border:0; border-radius:0 8px 8px 0; background:none; }
+    .edit-tile svg { width:14px; height:14px; }
+    .feedback { color:var(--mint); }
+    .feedback:not(:empty) { margin-top:8px; }
+    .feedback[data-error=true] { color:var(--rose); }
+    .simulation { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px; color:var(--soft); }
+    .simulation-width { display:flex; align-items:center; gap:6px; margin-left:auto; }
+    .simulation-width input { accent-color:var(--lav); }
+    select, dialog input, dialog textarea { color:var(--text); border:1px solid var(--outline); border-radius:8px; padding:8px 10px; background:var(--ink); }
+    dialog { width:min(440px,calc(100% - 24px)); color:var(--text); background:var(--ink); border:1px solid var(--outline); border-radius:16px; padding:20px; }
+    dialog::backdrop { background:var(--backdrop); }
+    dialog form, dialog label { display:grid; gap:8px; }
+    dialog form { gap:13px; }
+    dialog textarea { resize:vertical; min-height:100px; }
+    dialog footer { display:flex; justify-content:flex-end; gap:7px; flex-wrap:wrap; }
+    dialog footer .delete { color:var(--rose); margin-right:auto; }
+    @media(max-width:760px) { .widgets { grid-template-columns:1fr; } }
+    @container(max-width:340px) { .devices { grid-template-columns:1fr; } }
+    @container snippets-card (min-width:400px) { .snippets { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @container snippets-card (min-width:600px) { .snippets { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @container snippet-area (min-height:155px) {
+      .snippet-area[data-height] .snippets { grid-template-columns:minmax(0,1fr); }
+    }
+    @container snippet-area (min-height:155px) and (min-width:600px) {
+      .snippet-area[data-height] .snippets { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="home-icon" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></symbol>
+    <symbol id="retry-icon" viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5"/></symbol>
+    <symbol id="settings-icon" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16M9 5v6m6 2v6"/></symbol>
+    <symbol id="move-icon" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></symbol>
+    <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="power-icon" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></symbol>
+    <symbol id="more-icon" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></symbol>
+  </svg>
+  <main>
+    <header class="heading">
+      <div class="brand-line"><img src="../assets/daybox-mark.svg" alt=""><h1>DayBox 스토리보드</h1></div>
+      <a class="back" href="../index.html">전체 스토리보드</a>
+    </header>
+    <div class="frame">
+      <div class="widgets">
+        <section class="widget" aria-labelledby="assistant-heading">
+          <header class="widget-head">
+            <div class="widget-title"><i class="icon" aria-hidden="true"><svg><use href="#home-icon"/></svg></i><h2 id="assistant-heading">Home Assistant</h2></div>
+            <div class="assistant-actions">
+              <button class="control" id="retry" type="button" aria-label="연결 상태 새로고침" title="연결 상태 새로고침"><svg aria-hidden="true"><use href="#retry-icon"/></svg></button>
+              <span class="control" aria-hidden="true"><svg><use href="#settings-icon"/></svg></span>
+              <span class="control" aria-hidden="true"><svg><use href="#move-icon"/></svg></span>
+              <span class="control" aria-hidden="true"><svg><use href="#plus-icon"/></svg></span>
+            </div>
+          </header>
+          <details class="connection" id="connection" data-status="offline" open>
+            <summary><span id="connection-state" role="status">서버 응답 없음</span></summary>
+            <dl class="checks">
+              <div><dt>가상 머신</dt><dd id="vm-state">실행 중</dd></div>
+              <div><dt>미니빅 브리지</dt><dd id="bridge-state">실행 중 · 연결 확인 불가</dd></div>
+            </dl>
+          </details>
+          <div class="devices">
+            <section class="device" data-on="false">
+              <header class="device-head"><h3>에어컨</h3><button class="control" type="button" aria-label="에어컨 전원" disabled><svg aria-hidden="true"><use href="#power-icon"/></svg></button></header>
+              <p>연결 끊김</p>
+            </section>
+            <section class="device" data-on="true">
+              <header class="device-head"><h3>공기청정기</h3><button class="control" type="button" aria-label="공기청정기 전원" disabled><svg aria-hidden="true"><use href="#power-icon"/></svg></button></header>
+              <p>연결 끊김</p>
+            </section>
+          </div>
+        </section>
+        <section class="widget snippets-widget" aria-labelledby="snippets-heading">
+          <header class="widget-head">
+            <h2 id="snippets-heading">자주 쓰는 문구</h2>
+            <button type="button" class="control" id="add-snippet">문구 추가</button>
+          </header>
+          <div class="snippet-area"><div class="snippets" id="snippets"></div></div>
+          <p class="feedback" id="copy-feedback" role="status"></p>
+        </section>
+      </div>
+      <div class="simulation">
+        <label for="scenario">재연결 시연 결과</label>
+        <select id="scenario">
+          <option value="connected">연결 성공</option>
+          <option value="offline">서버 응답 없음</option>
+          <option value="bridge-offline">서버 연결됨 · 브리지 중지</option>
+        </select>
+        <label class="simulation-width"><input id="wide-snippets" type="checkbox">문구 카드 넓게 보기</label>
+        <label for="snippet-height">문구 목록 높이</label>
+        <select id="snippet-height">
+          <option value="">내용에 맞춤</option>
+          <option value="108">낮게</option>
+          <option value="168">높게</option>
+        </select>
+      </div>
+    </div>
+  </main>
+  <dialog id="snippet-dialog" aria-labelledby="snippet-dialog-title">
+    <form id="snippet-form">
+      <h2 id="snippet-dialog-title">문구 추가</h2>
+      <label>이름<input id="snippet-name" required maxlength="40"></label>
+      <label>복사할 문구<textarea id="snippet-text" required></textarea></label>
+      <footer>
+        <button type="button" class="control delete" id="delete-snippet" hidden>삭제</button>
+        <button type="button" class="control" id="cancel-snippet">취소</button>
+        <button type="submit" class="control primary">저장</button>
+      </footer>
+    </form>
+  </dialog>
+  <script src="reconnect-and-snippets.js" defer></script>
+</body>
+</html>

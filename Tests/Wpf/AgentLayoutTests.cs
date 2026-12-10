@@ -39,6 +39,8 @@ internal static class AgentLayoutTests
             CheckStartupUpdateDialog(application, database);
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
+            CheckSnippetLayout(Path.Combine(profile.FullName, "snippets.db"));
+            CheckHomeAssistantReconnect(profile.FullName);
             CheckWeatherLayout(application, database);
             CheckBrightnessRecovery(Path.Combine(profile.FullName, "brightness.db"));
             CheckLayout(application, database);
@@ -468,6 +470,76 @@ internal static class AgentLayoutTests
             card.Measure(size);
             card.Arrange(new Rect(size));
             card.UpdateLayout();
+        }
+    }
+
+    private static void CheckSnippetLayout(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var constructor = TypeOf("HomeWidget").GetConstructors().Single();
+        var settings = constructor.GetParameters().Select(parameter => parameter.DefaultValue).ToArray();
+        settings[0] = Enum.Parse(TypeOf("HomeWidgetKind"), "Snippets");
+        var index = Array.FindIndex(constructor.GetParameters(), parameter => parameter.Name == "Snippets");
+        var items = Array.CreateInstance(TypeOf("SavedSnippet"), 3);
+        for (var i = 0; i < items.Length; i++) items.SetValue(Create("SavedSnippet", $"문구 {i}", "첫 줄\r\n다음 줄"), i);
+        settings[index] = items;
+        var panel = Create("ProductPanel", store);
+        var card = (Border)Call(panel, "SnippetsCard", null!, constructor.Invoke(settings))!;
+        Check(Fit(300, 210) == 1 && Fit(470, 126) == 2 && Fit(700, 126) == 3 && Fit(700, 245) == 2,
+            "문구 카드가 너비와 높이에 따라 열을 조정함");
+        var list = Elements(card).OfType<ScrollViewer>().Single(viewer => viewer.Content is System.Windows.Controls.Primitives.UniformGrid);
+        Check(list.ScrollableHeight == 0, "높은 카드에서 문구가 잘리지 않음");
+        Console.WriteLine("PASS WPF 문구 카드 크기별 배열");
+
+        int Fit(int width, int height)
+        {
+            var size = new Size(width, height);
+            card.Measure(size);
+            card.Arrange(new Rect(size));
+            card.UpdateLayout();
+            return Elements(card).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single().Columns;
+        }
+    }
+
+    private static void CheckHomeAssistantReconnect(string folder)
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var widget = Create("HomeAssistantWidget", Path.Combine(folder, "test-ha.dat"));
+        var client = Create("HomeAssistantClient", new Uri($"http://127.0.0.1:{port}/"), "test-token");
+        Field(widget, "client").SetValue(widget, client);
+        Field(widget, "active").SetValue(widget, true);
+
+        Check(Refresh("503 Service Unavailable", "{}") is string failure && failure.Contains("503"),
+            "서버 오류를 카드에 표시함");
+        Check(!(bool)Field(widget, "available").GetValue(widget)!, "서버 오류 후 제어 불가 상태");
+        Check(Equals(Refresh("200 OK", """[{"entity_id":"switch.fixture","state":"on","attributes":{}}]"""), "서버 연결됨"),
+            "새로고침 후 서버 응답 확인");
+        var entities = (System.Collections.IDictionary)Field(widget, "entities").GetValue(widget)!;
+        Check((bool)Field(widget, "available").GetValue(widget)! && entities.Contains("switch.fixture"), "재연결 후 기기 상태 복원");
+        Console.WriteLine("PASS WPF Home Assistant 새로고침 실패 후 기기 상태 복원");
+
+        object Refresh(string status, string body)
+        {
+            var server = Task.Run(async () =>
+            {
+                using var connection = await listener.AcceptTcpClientAsync();
+                using var stream = connection.GetStream();
+                using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+                while (await reader.ReadLineAsync() is { Length: > 0 }) { }
+                await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(
+                    $"HTTP/1.1 {status}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+            });
+            var refresh = Dispatcher.CurrentDispatcher.Invoke(
+                () => (Task)Call(widget, "RefreshAsync", false, true)!, DispatcherPriority.Normal);
+            var done = Task.WhenAll(refresh, server)
+                .WaitAsync(TimeSpan.FromSeconds(16));
+            var frame = new DispatcherFrame();
+            _ = done.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+            done.GetAwaiter().GetResult();
+            return ((Expander)Field(widget, "connectionStatus").GetValue(widget)!).Header;
         }
     }
 

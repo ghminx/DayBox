@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16, Checklist = 17 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16, Checklist = 17, Snippets = 18 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -26,7 +26,19 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StickyNoteFormat? NoteFormat = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantTile[]? DeviceTiles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantCard[]? DeviceCards = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChecklistItem[]? ChecklistItems = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChecklistItem[]? ChecklistItems = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedSnippet[]? Snippets = null);
+
+internal sealed record SavedSnippet(string Name, string Text)
+{
+    internal const int Limit = 100;
+    internal const int NameLimit = 40;
+    internal const int TextLimit = 16000;
+
+    internal bool IsValid() => !string.IsNullOrWhiteSpace(Name) && Name.Length <= NameLimit &&
+        !Name.Contains('\n') && !Name.Contains('\r') &&
+        !string.IsNullOrWhiteSpace(Text) && Text.Length <= TextLimit;
+}
 
 internal sealed record ChecklistItem(string Text, bool Done = false)
 {
@@ -223,6 +235,8 @@ internal sealed partial class CalendarStore
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
+            if (widget.Snippets is { } snippets && (widget.Kind != HomeWidgetKind.Snippets ||
+                snippets.Length > SavedSnippet.Limit || snippets.Any(item => item is null || !item.IsValid()))) return false;
             if (widget.ChecklistItems is { } items && (widget.Kind != HomeWidgetKind.Checklist ||
                 items.Length > ChecklistItem.Limit || items.Any(item => item is null ||
                     string.IsNullOrWhiteSpace(item.Text) || item.Text.Length > ChecklistItem.MaxLength ||

@@ -25,7 +25,7 @@ DayBox는 Windows 바탕화면에 붙여 쓰는 패널입니다. **Home**에서 
 
 설치 파일은 코드 서명 없이 배포합니다. 첫 실행 시 SmartScreen 경고가 표시될 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있습니다. [SmartScreen 안내](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control 안내](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
-ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-FileHash -LiteralPath 'DayBox-1.0.9.1-win-x64.zip' -Algorithm SHA256`을 실행한 결과를 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)
+ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-FileHash -LiteralPath 'DayBox-1.0.10-win-x64.zip' -Algorithm SHA256`을 실행한 결과를 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)
 
 ## 화면과 기능
 
@@ -48,7 +48,8 @@ ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-
 | AI와 PC 상태 | **AI Usage**에서 Codex와 Claude Code의 사용량과 최근 세션을 확인합니다. **PC Status**에서는 CPU·메모리·외장 그래픽카드·드라이브 사용량을 봅니다. **프로세스**에서는 앱 이름·실행 파일·게시자·PID로 검색하고, 시스템 전체 사용률과 앱별 CPU·메모리 사용량을 확인할 수 있습니다. |
 | 음악과 소리 | **미디어**에서 재생 중인 음악을 멈추거나 이전·다음 곡으로 넘길 수 있습니다. 플레이어가 지원하면 재생 위치도 바꿀 수 있습니다. **기본 오디오 장치**에서 소리가 나올 스피커와 사용할 마이크를 고릅니다. |
 | 모니터와 배터리 | **화면 밝기**에서 지원되는 모니터의 밝기를 슬라이더나 단축키로 조절합니다. **무선 기기 배터리**는 잔량을 확인할 수 있는 Bluetooth 기기, 일부 USB 동글과 유선으로 연결한 마우스를 지원합니다. |
-| 스마트홈 | **Home Assistant**를 연결하면 조명·스위치·가전을 조작하고 센서 상태를 볼 수 있습니다. **기기 추가 → 미니빅 연결하기**에서 이 PC의 Bluetooth를 쓰기 위한 브리지를 설치할 수 있습니다. Home Assistant에서 브리지를 ESPHome으로 등록한 뒤 푸시미니를 추가하세요. |
+| 스마트홈 | **Home Assistant**로 조명·스위치·가전을 제어하고 센서 상태를 확인할 수 있습니다. 연결이 끊기면 카드 상단의 새로고침을 누르고 서버·가상 머신·브리지 상태를 확인하세요. **기기 추가 → 미니빅 연결하기**에서 Bluetooth 브리지를 설치할 수 있습니다. |
+| 문구 복사 | **자주 쓰는 문구**에 반복해서 쓰는 문장을 등록하고, 이름을 눌러 여러 줄까지 한 번에 복사할 수 있습니다. |
 | 다른 PC 켜기 | **Wake-on-LAN**에 같은 네트워크의 PC를 등록하고, 해당 PC의 유선 랜 MAC 주소로 켜기 신호를 보냅니다. |
 | 날씨 | 위치 사용을 허용하면 **날씨**에서 현재 기온과 시간별·주간 예보를 볼 수 있습니다. 예보는 Open-Meteo에서 가져옵니다. |
 
