@@ -1,13 +1,14 @@
 # AI Usage 위젯 연결
 
-- **설정 → 홈 위젯** 또는 사용자 탭의 **위젯 편집 → 위젯 추가 → AI Usage**에서 추가함. **위젯 편집**에서 제공자를 선택하고 카드 가장자리로 크기를 조절함.
-- 실제 너비에 따라 가로형과 좁은형이 자동 전환됨. 최소 높이에는 가로 막대와 Codex 주간·Claude Code 5시간 사용률을 표시함. 제공자가 재설정 시각을 알려 주면 `Reset 6d 17h · 12/13 09:00` 형식으로 남은 시간과 현지 시각을 함께 표시함. 높이를 늘리면 최근 세션 한 건, 최대 세 건 순으로 늘어남. 최대 배치에서는 진행 중 또는 최근 정상 응답 완료 상태를 함께 표시함.
+- **Home** 또는 사용자 탭에서 **위젯 추가 → AI Usage**를 선택함. **위젯 편집**에서 제공자를 고르고 카드 가장자리로 크기를 조절함.
+- 실제 너비에 따라 가로형과 좁은형이 자동 전환됨. 최소 높이에는 가로 막대와 Codex 주간·Claude Code 5시간 사용률을 표시함. 제공자가 재설정 시각을 알려 주면 `Reset 6d 17h · 12/13 09:00`처럼 남은 시간과 현지 시각을 표시함. 남은 시간이 1시간 미만이면 `Reset 59m · 12/13 09:00`처럼 분 단위로 표시함. 높이를 늘리면 최근 세션을 최대 세 건까지 표시하고, 여유가 충분하면 진행 중 또는 최근 정상 응답 완료 상태를 표시함.
 - Codex 세션 행에서 Codex Desktop으로 같은 ID의 로컬 대화를 여는 요청을 보냄. 보조 메뉴의 **터미널에서 열기**와 링크 실행 실패 안내에서 기존 CLI 재개를 선택할 수 있음. Claude Code 세션 행은 원래 작업 폴더로 CLI를 실행함. [OpenAI 딥 링크](https://learn.chatgpt.com/docs/app/commands#chats)
 
 ## Codex
 
 - Windows에 설치된 Codex CLI와 기존 로그인으로 App Server에 연결함. 별도 로그인 설정 없이 계정 한도, 최근 세션 메타데이터 및 최근 응답 상태를 조회함. 다른 Codex 프로세스에서 실행 중인 세션은 App Server가 진행 상태를 알려주는 범위에서 표시함.
 - App Server가 제공한 기간의 한도만 표시함. 5시간 한도가 응답에 없으면 해당 행을 표시하지 않음.
+- App Server가 숫자 잔액을 제공하면 대표 사용률 옆에 `Credits 2,200` 또는 `Credits 0`처럼 표시함. 잔액 단위는 크레딧이며, 숫자 잔액을 받을 수 없으면 표시를 생략함.
 - Windows Codex 데스크톱 패키지에 포함된 CLI에서 세션을 열 때는 `--no-daemon`을 사용함. 독립 설치된 Codex CLI는 기본 실행 방식을 사용함.
 - 명령과 응답 계약은 [Codex App Server](https://learn.chatgpt.com/docs/app-server)와 [Codex CLI 세션 재개](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-resume)를 따름.
 

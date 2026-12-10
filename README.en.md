@@ -21,12 +21,14 @@
 2. Choose the installation folder and launch **DayBox** from the final screen or the Start menu. The .NET Desktop Runtime is included. Uninstalling through **Settings → Apps → Installed apps → DayBox** preserves schedules, settings, and backups for this Windows account.
 3. Right-click the **DayBox** icon in the taskbar notification area to show or hide the panel, move and resize it, or exit.
 
+**Already on 1.0.10?** Exit DayBox from the tray and run the latest installer again. It includes the latest fixes. The in-app update ZIP still contains the earlier 1.0.10 build, and DayBox only offers updates with higher version numbers. Reinstalling keeps your schedules and settings. [1.0.10 installer](https://github.com/ghminx/DayBox/releases/download/v1.0.10/DayBox-1.0.10-x64-Setup.exe)
+
 - **Add an event** by clicking a date in Calendar and selecting **일정 추가** (Add event). Events can be all-day or timed and can use a D-Day countdown, a reminder, or monthly recurrence.
 - Monthly events fall on the last day when the selected date is unavailable. An event set for the 31st occurs on February 28 or 29 and on April 30.
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.
 - **Create a shortcut** from **Deck → Deck 설정 → 버튼 추가** (Deck settings → Add button). Choose an app, file, folder, or web address.
 - Windows release files are currently unsigned. SmartScreen may warn on first run, and Smart App Control or your organization's security policy may block execution. [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
-- To verify the ZIP, compare the SHA-256 shown next to the ZIP in the GitHub release assets with the output of `Get-FileHash -LiteralPath 'DayBox-1.0.10-win-x64.zip' -Algorithm SHA256`.
+- To verify a download, run `Get-FileHash -LiteralPath '<path to downloaded file>' -Algorithm SHA256` in PowerShell and compare the result with the SHA-256 listed in the release assets.
 - From v0.2.0, open **Settings → About DayBox**, check for an update, then choose **Update and restart**. Starting with v0.3.0, DayBox shows an update dialog on launch when startup checks are enabled and a newer version is available.
 - From v0.1.0, exit DayBox and extract the entire new ZIP into an empty, dedicated `DayBox` folder once. DayBox reads your existing schedules and settings when you run it under the same Windows account.
 
@@ -34,7 +36,7 @@
 
 | Tab | What you can do |
 | --- | --- |
-| **Home** | Arrange today's schedule, a clock, weather, favorites, notes, and other widgets. Use the suggested layout or edit it yourself. DayBox stores layouts for wide and narrow panels independently. |
+| **Home** | In **위젯 편집** (Edit widgets), drag a card to see a dashed outline at its drop position. Drag a card up into an occupied spot to move the cards in its way down. Drag an edge or corner to resize, then select **적용** (Apply). DayBox saves wide and narrow layouts separately. |
 | **Calendar** | Browse a continuous view of several weeks around today or switch to a monthly view. The continuous view shows month boundaries, and you can set the first day of the week, background, fonts, and highlight colors. |
 | **Deck** | Launch installed apps, portable executables, documents, folders, and websites. Open several targets in order with a project launcher, and customize tile icons, colors, and order. |
 | **Custom tabs** | Open the pencil icon in the top bar to add tabs. Drag to reorder them, or right-click to rename or delete a tab. Each tab has its own widgets and layout. |
@@ -48,8 +50,8 @@
 | Daily planning | Add tasks and mark them done in **Checklist**. Use the arrows at the top right when the list spans several pages. **Today's Schedule** reads from Calendar, and **Favorites** reads from Deck. **Clock** and **Sticky Notes** are also available. |
 | Development and PC monitoring | **AI Usage** shows usage and sessions for connected Codex and Claude Code. **PC Status** shows system metrics, including dedicated GPU usage where available. **Processes** shows system-wide CPU and memory usage alongside per-app figures and lets you search by app name, executable, publisher, or PID. |
 | Devices | **Display Brightness** controls supported monitors with sliders and hotkeys. **Wireless Device Battery** supports Bluetooth devices that report a battery level to Windows, selected USB receivers, and a supported wired mouse. |
-| Smart home | Connect the **Home Assistant** widget to your server to control lights, switches, and appliances and view sensor readings. To use this PC’s Bluetooth with MiniBig, install the optional bridge from **Add device → Connect MiniBig**. Register the bridge as an ESPHome device in Home Assistant, then add your PushMini. |
-| Text snippets | Save frequently used phrases in **자주 쓰는 문구**. Click a name to copy the full text, including line breaks. |
+| Smart home | Use **Home Assistant** to control devices and check sensor readings. Hover over the status dot for details about the server, virtual machine, and bridge. Refresh reconnects and can start a supported local Home Assistant VM. To use this PC’s Bluetooth with MiniBig, install the optional bridge from **Add device → Connect MiniBig**. |
+| Text snippets | Click a name in **자주 쓰는 문구** (Text snippets) to copy the full text, including line breaks. Right-click a name to edit or delete it. |
 | Music and sound | Pause playback or skip tracks with **Media**. If your player supports it, you can also seek to another point in the track. Use **Default Audio Device** to choose speakers or headphones and a microphone. |
 | Wake a PC | Register a computer on the same network with its wired network adapter's MAC address and send a wake signal using **Wake-on-LAN**. |
 | Weather | **Weather** shows Open-Meteo forecasts after you allow location access. |
@@ -73,7 +75,7 @@ Saving an event or applying a widget layout updates `%LOCALAPPDATA%\DayBox\daybo
 | What to transfer | On the sending PC | On the receiving PC |
 | --- | --- | --- |
 | **Schedules only** | Open **Settings → Data** and choose **일정 내보내기** (Export schedules) to save a `.daybox-schedules` file. | In Data, choose **일정 가져오기** (Import schedules) and select the file. This replaces its schedules and keeps its Deck, widget layouts, and screen settings. |
-| **Schedules and settings** | In Data, choose **전체 내보내기** (Export all data) to save a `.daybox` file. | In Data, choose **전체 가져오기** (Import all data) and select the file. This restores schedules, Deck, custom tabs, widget layouts, sticky notes, and screen settings. Use the same option to restore the original PC. |
+| **Schedules and settings** | In Data, choose **전체 내보내기** (Export all data) to save a `.daybox` file. | In Data, choose **전체 가져오기** (Import all data) and select the file. This restores schedules, Deck, custom tabs, widget layouts, sticky notes, checklists, text snippets, and screen settings. Use the same option to restore the original PC. |
 
 Export opens the Windows Save dialog, and Import opens the Windows Open dialog. Move the file with a USB drive or a shared folder. You can also copy an existing automatic `.daybox` backup and select it in **Import all data** or **Import schedules**. Review the scope before confirming. DayBox saves the receiving PC's prior state to `%LOCALAPPDATA%\DayBox\Backups` and provides **가져오기 전으로 되돌리기** (Undo import).
 
@@ -87,14 +89,20 @@ You need Windows and the .NET 10 SDK.
 dotnet run --project src/DayBox/DayBox.csproj
 ```
 
-Open `DayBox.slnx` or run `dotnet build` from the repository root to build the app and its tests.
+Run `dotnet build DayBox.slnx` from the repository root to build the app and storage tests. Run the storage, WPF, and storyboard tests separately using these commands. The storyboard tests require Node.js.
+
+```powershell
+dotnet run --project Tests/DayBox.StoreTests.csproj -c Release
+dotnet run --project Tests/Wpf/DayBox.WpfTests.csproj -c Release
+node --test Tests/Storyboard*.test.cjs
+```
 
 - `src/DayBox/` — Windows app source and assets
 - `Storyboard/` — interactive browser demo and design reference
 - `Tests/` — automated checks for the app and storyboard
 - `docs/` — design, implementation checklist, and integration guides
 
-Open `Storyboard/index.html` in a browser to try the screens with sample data. [Storyboard guide (Korean)](Storyboard/README.md) · [Design notes (Korean)](docs/개발설계서.md) · [Implementation checklist (Korean)](docs/구현기능_체크리스트.md)
+Open `Storyboard/index.html` in a browser to try the screens with sample data. [Storyboard guide (Korean)](Storyboard/README.md) · [Design notes (Korean)](docs/개발설계서.md) · [Implementation checklist (Korean)](docs/구현기능_체크리스트.md) · [Installer build guide (Korean)](installer/README.md)
 
 ## Credits
 
