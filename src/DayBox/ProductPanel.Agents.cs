@@ -432,8 +432,9 @@ internal partial class ProductPanel
 
     private static TextBlock AgentResetCountdown(DateTimeOffset reset, DateTimeOffset now, double fontSize = 11)
     {
-        var hours = Math.Max(0, (int)Math.Floor((reset - now).TotalHours));
-        var text = $"{hours / 24}d {hours % 24}h";
+        var minutes = Math.Max(0, (long)Math.Floor((reset - now).TotalMinutes));
+        var hours = minutes / 60;
+        var text = hours == 0 ? $"{minutes}m" : $"{hours / 24}d {hours % 24}h";
         var localReset = reset.ToLocalTime();
         var stamp = localReset.ToString("M'/'d HH':'mm", CultureInfo.InvariantCulture);
         var description = $"한도 재설정까지 {text} · {localReset:M월 d일 HH:mm}";

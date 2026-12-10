@@ -754,7 +754,9 @@ const agentDemoResetAt = {codex:+agentDemoReadAt+132.5*3600000,claude:+agentDemo
 
 const clockDateLabel = today => `${today.getFullYear()}년 ${dateLabel(keyDate(today))}`;
 function resetCountdown(reset, now) {
-  const hours = Math.max(0,Math.floor((reset-now)/3600000));
+  const minutes = Math.max(0,Math.floor((reset-now)/60000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes/60);
   return `${Math.floor(hours/24)}d ${hours%24}h`;
 }
 

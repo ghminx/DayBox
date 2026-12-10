@@ -25,7 +25,7 @@ DayBox는 Windows 바탕화면에 붙여 쓰는 패널입니다. **Home**에서 
 
 설치 파일은 코드 서명 없이 배포합니다. 첫 실행 시 SmartScreen 경고가 표시될 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있습니다. [SmartScreen 안내](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control 안내](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
-ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-FileHash -LiteralPath 'DayBox-1.0.9-win-x64.zip' -Algorithm SHA256`을 실행한 결과를 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)
+ZIP을 확인하려면 릴리스 파일 옆의 SHA-256과 PowerShell에서 `Get-FileHash -LiteralPath 'DayBox-1.0.9.1-win-x64.zip' -Algorithm SHA256`을 실행한 결과를 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)
 
 ## 화면과 기능
 
