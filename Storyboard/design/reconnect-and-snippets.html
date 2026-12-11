@@ -27,18 +27,19 @@
     .assistant-actions { display:flex; gap:5px; margin-left:auto; }
     .assistant-actions .control { width:34px; padding:0; }
     .assistant-actions span svg { width:18px; height:18px; }
+    .refresh-spinner { display:none; width:15px; height:15px; border:2px solid var(--accent-ink); border-right-color:transparent; border-radius:50%; }
+    .widget-head:has(.connection[data-busy=true]) #retry svg { display:none; }
+    .widget-head:has(.connection[data-busy=true]) .refresh-spinner { display:block; animation:refresh-spin .85s linear infinite; }
+    @keyframes refresh-spin { to { transform:rotate(360deg); } }
+    @media(prefers-reduced-motion:reduce) { .widget-head:has(.connection[data-busy=true]) .refresh-spinner { animation:none; } }
     .primary { background:var(--lav); color:var(--on-lav); border-color:var(--lav); }
     .primary:hover:not(:disabled) { background:var(--lav); filter:brightness(1.09); }
-    .connection { background:var(--ink); padding:10px 12px; border:1px solid var(--outline); border-radius:11px; margin-bottom:12px; }
-    .connection summary { display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--warm); font-weight:700; list-style:none; }
-    .connection summary::-webkit-details-marker { display:none; }
-    .connection summary::after { content:'›'; margin-left:auto; font-size:20px; line-height:1; }
-    .connection[open] summary::after { transform:rotate(90deg); }
-    .connection[data-status=connected] summary { color:var(--mint); }
-    .connection[data-status=checking] summary { color:var(--accent-ink); }
-    .checks { display:grid; gap:6px; margin:10px 0 0; font-size:13px; }
-    .checks div { display:flex; justify-content:space-between; gap:8px; }
-    .checks dt { color:var(--soft); } .checks dd { margin:0; text-align:right; }
+    .connection { position:relative; display:grid; place-items:center; width:20px; height:28px; flex:none; }
+    .connection::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--rose); }
+    .connection[data-status=connected]::before { background:var(--mint); }
+    .connection[data-status=checking]::before { background:var(--warm); }
+    .connection-tooltip { position:absolute; top:100%; left:0; z-index:2; width:max-content; max-width:230px; padding:8px 10px; border:1px solid var(--outline); border-radius:8px; background:var(--ink); color:var(--text); white-space:pre-line; pointer-events:none; opacity:0; }
+    .connection:is(:hover,:focus-visible) .connection-tooltip { opacity:1; }
     .devices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
     .device { border:1px solid var(--outline); border-radius:12px; padding:11px; background:var(--raised); }
     .device p, .empty { color:var(--soft); margin-top:6px; line-height:1.4; }
@@ -49,11 +50,11 @@
     .snippet-area[data-height] { container: snippet-area / size; height:var(--snippet-height); }
     .snippet-area[data-height] .snippets { height:100%; grid-auto-rows:minmax(36px,1fr); overflow:auto; }
     .widgets:has(~ .simulation #wide-snippets:checked) .snippets-widget { grid-column:1 / -1; }
-    .snippet-slot { display:grid; grid-template-columns:minmax(0,1fr) 34px; min-height:36px; border:1px solid var(--outline); border-radius:9px; background:var(--raised); }
-    .snippet { min-width:0; padding:6px 10px; border:0; border-radius:8px 0 0 8px; background:none; color:var(--text); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .snippet { min-width:0; min-height:36px; padding:6px 10px; border:1px solid var(--outline); border-radius:9px; background:var(--raised); color:var(--text); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .snippet[data-copied=true] { color:var(--mint); background:var(--mint-bg); }
-    .edit-tile { padding:0; border:0; border-radius:0 8px 8px 0; background:none; }
-    .edit-tile svg { width:14px; height:14px; }
+    .snippet-menu { position:fixed; inset:auto; margin:0; min-width:106px; padding:4px; border:1px solid var(--outline); border-radius:9px; background:var(--card); color:var(--text); }
+    .snippet-menu button { display:block; width:100%; border:0; border-radius:6px; padding:7px 10px; background:none; color:inherit; text-align:left; }
+    .snippet-menu button:hover, .snippet-menu button:focus-visible { background:var(--accent-bg); }
     .feedback { color:var(--mint); }
     .feedback:not(:empty) { margin-top:8px; }
     .feedback[data-error=true] { color:var(--rose); }
@@ -65,9 +66,9 @@
     dialog::backdrop { background:var(--backdrop); }
     dialog form, dialog label { display:grid; gap:8px; }
     dialog form { gap:13px; }
-    dialog textarea { resize:vertical; min-height:100px; }
+    dialog textarea { resize:none; height:min(176px,35dvh); overflow-y:auto; }
     dialog footer { display:flex; justify-content:flex-end; gap:7px; flex-wrap:wrap; }
-    dialog footer .delete { color:var(--rose); margin-right:auto; }
+    dialog footer .delete { color:var(--rose); }
     @media(max-width:760px) { .widgets { grid-template-columns:1fr; } }
     @container(max-width:340px) { .devices { grid-template-columns:1fr; } }
     @container snippets-card (min-width:400px) { .snippets { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -88,7 +89,6 @@
     <symbol id="move-icon" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></symbol>
     <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="power-icon" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></symbol>
-    <symbol id="more-icon" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></symbol>
   </svg>
   <main>
     <header class="heading">
@@ -99,21 +99,21 @@
       <div class="widgets">
         <section class="widget" aria-labelledby="assistant-heading">
           <header class="widget-head">
-            <div class="widget-title"><i class="icon" aria-hidden="true"><svg><use href="#home-icon"/></svg></i><h2 id="assistant-heading">Home Assistant</h2></div>
+            <div class="widget-title">
+              <i class="icon" aria-hidden="true"><svg><use href="#home-icon"/></svg></i><h2 id="assistant-heading">Home Assistant</h2>
+              <span class="connection" id="connection" data-status="offline" tabindex="0" aria-label="연결 상태" aria-describedby="connection-tooltip">
+                <span class="connection-tooltip" id="connection-tooltip" role="status">서버 응답 없음
+가상 머신 · 실행 중
+미니빅 브리지 · 실행 중 · 연결 확인 불가</span>
+              </span>
+            </div>
             <div class="assistant-actions">
-              <button class="control" id="retry" type="button" aria-label="연결 상태 새로고침" title="연결 상태 새로고침"><svg aria-hidden="true"><use href="#retry-icon"/></svg></button>
+              <button class="control" id="retry" type="button" aria-label="연결 상태 새로고침" title="연결 상태 새로고침"><svg aria-hidden="true"><use href="#retry-icon"/></svg><span class="refresh-spinner" aria-hidden="true"></span></button>
               <span class="control" aria-hidden="true"><svg><use href="#settings-icon"/></svg></span>
               <span class="control" aria-hidden="true"><svg><use href="#move-icon"/></svg></span>
               <span class="control" aria-hidden="true"><svg><use href="#plus-icon"/></svg></span>
             </div>
           </header>
-          <details class="connection" id="connection" data-status="offline" open>
-            <summary><span id="connection-state" role="status">서버 응답 없음</span></summary>
-            <dl class="checks">
-              <div><dt>가상 머신</dt><dd id="vm-state">실행 중</dd></div>
-              <div><dt>미니빅 브리지</dt><dd id="bridge-state">실행 중 · 연결 확인 불가</dd></div>
-            </dl>
-          </details>
           <div class="devices">
             <section class="device" data-on="false">
               <header class="device-head"><h3>에어컨</h3><button class="control" type="button" aria-label="에어컨 전원" disabled><svg aria-hidden="true"><use href="#power-icon"/></svg></button></header>
@@ -139,6 +139,8 @@
         <select id="scenario">
           <option value="connected">연결 성공</option>
           <option value="offline">서버 응답 없음</option>
+          <option value="stopped">가상 머신 꺼짐</option>
+          <option value="damaged">저장 상태 손상</option>
           <option value="bridge-offline">서버 연결됨 · 브리지 중지</option>
         </select>
         <label class="simulation-width"><input id="wide-snippets" type="checkbox">문구 카드 넓게 보기</label>
@@ -151,15 +153,38 @@
       </div>
     </div>
   </main>
+  <dialog id="recovery-dialog" aria-labelledby="recovery-title">
+    <form method="dialog">
+      <h2 id="recovery-title">Home Assistant 처음부터 부팅</h2>
+      <p>VirtualBox가 손상된 저장 상태를 읽지 못했습니다. 가상 디스크의 설정과 데이터는 유지되지만 저장 당시 메모리에서 실행 중이던 작업은 이어지지 않습니다.</p>
+      <footer>
+        <button class="control" value="cancel" autofocus>취소</button>
+        <button class="control primary" value="boot">처음부터 부팅</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="snippet-dialog" aria-labelledby="snippet-dialog-title">
     <form id="snippet-form">
       <h2 id="snippet-dialog-title">문구 추가</h2>
       <label>이름<input id="snippet-name" required maxlength="40"></label>
-      <label>복사할 문구<textarea id="snippet-text" required></textarea></label>
+      <label>문구<textarea id="snippet-text" maxlength="16000" required></textarea></label>
       <footer>
-        <button type="button" class="control delete" id="delete-snippet" hidden>삭제</button>
         <button type="button" class="control" id="cancel-snippet">취소</button>
         <button type="submit" class="control primary">저장</button>
+      </footer>
+    </form>
+  </dialog>
+  <div class="snippet-menu" id="snippet-menu" popover role="menu" aria-label="문구 메뉴">
+    <button type="button" id="edit-snippet" role="menuitem">수정</button>
+    <button type="button" id="delete-snippet" role="menuitem">삭제</button>
+  </div>
+  <dialog id="delete-snippet-dialog" aria-labelledby="delete-snippet-title">
+    <form method="dialog">
+      <h2 id="delete-snippet-title">문구 삭제</h2>
+      <p id="delete-snippet-label"></p>
+      <footer>
+        <button type="submit" class="control" value="cancel" autofocus>취소</button>
+        <button type="submit" class="control delete" value="delete">삭제</button>
       </footer>
     </form>
   </dialog>

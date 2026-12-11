@@ -76,10 +76,10 @@ internal static class WidgetLayoutRegressions
         var baseSlots = WidgetGrid.Arrange(stack, wide: true);
         var stretched = baseSlots[0] with { Height = 7 };
         int[] pushedRows = [0, 7, 10, 5];
-        var pushPreview = WidgetGrid.PreviewEdit(baseSlots, 0, stretched, pushDown: true);
+        var pushPreview = WidgetGrid.PreviewEdit(baseSlots, 0, stretched, resize: true);
         if (pushPreview is null || !pushPreview.Select(cell => cell.Y).SequenceEqual(pushedRows) ||
-            WidgetGrid.PreviewEdit(baseSlots, 0, stretched, pushDown: false) is not null ||
-            WidgetGrid.PreviewEdit(baseSlots, 0, stretched with { Height = WidgetGrid.MaxRows - 1 }, pushDown: true) is not null)
+            WidgetGrid.PreviewEdit(baseSlots, 0, stretched, resize: false) is not null ||
+            WidgetGrid.PreviewEdit(baseSlots, 0, stretched with { Height = WidgetGrid.MaxRows - 1 }, resize: true) is not null)
             throw new InvalidOperationException("위젯 높이 확대 시 아래 카드 이동 또는 배치 한계가 잘못됨");
         var pushed = WidgetGrid.ApplyEdit(stack, baseSlots, 0, baseSlots[0], stretched, wide: true, resize: true);
         var pushedDb = Path.Combine(folder, "widget-push-down.db");
@@ -91,6 +91,32 @@ internal static class WidgetLayoutRegressions
                 throw new InvalidOperationException("아래로 밀린 위젯의 배치가 재실행 후 달라짐");
         }
         Console.WriteLine("PASS 아래로 늘린 위젯과 연쇄 이동 배치 저장·복원");
+
+        var insert = cases.RootElement.GetProperty("insertAbove");
+        widgets = ReadWidgets(insert);
+        index = Number(insert, "index");
+        displayed = WidgetGrid.Arrange(widgets, wide: true);
+        start = displayed[index];
+        var target = start with { Y = Number(insert, "dropY") };
+        var inserted = WidgetGrid.PreviewEdit(displayed, index, target, resize: false);
+        var insertedRows = insert.GetProperty("expectedY").EnumerateArray().Select(row => row.GetInt32());
+        if (inserted is null || !inserted.Select(cell => cell.Y).SequenceEqual(insertedRows) ||
+            WidgetGrid.PreviewEdit(displayed, index, target, resize: true) is not null ||
+            WidgetGrid.PreviewEdit(displayed, index, target with { Height = WidgetGrid.MaxRows - 2 }, resize: false) is not null ||
+            !WidgetGrid.Arrange(widgets, wide: true).SequenceEqual(displayed))
+            throw new InvalidOperationException("위쪽 삽입 미리보기, 원본 배치 또는 배치 한계가 올바르지 않음");
+        var insertedWidgets = WidgetGrid.ApplyEdit(widgets, displayed, index, start, target, wide: true, resize: false);
+        var insertDb = Path.Combine(folder, "widget-insert-above.db");
+        using (var store = new CalendarStore(insertDb)) store.SaveHomeWidgets(insertedWidgets);
+        using (var store = new CalendarStore(insertDb))
+        {
+            var savedStack = store.ReadHomeWidgets();
+            if (!WidgetGrid.Arrange(savedStack, wide: true).SequenceEqual(inserted) ||
+                !savedStack.Select(widget => widget.NarrowCell).SequenceEqual(widgets.Select(widget => widget.NarrowCell)) ||
+                savedStack[3] != widgets[3])
+                throw new InvalidOperationException("위쪽에 끼워 넣은 위젯의 순서나 다른 열·폭 구간이 재실행 후 달라짐");
+        }
+        Console.WriteLine("PASS 위로 옮긴 위젯이 겹치는 카드만 아래로 밀고 배치 취소·저장·재실행 유지");
 
         HomeWidget[] audio = [new(HomeWidgetKind.Audio, WideCell: new(0, 0, 3, 3))];
         var stacked = WidgetGrid.Arrange(audio, true, (_, _) => 3, 714);

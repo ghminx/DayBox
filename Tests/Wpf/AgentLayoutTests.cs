@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 internal static class AgentLayoutTests
@@ -40,6 +41,7 @@ internal static class AgentLayoutTests
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckSnippetLayout(Path.Combine(profile.FullName, "snippets.db"));
+            CheckWidgetInsertion(Path.Combine(profile.FullName, "widget-insertion.db"));
             CheckHomeAssistantReconnect(profile.FullName);
             CheckWeatherLayout(application, database);
             CheckBrightnessRecovery(Path.Combine(profile.FullName, "brightness.db"));
@@ -483,13 +485,60 @@ internal static class AgentLayoutTests
         var items = Array.CreateInstance(TypeOf("SavedSnippet"), 3);
         for (var i = 0; i < items.Length; i++) items.SetValue(Create("SavedSnippet", $"문구 {i}", "첫 줄\r\n다음 줄"), i);
         settings[index] = items;
+        var widget = constructor.Invoke(settings);
+        var widgets = Array.CreateInstance(TypeOf("HomeWidget"), 1);
+        widgets.SetValue(widget, 0);
+        Call(store, "SaveHomeWidgets", widgets);
         var panel = Create("ProductPanel", store);
-        var card = (Border)Call(panel, "SnippetsCard", null!, constructor.Invoke(settings))!;
+        var card = (Border)Call(panel, "SnippetsCard", null!, widget)!;
         Check(Fit(300, 210) == 1 && Fit(470, 126) == 2 && Fit(700, 126) == 3 && Fit(700, 245) == 2,
             "문구 카드가 너비와 높이에 따라 열을 조정함");
         var list = Elements(card).OfType<ScrollViewer>().Single(viewer => viewer.Content is System.Windows.Controls.Primitives.UniformGrid);
         Check(list.ScrollableHeight == 0, "높은 카드에서 문구가 잘리지 않음");
-        Console.WriteLine("PASS WPF 문구 카드 크기별 배열");
+        var longText = string.Join("\r\n", Enumerable.Range(1, 140).Select(line => $"문구 회귀 시험 {line:D3} · 한글 공백과 줄바꿈"));
+        var copy = Elements(card).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "문구 0 복사");
+        var menu = copy.ContextMenu.Items.OfType<MenuItem>().ToArray();
+        Check(menu.Select(item => item.Header).SequenceEqual(new[] { "수정", "삭제" }),
+            "문구 버튼 우클릭에 수정·삭제 메뉴 제공");
+        DuringDialog("문구 편집", window =>
+        {
+            var text = Elements(window).OfType<TextBox>().Single(input => AutomationProperties.GetName(input) == "문구");
+            text.Text = longText;
+            window.UpdateLayout();
+            var scroll = (ScrollViewer)text.Template.FindName("PART_ContentHost", text);
+            Check(scroll.ScrollableHeight > 0, "긴 문구를 입력 칸에서 스크롤 가능");
+            scroll.ScrollToBottom();
+            window.UpdateLayout();
+            Check(scroll.VerticalOffset > 0, "입력 칸 마지막 줄까지 스크롤 가능");
+            var actions = Elements(window).OfType<Button>().Where(button => button.IsCancel || button.IsDefault).ToArray();
+            Check(actions.Any(button => button.IsDefault) && actions.Any(button => button.IsCancel) &&
+                actions.All(button => button.TranslatePoint(new Point(0, button.ActualHeight), window).Y <= window.ActualHeight),
+                "긴 문구에서도 취소·저장 버튼이 창 안에 유지됨");
+            actions.Single(button => button.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }, () => menu[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
+        using var reopened = (IDisposable)Create("CalendarStore", database);
+        var saved = ((Array)Call(reopened, "ReadHomeWidgets")!).GetValue(0)!;
+        var entry = ((Array)saved.GetType().GetProperty("Snippets")!.GetValue(saved)!).GetValue(0)!;
+        Check(Equals(entry.GetType().GetProperty("Text")!.GetValue(entry), longText), "재실행 시 긴 문구와 줄바꿈 보존");
+        Console.WriteLine("PASS WPF 문구 크기별 배열, 우클릭 메뉴, 긴 문구 스크롤·저장·재실행 복원");
+
+        static void DuringDialog(string name, Action<Window> check, Action open)
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            Exception? error = null;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var window = Application.Current.Windows.OfType<Window>().Single(item => item.Title == $"DayBox · {name}");
+                try { check(window); }
+                catch (Exception ex) { error = ex; }
+                finally { if (window.IsVisible) window.Close(); }
+            };
+            timer.Start();
+            try { open(); }
+            finally { timer.Stop(); }
+            if (error is not null) throw new InvalidOperationException(name, error);
+        }
 
         int Fit(int width, int height)
         {
@@ -501,6 +550,82 @@ internal static class AgentLayoutTests
         }
     }
 
+    private static void CheckWidgetInsertion(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var widgetType = TypeOf("HomeWidget");
+        var constructor = widgetType.GetConstructors().Single();
+        var parameters = constructor.GetParameters();
+        var widgets = Array.CreateInstance(widgetType, 3);
+        widgets.SetValue(Widget("Agenda", 0, 4), 0);
+        widgets.SetValue(Widget("Note", 4, 5), 1);
+        widgets.SetValue(Widget("Snippets", 9, 3), 2);
+        Call(store, "SaveHomeWidgets", widgets);
+        var panel = (FrameworkElement)Create("ProductPanel", store);
+        Field(panel, "panelVisible").SetValue(panel, false);
+        var window = new Window { Width = 960, Height = 690, Content = panel, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Call(panel, "SelectPanelTab", Enum.Parse(TypeOf("PanelTab"), "Home"));
+            Call(panel, "StartWidgetEditing");
+            window.UpdateLayout();
+            var grip = new Point(24, 16);
+            var dragPosition = new TranslateTransform(35, 48);
+            var source = ((Border[])Field(panel, "renderedWidgetCards").GetValue(panel)!)[2];
+            var ghost = (Border)panel.GetType().GetMethod("CreateWidgetDragGhost", Members)!
+                .Invoke(null, [source, grip, dragPosition])!;
+            var snapshot = (BitmapSource)((Image)ghost.Child).Source;
+            var pixel = new byte[4];
+            snapshot.CopyPixels(new Int32Rect(snapshot.PixelWidth / 2, snapshot.PixelHeight / 2, 1, 1), pixel, 4, 0);
+            Check(pixel[3] > 0 && ghost.Width == source.ActualWidth && ghost.Height == source.ActualHeight,
+                "드래그 카드에 원본 크기와 내용이 표시됨");
+            Check(ghost.RenderTransform.Transform(grip) == grip + new Vector(35, 48), "카드를 잡은 위치가 확대 후에도 유지됨");
+            MoveUp();
+            MoveUp();
+            Check(RenderedRows().SequenceEqual(new[] { 3, 7, 0 }), "아래 위젯을 위로 옮기면 기존 카드가 밀려남");
+            Call(panel, "CancelWidgetSettings_Click", panel, new RoutedEventArgs());
+            Check(RenderedRows().SequenceEqual(new[] { 0, 4, 9 }), "취소 시 원래 배치를 복원함");
+            Call(panel, "StartWidgetEditing");
+            MoveUp();
+            MoveUp();
+            Call(panel, "ApplyWidgetSettings_Click", panel, new RoutedEventArgs());
+            var saved = ((Array)Call(store, "ReadHomeWidgets")!).Cast<object>()
+                .Select(widget => Row(widget.GetType().GetProperty("WideCell")!.GetValue(widget)!));
+            Check(saved.SequenceEqual(new[] { 3, 7, 0 }), "적용 시 밀린 위젯 위치도 저장함");
+            Console.WriteLine("PASS WPF 위젯 이동 핸들의 위로 삽입, 취소 및 적용");
+        }
+        finally { window.Close(); }
+
+        object Widget(string kind, int y, int height)
+        {
+            var arguments = parameters.Select(parameter => parameter.DefaultValue).ToArray();
+            arguments[0] = Enum.Parse(TypeOf("HomeWidgetKind"), kind);
+            if (kind == "Note")
+            {
+                arguments[Array.FindIndex(parameters, parameter => parameter.Name == "NoteId")] = Guid.NewGuid();
+                arguments[Array.FindIndex(parameters, parameter => parameter.Name == "NoteText")] = "";
+            }
+            arguments[Array.FindIndex(parameters, parameter => parameter.Name == "WideCell")] =
+                Create("WidgetCell", 0, y, 6, height, false, false, false);
+            return constructor.Invoke(arguments);
+        }
+
+        void MoveUp()
+        {
+            window.UpdateLayout();
+            var handle = Elements(panel).OfType<System.Windows.Controls.Primitives.Thumb>()
+                .Single(thumb => AutomationProperties.GetName(thumb) == "자주 쓰는 문구 이동");
+            handle.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Up)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        }
+
+        IEnumerable<int> RenderedRows() => ((Array)Field(panel, "renderedWidgetCells").GetValue(panel)!).Cast<object>().Select(Row);
+        static int Row(object cell) => (int)cell.GetType().GetProperty("Y")!.GetValue(cell)!;
+    }
+
     private static void CheckHomeAssistantReconnect(string folder)
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -510,15 +635,42 @@ internal static class AgentLayoutTests
         var client = Create("HomeAssistantClient", new Uri($"http://127.0.0.1:{port}/"), "test-token");
         Field(widget, "client").SetValue(widget, client);
         Field(widget, "active").SetValue(widget, true);
+        var tileType = TypeOf("HomeAssistantTile");
+        var tileConstructor = tileType.GetConstructors().Single();
+        var tileArguments = tileConstructor.GetParameters().Select(parameter => parameter.DefaultValue).ToArray();
+        tileArguments[0] = "switch.fixture";
+        var selection = Array.CreateInstance(tileType, 1);
+        selection.SetValue(tileConstructor.Invoke(tileArguments), 0);
+        Field(widget, "selection").SetValue(widget, selection);
+        Field(widget, "registryRequested").SetValue(widget, true);
+        var card = (Border)widget;
+        var dashboard = (Grid)Field(widget, "dashboard").GetValue(widget)!;
+        var spinner = (ProgressBar)Field(widget, "refreshSpinner").GetValue(widget)!;
 
         Check(Refresh("503 Service Unavailable", "{}") is string failure && failure.Contains("503"),
             "서버 오류를 카드에 표시함");
         Check(!(bool)Field(widget, "available").GetValue(widget)!, "서버 오류 후 제어 불가 상태");
+        var disconnectedTop = DashboardTop();
+        Field(widget, "bootingUntil").SetValue(widget, DateTime.UtcNow.AddMinutes(2));
+        Check(Equals(Refresh("200 OK", """[{"entity_id":"switch.fixture","state":"unavailable","attributes":{}}]"""),
+            "서버 연결됨 · 기기 응답 기다리는 중…") && spinner.Visibility == Visibility.Visible,
+            "서버만 연결되면 기기 상태를 기다리는 동안 진행 표시 유지");
         Check(Equals(Refresh("200 OK", """[{"entity_id":"switch.fixture","state":"on","attributes":{}}]"""), "서버 연결됨"),
             "새로고침 후 서버 응답 확인");
+        Check(spinner.Visibility == Visibility.Collapsed, "기기 응답 후 새로고침 아이콘 복귀");
         var entities = (System.Collections.IDictionary)Field(widget, "entities").GetValue(widget)!;
         Check((bool)Field(widget, "available").GetValue(widget)! && entities.Contains("switch.fixture"), "재연결 후 기기 상태 복원");
-        Console.WriteLine("PASS WPF Home Assistant 새로고침 실패 후 기기 상태 복원");
+        Check(DashboardTop() == disconnectedTop, "연결 상태가 기기 목록 시작 위치를 바꾸지 않음");
+        Console.WriteLine("PASS WPF Home Assistant 새로고침과 상태 툴팁, 기기 목록 위치 유지");
+
+        double DashboardTop()
+        {
+            var size = new Size(700, 340);
+            card.Measure(size);
+            card.Arrange(new Rect(size));
+            card.UpdateLayout();
+            return dashboard.TranslatePoint(new Point(), card).Y;
+        }
 
         object Refresh(string status, string body)
         {
@@ -533,13 +685,16 @@ internal static class AgentLayoutTests
             });
             var refresh = Dispatcher.CurrentDispatcher.Invoke(
                 () => (Task)Call(widget, "RefreshAsync", false, true)!, DispatcherPriority.Normal);
+            Check(spinner.Visibility == Visibility.Visible, "조회 중 새로고침 자리에서 진행 표시");
             var done = Task.WhenAll(refresh, server)
                 .WaitAsync(TimeSpan.FromSeconds(16));
             var frame = new DispatcherFrame();
             _ = done.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
             Dispatcher.PushFrame(frame);
             done.GetAwaiter().GetResult();
-            return ((Expander)Field(widget, "connectionStatus").GetValue(widget)!).Header;
+            var details = (string)((Border)Field(widget, "connectionStatus").GetValue(widget)!).ToolTip;
+            Check(details.Contains("가상 머신") && details.Contains("미니빅 브리지"), "상세 확인은 툴팁에서 제공함");
+            return details.Split('\n')[0];
         }
     }
 

@@ -61,20 +61,23 @@ internal partial class ProductPanel
             {
                 var position = index;
                 var snippet = snippets[position];
-                var row = new DockPanel { Margin = new Thickness(0, 0, 6, 6), MinHeight = 32 };
-                var edit = new Button { Content = "⋯", MinWidth = 26, Width = 26, Padding = new Thickness(0),
-                    Margin = new Thickness(3, 0, 0, 0), ToolTip = "문구 편집" };
-                AutomationProperties.SetName(edit, $"{snippet.Name} 편집");
-                edit.Click += (_, _) => EditSnippet(position);
-                DockPanel.SetDock(edit, Dock.Right);
-                row.Children.Add(edit);
                 var copy = new Button
                 {
                     Content = new TextBlock { Text = snippet.Name, TextTrimming = TextTrimming.CharacterEllipsis },
-                    MinWidth = 0, Padding = new Thickness(8, 3, 8, 3), HorizontalContentAlignment = HorizontalAlignment.Left,
+                    MinWidth = 0, MinHeight = 32, Margin = new Thickness(0, 0, 6, 6),
+                    Padding = new Thickness(8, 3, 8, 3), HorizontalContentAlignment = HorizontalAlignment.Left,
                     ToolTip = $"{snippet.Name} 복사"
                 };
                 AutomationProperties.SetName(copy, $"{snippet.Name} 복사");
+                AutomationProperties.SetHelpText(copy, "오른쪽 클릭 또는 Shift+F10으로 수정·삭제 메뉴 열기");
+                var menu = new ContextMenu();
+                var edit = new MenuItem { Header = "수정" };
+                var delete = new MenuItem { Header = "삭제" };
+                edit.Click += (_, _) => EditSnippet(position);
+                delete.Click += (_, _) => DeleteSnippet(position);
+                menu.Items.Add(edit);
+                menu.Items.Add(delete);
+                copy.ContextMenu = menu;
                 copy.Click += (_, _) =>
                 {
                     try
@@ -94,8 +97,7 @@ internal partial class ProductPanel
                     feedbackTimer.Stop();
                     feedbackTimer.Start();
                 };
-                row.Children.Add(copy);
-                tiles.Children.Add(row);
+                tiles.Children.Add(copy);
             }
         }
 
@@ -105,34 +107,48 @@ internal partial class ProductPanel
             var form = new StackPanel { Margin = new Thickness(18) };
             var name = CalendarDialogs.Input(item?.Name ?? "");
             name.MaxLength = SavedSnippet.NameLimit;
-            var text = CalendarDialogs.Input(item?.Text ?? "", 132);
-            text.AcceptsReturn = true;
-            text.TextWrapping = TextWrapping.Wrap;
-            text.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            name.Margin = new Thickness(0, 2, 0, 10);
+            var text = CalendarDialogs.Input(item?.Text ?? "", multiline: true);
+            text.Height = 176;
+            text.Margin = new Thickness(0, 2, 0, 0);
+            text.VerticalContentAlignment = VerticalAlignment.Stretch;
             text.MaxLength = SavedSnippet.TextLimit;
             CalendarDialogs.AddField(form, "이름", name);
-            CalendarDialogs.AddField(form, "복사할 문구", text);
+            CalendarDialogs.AddField(form, "문구", text);
             var (window, error) = CalendarDialogs.CreateWindow(item is null ? "문구 추가" : "문구 편집", form, 420, Window.GetWindow(card));
-            var actions = CalendarDialogs.AddActions(form, window, "저장", () =>
+            error.Visibility = Visibility.Collapsed;
+            form.Children.Add(error);
+            CalendarDialogs.AddActions(form, window, "저장", () =>
             {
                 var next = new SavedSnippet(name.Text.Trim(), text.Text);
-                if (!next.IsValid()) { error.Text = "이름과 복사할 문구를 입력하세요."; return; }
+                if (!next.IsValid())
+                {
+                    error.Text = "이름과 문구를 입력하세요.";
+                    error.Visibility = Visibility.Visible;
+                    return;
+                }
                 var updated = snippets.ToList();
                 if (position is int editIndex) updated[editIndex] = next;
                 else updated.Add(next);
                 if (Save(updated.ToArray(), error)) window.DialogResult = true;
+                else error.Visibility = Visibility.Visible;
             });
-            if (position is int deleteIndex)
-            {
-                var delete = CalendarDialogs.DialogButton("삭제", () =>
-                {
-                    if (Save(snippets.Where((_, i) => i != deleteIndex).ToArray(), error)) window.DialogResult = true;
-                });
-                delete.SetResourceReference(ForegroundProperty, "ErrorBrush");
-                actions.Children.Insert(0, delete);
-            }
             FocusManager.SetFocusedElement(window, name);
             if (window.ShowDialog() != true) return;
+            RenderSnippets();
+            QueueWidgetReflow();
+        }
+
+        void DeleteSnippet(int position)
+        {
+            var owner = Window.GetWindow(card);
+            if (!CalendarDialogs.Confirm("문구 삭제", $"‘{snippets[position].Name}’ 문구를 삭제할까요?", "삭제", owner)) return;
+            var error = CalendarDialogs.ErrorText();
+            if (!Save(snippets.Where((_, i) => i != position).ToArray(), error))
+            {
+                CalendarDialogs.Alert("문구 삭제", error.Text, owner);
+                return;
+            }
             RenderSnippets();
             QueueWidgetReflow();
         }

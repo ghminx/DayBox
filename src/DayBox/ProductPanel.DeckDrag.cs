@@ -73,7 +73,7 @@ internal partial class ProductPanel
         deckDragTimer.Tick += (_, _) => ScrollDeckDrag();
     }
 
-    private static bool PassedDeckDragThreshold(Vector delta) => Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+    private static bool PassedDragThreshold(Vector delta) => Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
         Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance;
 
     private void BeginDeckDrag(Button grabbed, int index, Point grip, Point current, TouchDevice? touch = null)
@@ -163,8 +163,8 @@ internal partial class ProductPanel
                 shift = new TranslateTransform();
                 drag.Tiles[i].RenderTransform = shift;
             }
-            SlideDeckValue(shift, TranslateTransform.XProperty, offset.X);
-            SlideDeckValue(shift, TranslateTransform.YProperty, offset.Y);
+            AnimateDragValue(shift, TranslateTransform.XProperty, offset.X);
+            AnimateDragValue(shift, TranslateTransform.YProperty, offset.Y);
         }
     }
 
@@ -196,10 +196,10 @@ internal partial class ProductPanel
         SetDeckSlot(drag, target);
         var moved = slot >= 0 && ReorderDeckDraft(drag.From, target);
         var final = DeckTiles.TranslatePoint(drag.Slots[target].Location, DeckDragOverlay);
-        SlideDeckValue(drag.Position, TranslateTransform.XProperty, final.X);
-        SlideDeckValue(drag.Position, TranslateTransform.YProperty, final.Y);
-        SlideDeckValue(drag.Lift, ScaleTransform.ScaleYProperty, 1);
-        SlideDeckValue(drag.Lift, ScaleTransform.ScaleXProperty, 1, () =>
+        AnimateDragValue(drag.Position, TranslateTransform.XProperty, final.X);
+        AnimateDragValue(drag.Position, TranslateTransform.YProperty, final.Y);
+        AnimateDragValue(drag.Lift, ScaleTransform.ScaleYProperty, 1);
+        AnimateDragValue(drag.Lift, ScaleTransform.ScaleXProperty, 1, () =>
         {
             if (deckDrag != drag) return;
             ClearDeckDrag();
@@ -208,7 +208,7 @@ internal partial class ProductPanel
         });
     }
 
-    private static void SlideDeckValue(Animatable transform, DependencyProperty property, double target, Action? completed = null)
+    private static void AnimateDragValue(Animatable transform, DependencyProperty property, double target, Action? completed = null)
     {
         var current = (double)transform.GetValue(property);
         transform.BeginAnimation(property, null);

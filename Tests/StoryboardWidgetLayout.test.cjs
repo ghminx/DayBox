@@ -115,6 +115,23 @@ test('아래로 늘릴 때 겹치는 카드만 순서대로 밀고 배치 한계
   assert.equal(widgets[1].slots.narrow.y, 12);
 });
 
+test('아래 카드를 위에 끼워 넣으면 겹친 카드만 내려가고 반대 폭은 유지된다', () => {
+  const {width, widgets:input, index, dropY, expectedY} = fixtures.insertAbove;
+  const demo = storyboard(), widgets = structuredClone(input);
+  const layout = demo.widgetLayout(widgets, 'wide', width);
+  const widget = widgets[index], key = widget.key, start = layout.get(key);
+  const current = {...start, y:dropY};
+  const gesture = {widget, key, start, current, layout, edge:'move', band:'wide', cols:6};
+  const preview = demo.widgetGestureSlots(gesture, current);
+  assert.deepEqual(widgets.map(item => preview.get(item.key).y), expectedY);
+  assert.deepEqual(widgets, input);
+  demo.saveWidgetGesture(gesture, widgets);
+  const saved = demo.widgetLayout(widgets, 'wide', width);
+  assert.deepEqual(widgets.map(item => saved.get(item.key).y), expectedY);
+  assert.deepEqual(widgets.map(item => item.slots.narrow), input.map(item => item.slots.narrow));
+  assert.deepEqual(widgets[3], input[3]);
+});
+
 test('추천은 어긋난 이웃을 같은 줄로 모으고 내용이 늘어도 아랫선을 맞춘다', () => {
   const {width, widgets:input, rows, growthRows} = fixtures.recommendation;
   const demo=storyboard(), widgets=structuredClone(input);

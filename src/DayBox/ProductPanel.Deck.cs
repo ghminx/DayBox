@@ -394,7 +394,7 @@ internal partial class ProductPanel
             if (deckDrag is not null || e.LeftButton != MouseButtonState.Pressed || start is not { } origin ||
                 touchStart.HasValue && e.StylusDevice is not null) return;
             var position = e.GetPosition(DeckDragOverlay);
-            if (!PassedDeckDragThreshold(position - origin.Pointer)) return;
+            if (!PassedDragThreshold(position - origin.Pointer)) return;
             start = null;
             e.Handled = true;
             tile.ReleaseMouseCapture();
@@ -408,7 +408,7 @@ internal partial class ProductPanel
         {
             if (deckDrag is not null || touchStart is not { } touch || touch.Device != e.TouchDevice) return;
             var position = e.GetTouchPoint(DeckDragOverlay).Position;
-            if (!PassedDeckDragThreshold(position - touch.Pointer)) return;
+            if (!PassedDragThreshold(position - touch.Pointer)) return;
             touchStart = null;
             start = null;
             e.Handled = true;

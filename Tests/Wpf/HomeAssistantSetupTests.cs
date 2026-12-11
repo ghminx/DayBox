@@ -16,14 +16,28 @@ internal static class HomeAssistantSetupTests
                 foreach (var name in File.ReadLines(Path.Combine(folder, "machines"))) Console.WriteLine(name);
                 break;
             case ["showvminfo", FixtureId, "--machinereadable"]:
-                var state = File.Exists(Path.Combine(folder, "running")) ? "running" : "saved";
+                var state = File.Exists(Path.Combine(folder, "running")) ? "running" :
+                    File.Exists(Path.Combine(folder, "discarded")) || File.Exists(Path.Combine(folder, "powered-off")) ? "poweroff" :
+                    File.Exists(Path.Combine(folder, "damaged")) ? "aborted-saved" : "saved";
                 Console.WriteLine($"VMState=\"{state}\"");
+                Console.WriteLine($"VMStateChangeTime=\"{(File.Exists(Path.Combine(folder, "changed")) ? "changed" : "original")}\"");
+                Console.WriteLine($"LogFldr=\"{folder}\"");
                 break;
             case ["startvm", FixtureId, "--type", "headless"]:
+                if (File.Exists(Path.Combine(folder, "failed")) && !File.Exists(Path.Combine(folder, "discarded")))
+                {
+                    if (File.Exists(Path.Combine(folder, "damaged")) && !File.Exists(Path.Combine(folder, "stale")))
+                        File.WriteAllText(Path.Combine(folder, "VBox.log"), "The saved state file is invalid (VERR_SSM_INTEGRITY_FOOTER).");
+                    Environment.ExitCode = 1;
+                    break;
+                }
                 File.WriteAllText(Path.Combine(folder, "starting"), Environment.ProcessId.ToString());
                 File.Move(Path.Combine(folder, "starting"), Path.Combine(folder, "started"));
                 if (File.Exists(Path.Combine(folder, "complete-start"))) File.WriteAllText(Path.Combine(folder, "running"), "");
                 else Thread.Sleep(TimeSpan.FromSeconds(20));
+                break;
+            case ["discardstate", FixtureId]:
+                File.WriteAllText(Path.Combine(folder, "discarded"), "");
                 break;
             default:
                 throw new InvalidOperationException("예상과 다른 가상 머신 명령");
@@ -92,8 +106,32 @@ internal static class HomeAssistantSetupTests
             File.Delete(marker);
             await StartRegistered();
             Check(!File.Exists(marker), "실행 중인 가상 머신 중복 시작 제외");
+            File.Delete(Path.Combine(profile.FullName, "running"));
+            File.WriteAllText(Path.Combine(profile.FullName, "powered-off"), "");
+            var off = (await Discover()).Item1;
+            await (Task)start.Invoke(null, [off, CancellationToken.None])!;
+            Check(File.Exists(marker) && !File.Exists(Path.Combine(profile.FullName, "discarded")), "꺼진 VM은 저장 상태 변경 없이 시작함");
+            File.Delete(marker);
+            File.Delete(Path.Combine(profile.FullName, "powered-off"));
+            File.Delete(Path.Combine(profile.FullName, "running"));
+            File.WriteAllText(Path.Combine(profile.FullName, "damaged"), "");
+            File.WriteAllText(Path.Combine(profile.FullName, "failed"), "");
+            var recovery = await FailedStart();
+            Check(recovery.GetType().Name == "HomeAssistantSavedStateException" &&
+                !File.Exists(Path.Combine(profile.FullName, "discarded")), "새 손상 로그로 진단하되 아직 저장 상태는 유지함");
+            var coldBoot = setup.GetMethod("ColdBootAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+            File.WriteAllText(Path.Combine(profile.FullName, "changed"), "");
+            Check(!await (Task<bool>)coldBoot.Invoke(null, [recovery, CancellationToken.None])! &&
+                !File.Exists(Path.Combine(profile.FullName, "discarded")), "확인 이후 상태가 바뀌었으면 해제하지 않음");
+            File.Delete(Path.Combine(profile.FullName, "changed"));
+            File.WriteAllText(Path.Combine(profile.FullName, "stale"), "");
+            File.SetLastWriteTimeUtc(Path.Combine(profile.FullName, "VBox.log"), DateTime.UtcNow.AddMinutes(-5));
+            Check((await FailedStart()).GetType() == typeof(IOException), "이전 손상 로그로 이번 시작 실패를 판정하지 않음");
+            Check(await (Task<bool>)coldBoot.Invoke(null, [recovery, CancellationToken.None])! && File.Exists(marker) &&
+                File.Exists(Path.Combine(profile.FullName, "discarded")), "승인한 저장 상태 해제 후 처음부터 부팅");
             Console.WriteLine("PASS Home Assistant 가상 머신 0·1·여러 대 판별과 시작 명령 취소");
             Console.WriteLine("PASS Home Assistant 자동 시작과 미등록·여러 대·이미 실행 중일 때 제외");
+            Console.WriteLine("PASS Home Assistant 저장 상태 손상 확인, 오래된 로그 제외, 상태 변경 보호 및 복구 시작");
         }
         finally
         {
@@ -110,6 +148,14 @@ internal static class HomeAssistantSetupTests
         }
 
         Task StartRegistered() => (Task)autoStart.Invoke(null, [executable, CancellationToken.None])!;
+
+        async Task<IOException> FailedStart()
+        {
+            var found = (await Discover()).Item1;
+            try { await (Task)start.Invoke(null, [found, CancellationToken.None])!; }
+            catch (IOException ex) { return ex; }
+            throw new InvalidOperationException("시작 실패가 보고되지 않음");
+        }
     }
 
     private static void CheckTransportPolicy()

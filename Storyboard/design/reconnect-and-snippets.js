@@ -1,8 +1,7 @@
 const connection = document.querySelector('#connection');
-const connectionState = document.querySelector('#connection-state');
-const vmState = document.querySelector('#vm-state');
-const bridgeState = document.querySelector('#bridge-state');
+const connectionTooltip = document.querySelector('#connection-tooltip');
 const retry = document.querySelector('#retry');
+const recoveryDialog = document.querySelector('#recovery-dialog');
 const devices = [...document.querySelectorAll('.device')];
 const results = {
   connected: ['연결됨', '실행 중 · 연결됨', true],
@@ -27,20 +26,57 @@ for (const device of devices) {
 }
 
 retry.onclick = async () => {
-  const scenario = document.querySelector('#scenario').value;
+  let scenario = document.querySelector('#scenario').value;
   retry.disabled = true;
+  connection.dataset.busy = 'true';
   connection.dataset.status = 'checking';
-  connectionState.textContent = 'Home Assistant 확인 중…';
-  vmState.textContent = '확인 중';
-  bridgeState.textContent = '확인 중';
+  connectionTooltip.textContent = 'Home Assistant 확인 중…';
   await new Promise(resolve => setTimeout(resolve, 700));
 
+  if (scenario === 'damaged') {
+    connection.dataset.busy = 'false';
+    connection.dataset.status = 'offline';
+    connectionTooltip.textContent = '저장 상태 손상 · 처음부터 부팅이 필요합니다.';
+    devices.forEach(device => renderDevice(device, false));
+    const confirmed = await new Promise(resolve => {
+      const events = new AbortController();
+      const finish = confirmed => {
+        events.abort();
+        recoveryDialog.close();
+        resolve(confirmed);
+      };
+      recoveryDialog.querySelector('form').addEventListener('submit', event => {
+        event.preventDefault();
+        finish(event.submitter?.value === 'boot');
+      }, { signal:events.signal });
+      recoveryDialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        finish(false);
+      }, { signal:events.signal });
+      recoveryDialog.showModal();
+    });
+    if (!confirmed) {
+      retry.disabled = false;
+      retry.focus();
+      return;
+    }
+  }
+  if (scenario === 'damaged' || scenario === 'stopped') {
+    connection.dataset.busy = 'true';
+    connection.dataset.status = 'checking';
+    connectionTooltip.textContent = 'Home Assistant 부팅 중…';
+    devices.forEach(device => renderDevice(device, false));
+    await new Promise(resolve => setTimeout(resolve, 950));
+    connection.dataset.status = 'connected';
+    connectionTooltip.textContent = '서버 연결됨 · 기기 응답 기다리는 중…';
+    await new Promise(resolve => setTimeout(resolve, 700));
+    scenario = 'connected';
+  }
   const [serverLabel, bridgeLabel, connected] = results[scenario];
-  connection.dataset.status = connected ? scenario : 'offline';
-  connectionState.textContent = serverLabel;
-  vmState.textContent = '실행 중';
-  bridgeState.textContent = bridgeLabel;
+  connection.dataset.status = connected ? 'connected' : 'offline';
+  connectionTooltip.textContent = serverLabel + '\n가상 머신 · 실행 중\n미니빅 브리지 · ' + bridgeLabel;
   devices.forEach(device => renderDevice(device, connected));
+  connection.dataset.busy = 'false';
   retry.disabled = false;
 };
 
@@ -56,7 +92,8 @@ const dialog = document.querySelector('#snippet-dialog');
 const form = document.querySelector('#snippet-form');
 const nameInput = document.querySelector('#snippet-name');
 const textInput = document.querySelector('#snippet-text');
-const deleteButton = document.querySelector('#delete-snippet');
+const snippetMenu = document.querySelector('#snippet-menu');
+const deleteDialog = document.querySelector('#delete-snippet-dialog');
 const snippets = [
   { name: '회귀 테스트', text: '변경한 기능의 회귀 테스트를 진행하고, 시나리오별 결과와 확인하지 못한 범위를 알려줘.' },
   { name: '표 검토 기준', text: '원본과 비교해 표의 수치, 단위, 소수점 자릿수를 확인해줘.\n수정이 필요한 셀과 이유를 알려줘.' },
@@ -70,7 +107,6 @@ function openEditor(snippet = null) {
   document.querySelector('#snippet-dialog-title').textContent = snippet ? '문구 편집' : '문구 추가';
   nameInput.value = snippet?.name ?? '';
   textInput.value = snippet?.text ?? '';
-  deleteButton.hidden = !snippet;
   dialog.showModal();
   nameInput.focus();
 }
@@ -86,14 +122,13 @@ function renderSnippets() {
     list.append(empty);
   }
   for (const snippet of snippets) {
-    const slot = document.createElement('div');
-    slot.className = 'snippet-slot';
-    slot.innerHTML = '<button class="snippet" type="button"></button><button class="control edit-tile" type="button"><svg aria-hidden="true"><use href="#more-icon"/></svg></button>';
-    const [tile, edit] = slot.querySelectorAll('button');
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'snippet';
     tile.textContent = snippet.name;
     tile.setAttribute('aria-label', snippet.name + ' 복사');
     tile.title = snippet.name;
-    edit.setAttribute('aria-label', snippet.name + ' 편집');
+    tile.setAttribute('aria-haspopup', 'menu');
     tile.onclick = async () => {
       clearTimeout(feedbackTimer);
       for (const copied of list.querySelectorAll('[data-copied]')) {
@@ -113,18 +148,43 @@ function renderSnippets() {
         feedback.textContent = '';
       }, 2200);
     };
-    edit.onclick = () => openEditor(snippet);
-    list.append(slot);
+    tile.oncontextmenu = event => {
+      event.preventDefault();
+      selected = snippet;
+      const bounds = tile.getBoundingClientRect();
+      const x = event.clientX || bounds.left;
+      const y = event.clientY || bounds.bottom;
+      if (!snippetMenu.matches(':popover-open')) snippetMenu.showPopover();
+      snippetMenu.style.left = Math.max(0, Math.min(x, innerWidth - snippetMenu.offsetWidth)) + 'px';
+      snippetMenu.style.top = Math.max(0, Math.min(y, innerHeight - snippetMenu.offsetHeight)) + 'px';
+      snippetMenu.firstElementChild.focus();
+    };
+    list.append(tile);
   }
 }
 
 document.querySelector('#add-snippet').onclick = () => openEditor();
 document.querySelector('#cancel-snippet').onclick = () => dialog.close();
-deleteButton.onclick = () => {
-  snippets.splice(snippets.indexOf(selected), 1);
-  dialog.close();
-  renderSnippets();
-  document.querySelector('#add-snippet').focus();
+snippetMenu.onkeydown = event => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  const next = event.target === snippetMenu.firstElementChild ? snippetMenu.lastElementChild : snippetMenu.firstElementChild;
+  next.focus();
+};
+document.querySelector('#edit-snippet').onclick = () => {
+  snippetMenu.hidePopover();
+  openEditor(selected);
+};
+document.querySelector('#delete-snippet').onclick = () => {
+  snippetMenu.hidePopover();
+  document.querySelector('#delete-snippet-label').textContent = '‘' + selected.name + '’ 문구를 삭제할까요?';
+  deleteDialog.showModal();
+};
+deleteDialog.querySelector('form').onsubmit = event => {
+  if (event.submitter?.value === 'delete') {
+    snippets.splice(snippets.indexOf(selected), 1);
+    renderSnippets();
+  }
 };
 form.onsubmit = event => {
   event.preventDefault();

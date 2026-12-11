@@ -263,6 +263,7 @@
                             </Border>
                         </Grid>
                     </ScrollViewer>
+                    <Canvas x:Name="HomeDragOverlay" IsHitTestVisible="False" />
                     <TextBlock x:Name="EmptyHomeWidgets" Text="이 탭에 위젯이 없습니다." HorizontalAlignment="Center"
                                VerticalAlignment="Top" Margin="0,32,0,0" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                     </Grid>

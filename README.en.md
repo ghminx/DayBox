@@ -21,8 +21,6 @@
 2. Choose the installation folder and launch **DayBox** from the final screen or the Start menu. The .NET Desktop Runtime is included. Uninstalling through **Settings → Apps → Installed apps → DayBox** preserves schedules, settings, and backups for this Windows account.
 3. Right-click the **DayBox** icon in the taskbar notification area to show or hide the panel, move and resize it, or exit.
 
-**Already on 1.0.10?** Exit DayBox from the tray and run the latest installer again. It includes the latest fixes. The in-app update ZIP still contains the earlier 1.0.10 build, and DayBox only offers updates with higher version numbers. Reinstalling keeps your schedules and settings. [1.0.10 installer](https://github.com/ghminx/DayBox/releases/download/v1.0.10/DayBox-1.0.10-x64-Setup.exe)
-
 - **Add an event** by clicking a date in Calendar and selecting **일정 추가** (Add event). Events can be all-day or timed and can use a D-Day countdown, a reminder, or monthly recurrence.
 - Monthly events fall on the last day when the selected date is unavailable. An event set for the 31st occurs on February 28 or 29 and on April 30.
 - **Add a widget** from **위젯 추가** (Add widgets) on Home. Drag an edge or corner of its card to resize it.

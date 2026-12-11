@@ -23,8 +23,6 @@ DayBox는 Windows 바탕화면에 붙여 쓰는 패널입니다. **Home**에서 
 
 **설정 → About DayBox → 업데이트 확인**에서 새 버전을 확인할 수 있습니다. **시작할 때 업데이트 확인**을 켜 두면 새 버전이 있을 때 앱을 열면서 안내가 뜹니다. v0.1.0을 사용 중이라면 기존 앱을 종료하고 최신 ZIP을 비어 있는 전용 폴더에 푼 뒤 실행하세요.
 
-**1.0.10을 이미 사용 중이라면** 트레이에서 DayBox를 종료하고 최신 설치 EXE를 다시 실행하세요. 이번 수정본은 설치 EXE에 들어 있으며, 자동 업데이트 ZIP은 앞서 배포한 1.0.10 빌드를 제공합니다. 앱의 업데이트 알림은 더 높은 버전에만 표시됩니다. 다시 설치한 뒤에도 기존 일정과 설정을 사용할 수 있습니다. [1.0.10 설치 파일](https://github.com/ghminx/DayBox/releases/download/v1.0.10/DayBox-1.0.10-x64-Setup.exe)
-
 설치 파일은 코드 서명 없이 배포합니다. 첫 실행 시 SmartScreen 경고가 표시될 수 있으며, Smart App Control이나 조직의 보안 정책에 따라 실행이 차단될 수 있습니다. [SmartScreen 안내](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) · [Smart App Control 안내](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
 다운로드한 파일을 확인하려면 PowerShell에서 `Get-FileHash -LiteralPath '<다운로드한 파일 경로>' -Algorithm SHA256`을 실행하고 릴리스에 표시된 SHA-256과 비교하세요. [릴리스 파일](https://github.com/ghminx/DayBox/releases)

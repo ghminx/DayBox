@@ -14,7 +14,15 @@ namespace DayBox;
 
 internal sealed record HomeAssistantVirtualMachine(string Executable, Guid Id, string Name, string? State)
 {
-    internal bool CanStart => State is "poweroff" or "saved" or "aborted" or "paused";
+    internal bool HasSavedState => State is "saved" or "aborted-saved";
+    internal bool CanStart => HasSavedState || State is "poweroff" or "aborted" or "paused";
+}
+
+internal sealed class HomeAssistantSavedStateException(HomeAssistantVirtualMachine machine, string stateChangedAt)
+    : IOException("Home Assistant 가상 머신의 저장 상태가 손상됐습니다.")
+{
+    internal HomeAssistantVirtualMachine Machine { get; } = machine;
+    internal string StateChangedAt { get; } = stateChangedAt;
 }
 
 internal static class HomeAssistantSetup
@@ -98,28 +106,86 @@ internal static class HomeAssistantSetup
     internal static async Task<string> ReadStateAsync(string executable, Guid id, CancellationToken token)
     {
         var details = await RunAsync(executable, token, "showvminfo", id.ToString(), "--machinereadable");
-        var state = Regex.Match(details, "(?m)^VMState=\"(?<state>[a-z]+)\"\\r?$");
-        return state.Groups["state"].Value;
+        return MachineField(details, "VMState");
     }
 
-    internal static async Task StartAsync(HomeAssistantVirtualMachine machine, CancellationToken token)
+    internal static async Task<bool> StartAsync(HomeAssistantVirtualMachine machine, CancellationToken token)
     {
         await MachineStart.WaitAsync(token);
         try
         {
             var current = machine with { State = await ReadStateAsync(machine.Executable, machine.Id, token) };
-            if (!current.CanStart) return;
+            if (!current.CanStart) return false;
             if (current.State == "paused") await RunAsync(current.Executable, token, "controlvm", current.Id.ToString(), "resume");
-            else await RunAsync(current.Executable, token, "startvm", current.Id.ToString(), "--type", "headless");
+            else
+            {
+                var requestedAt = DateTime.UtcNow;
+                try { await RunAsync(current.Executable, token, "startvm", current.Id.ToString(), "--type", "headless"); }
+                catch (IOException) when (current.HasSavedState && !token.IsCancellationRequested)
+                {
+                    var details = await RunAsync(current.Executable, token, "showvminfo", current.Id.ToString(), "--machinereadable");
+                    var after = current with { State = MachineField(details, "VMState") };
+                    var stateChangedAt = MachineField(details, "VMStateChangeTime");
+                    if (after.HasSavedState && stateChangedAt.Length != 0 &&
+                        HasNewCorruptStateLog(MachineField(details, "LogFldr"), requestedAt))
+                        throw new HomeAssistantSavedStateException(after, stateChangedAt);
+                    throw;
+                }
+            }
+            return true;
         }
         finally { MachineStart.Release(); }
+    }
+
+    internal static async Task<bool> ColdBootAsync(HomeAssistantSavedStateException failedStart, CancellationToken token)
+    {
+        var vm = failedStart.Machine;
+        await MachineStart.WaitAsync(token);
+        try
+        {
+            var details = await RunAsync(vm.Executable, token, "showvminfo", vm.Id.ToString(), "--machinereadable");
+            if (MachineField(details, "VMState") != vm.State ||
+                MachineField(details, "VMStateChangeTime") != failedStart.StateChangedAt)
+                return false;
+            token.ThrowIfCancellationRequested();
+            // 승인한 저장 상태를 해제한 뒤에는 탭을 바꿔도 시작까지 수행
+            await RunAsync(vm.Executable, CancellationToken.None, "discardstate", vm.Id.ToString());
+            await RunAsync(vm.Executable, CancellationToken.None, "startvm", vm.Id.ToString(), "--type", "headless");
+            return true;
+        }
+        finally { MachineStart.Release(); }
+    }
+
+    private static string MachineField(string details, string name) =>
+        Regex.Match(details, $"""(?m)^{name}="([^\r\n]*)"\r?$""").Groups[1].Value;
+
+    private static bool HasNewCorruptStateLog(string directory, DateTime requestedAt)
+    {
+        // VBoxManage가 일반 시작 오류만 반환하는 경우 이번 시작에서 생성된 로그로 손상 여부 확인
+        directory = directory.Replace(@"\\", @"\", StringComparison.Ordinal);
+        if (!Path.IsPathFullyQualified(directory)) return false;
+        var path = Path.Combine(directory, "VBox.log");
+        try
+        {
+            if (File.GetLastWriteTimeUtc(path) < requestedAt) return false;
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            const int logTailLimit = 32 * 1024;
+            file.Seek(Math.Max(0, file.Length - logTailLimit), SeekOrigin.Begin);
+            using var reader = new StreamReader(file);
+            var tail = new char[logTailLimit];
+            var read = reader.ReadBlock(tail, 0, tail.Length);
+            var log = tail.AsSpan(0, read);
+            return log.Contains("The saved state file", StringComparison.Ordinal) &&
+                log.Contains("VERR_SSM_INTEGRITY_FOOTER", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static async Task<string> RunAsync(string executable, CancellationToken token, params string[] arguments)
     {
         token.ThrowIfCancellationRequested();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(arguments[0] is "startvm" or "controlvm" ? 30 : 5));
+        deadline.CancelAfter(TimeSpan.FromSeconds(arguments[0] is "startvm" or "controlvm" or "discardstate" ? 30 : 5));
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("VirtualBox를 실행할 수 없습니다.");

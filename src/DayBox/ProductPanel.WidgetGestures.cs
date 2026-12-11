@@ -5,6 +5,10 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 
 namespace DayBox;
 
@@ -22,6 +26,38 @@ internal partial class ProductPanel
     {
         while (HomeCards.RowDefinitions.Count < rows)
             HomeCards.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WidgetRowHeight) });
+    }
+
+    private static Border CreateWidgetDragGhost(Border card, Point grip, TranslateTransform position)
+    {
+        var size = card.RenderSize;
+        var dpi = VisualTreeHelper.GetDpi(card);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width * dpi.DpiScaleX),
+            (int)Math.Ceiling(size.Height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+            drawing.DrawRectangle(new VisualBrush(card), null, new Rect(size));
+        bitmap.Render(visual);
+        bitmap.Freeze();
+
+        var ghost = new Border
+        {
+            Width = size.Width, Height = size.Height, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1),
+            Child = new Image { Source = bitmap, Margin = new Thickness(-1) },
+            Effect = new DropShadowEffect { Opacity = .34, BlurRadius = 20, ShadowDepth = 5 },
+            RenderTransform = new TransformGroup { Children = { new ScaleTransform(1.025, 1.025, grip.X, grip.Y), position } }
+        };
+        ghost.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
+        return ghost;
+    }
+
+    private static void SlideWidgetTo(UIElement element, int rows)
+    {
+        if (!SystemParameters.ClientAreaAnimation || rows == 0) return;
+        var offset = (element.RenderTransform is TranslateTransform current ? current.Y : 0) + rows * WidgetRowHeight;
+        var shift = new TranslateTransform(0, offset);
+        element.RenderTransform = shift;
+        AnimateDragValue(shift, TranslateTransform.YProperty, 0);
     }
 
     private Grid WidgetHandles(int index, HomeWidget widget, WidgetCell[] slots, bool wide, Border card)
@@ -103,10 +139,15 @@ internal partial class ProductPanel
             controls.Children.Add(handle);
 
             var origin = new Point();
+            var grip = new Point();
             var saved = slots[index];
             var preview = slots;
             var blocked = false;
             Border? guide = null;
+            Border? ghost = null;
+            (int X, int Y)? movedBy = null;
+            var ghostPosition = new TranslateTransform();
+            Rectangle? dropSlot = null;
             var guideLabel = new TextBlock { Margin = new Thickness(7), VerticalAlignment = VerticalAlignment.Top };
             handle.DragStarted += (_, _) =>
             {
@@ -116,18 +157,37 @@ internal partial class ProductPanel
                 preview = slots;
                 origin = Mouse.GetPosition(HomeCards);
                 handle.Focus();
-                guide = new Border { Child = guideLabel, IsHitTestVisible = false, Margin = new Thickness(4),
-                    CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2, 2, 1, 1) };
-                Panel.SetZIndex(guide, 5);
-                PositionWidget(guide, saved);
-                HomeCards.Children.Add(guide);
+                movedBy = null;
+                if (move) grip = Mouse.GetPosition(card);
+                else AddGuide(guideLabel, new Thickness(2, 2, 1, 1));
             };
             handle.DragDelta += (_, _) =>
             {
                 var cursor = Mouse.GetPosition(HomeCards);
+                if (move)
+                {
+                    if (ghost is null)
+                    {
+                        if (!PassedDragThreshold(cursor - origin) || card.ActualWidth <= 0 || card.ActualHeight <= 0) return;
+                        ghost = CreateWidgetDragGhost(card, grip, ghostPosition);
+                        HomeDragOverlay.Children.Add(ghost);
+                        card.Opacity = controls.Opacity = 0;
+                        dropSlot = new Rectangle { RadiusX = 12, RadiusY = 12, StrokeThickness = 1,
+                            StrokeDashArray = new DoubleCollection { 4, 3 } };
+                        var content = new Grid();
+                        content.Children.Add(dropSlot);
+                        content.Children.Add(guideLabel);
+                        AddGuide(content, new Thickness(0));
+                    }
+                    var pointer = Mouse.GetPosition(HomeDragOverlay);
+                    ghostPosition.X = pointer.X - grip.X;
+                    ghostPosition.Y = pointer.Y - grip.Y;
+                }
                 var step = Math.Max(1, HomeCards.ActualWidth / WidgetGrid.Columns(wide));
                 var dx = (int)Math.Round((cursor.X - origin.X) / step);
                 var dy = (int)Math.Round((cursor.Y - origin.Y) / WidgetRowHeight);
+                if (move && movedBy == (dx, dy)) return;
+                movedBy = (dx, dy);
                 TryMove(saved, dx, dy);
             };
             handle.DragCompleted += (_, e) =>
@@ -135,6 +195,17 @@ internal partial class ProductPanel
                 movingWidget = false;
                 if (guide is not null) HomeCards.Children.Remove(guide);
                 guide = null;
+                dropSlot = null;
+                if (ghost is not null)
+                {
+                    HomeDragOverlay.Children.Remove(ghost);
+                    ghost = null;
+                    card.ClearValue(OpacityProperty);
+                    controls.ClearValue(OpacityProperty);
+                    foreach (var widgetCard in renderedWidgetCards)
+                        if (widgetCard.RenderTransform is TranslateTransform)
+                            widgetCard.ClearValue(RenderTransformProperty);
+                }
                 if (!e.Canceled && !blocked && preview[index] != saved)
                     SaveEdit(saved, preview[index], resize: !move);
                 RenderHome();
@@ -162,6 +233,15 @@ internal partial class ProductPanel
                 e.Handled = true;
             };
 
+            void AddGuide(UIElement content, Thickness border)
+            {
+                guide = new Border { Child = content, IsHitTestVisible = false, Margin = new Thickness(4),
+                    CornerRadius = new CornerRadius(12), BorderThickness = border };
+                Panel.SetZIndex(guide, 5);
+                PositionWidget(guide, saved);
+                HomeCards.Children.Add(guide);
+            }
+
             bool TryMove(WidgetCell start, int dx, int dy)
             {
                 var next = WidgetGrid.Transform(start, wide, widget.Kind, x, y, dx, dy, WidgetAreaWidth);
@@ -171,7 +251,8 @@ internal partial class ProductPanel
                 var tooShort = widget.Kind == HomeWidgetKind.Audio && !next.AutoHeight && next.Width != start.Width &&
                     next.Height < WidgetGrid.ManualRows(widget.Kind, slotWidth - 8);
                 var positions = tooShort || !WidgetGrid.Fits(next, widget.Kind, wide) ? null :
-                    WidgetGrid.PreviewEdit(slots, index, next, pushDown: y > 0 && next.Height > start.Height);
+                    WidgetGrid.PreviewEdit(slots, index, next, resize: !move);
+                if (positions is not null) next = positions[index];
                 blocked = positions is null;
                 frame.SetResourceReference(Border.BorderBrushProperty, blocked ? "ErrorBrush" : "FocusBrush");
                 if (guide is not null)
@@ -179,6 +260,13 @@ internal partial class ProductPanel
                     EnsureWidgetRows(Math.Min(WidgetGrid.MaxRows, next.Y + next.Height));
                     PositionWidget(guide, next);
                     guide.SetResourceReference(Border.BorderBrushProperty, blocked ? "ErrorBrush" : "FocusBrush");
+                    if (dropSlot is not null)
+                    {
+                        guide.Height = measurement?.Height ?? double.NaN;
+                        guide.VerticalAlignment = next.AutoHeight ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+                        dropSlot.SetResourceReference(Shape.StrokeProperty, blocked ? "ErrorBrush" : "FocusBrush");
+                        dropSlot.SetResourceReference(Shape.FillProperty, blocked ? "CardBrush" : "SelectionBrush");
+                    }
                     guideLabel.SetResourceReference(TextBlock.ForegroundProperty, blocked ? "ErrorBrush" : "TextBrush");
                     guideLabel.Text = tooShort ? "최소 높이 필요" : blocked ? "놓을 수 없는 위치" :
                         !move && (dx != 0 && next.Width == WidgetGrid.MinimumSpan(widget.Kind, WidgetGrid.Columns(wide), WidgetAreaWidth) ||
@@ -192,6 +280,12 @@ internal partial class ProductPanel
                     if (positions[position] == preview[position]) continue;
                     PositionWidget(renderedWidgetCards[position], positions[position]);
                     PositionWidget(overlays[position], positions[position]);
+                    if (ghost is not null && position != index)
+                    {
+                        var rows = preview[position].Y - positions[position].Y;
+                        SlideWidgetTo(renderedWidgetCards[position], rows);
+                        SlideWidgetTo(overlays[position], rows);
+                    }
                 }
                 preview = positions;
                 card.Height = controls.Height = measurement?.Height ?? double.NaN;
