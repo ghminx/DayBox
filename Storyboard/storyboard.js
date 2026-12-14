@@ -524,7 +524,7 @@ function defaults() {
   return {
     events:demoEvents.map(([id,date,title,time,notes,color])=>({id,date,title,time,notes,color,...(id==="e8"?{showDDay:true,reminder:3}:{})})),
     deck:demoDeck.map(([id,name,kind,icon,color,target,favorite,missing])=>({id,name,kind,icon,color,target,favorite,missing:!!missing})),
-    prefs:{theme:"system",opacity:100,bg:null,dateColor:null,textColor:null,font:"nanumsquare",dateSize:14,textSize:12,gap:4,weekStart:0,weeks:5,pastWeeks:1,today:true,weekend:true,view:"rolling",cols:0,homeWidgets:homeWidgets()},
+    prefs:{theme:"system",opacity:100,bg:null,dateColor:null,textColor:null,font:"nanumsquare",dateSize:14,textSize:12,gap:4,weekStart:0,weeks:5,pastWeeks:1,today:true,weekend:true,showHolidays:true,view:"rolling",cols:0,homeWidgets:homeWidgets()},
     pages:[], layout:null, backup:null
   };
 }
@@ -537,6 +537,7 @@ function normalizePrefs(prefs) {
       if (settings[key] === oldDefault) settings[key] = null;
     }
   }
+  settings.showHolidays ??= true;
   if (settings.font === "paperlogy") settings.font = "nanumsquare";
   if (settings.homeWidgets === undefined && widgets && Array.isArray(widgetOrder)) {
     const order = [...new Set(widgetOrder.map(key=>key==="usage"?"ai":key))];
@@ -1121,12 +1122,21 @@ function alertPreview(form,date) {
   return new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",hour:"numeric",minute:"2-digit",hourCycle:"h23",timeZone:"UTC"}).format(stamp);
 }
 
+const calendarHolidayExamples = {
+  "2026-12-25":"성탄절", "2027-01-01":"신정", "2027-02-06":"설날 연휴", "2027-02-07":"설날",
+  "2027-02-08":"설날 연휴", "2027-02-09":"대체공휴일", "2027-09-14":"추석 연휴", "2027-09-15":"추석",
+  "2027-09-16":"추석 연휴"
+};
+
 function renderCalendarGrid(p,{start,count,month},preview=false) {
   let row=0;
   const cells = Array.from({length:count},(_,index)=>{
     const date = plusDays(start,index);
     const key = keyDate(date);
     const entries = eventsFor(key);
+    const holiday = p.showHolidays !== false ? calendarHolidayExamples[key] : null;
+    const heading = `<span class="cal-day-heading"><span class="day-num">${date.getDate()}</span>${holiday ?
+      `<span class="cal-holiday" title="${holiday}">${holiday}</span>` : ""}</span>`;
     const column=index%7+1;
     if(column===1)row++;
     let boundary="";
@@ -1144,12 +1154,12 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
     if(preview){
       const first=entries[0];
       return `${boundary}<div class="cal-cell ${classes}" ${cell}>
-        <span class="day-num" title="${dateLabel(key)}">${date.getDate()}</span>
+        ${heading}
         ${first ? `<span class="cal-event" style="--event:${color(first.color)}" title="${esc(first.title)}">${esc(first.title)}</span><span class="cal-count">${entries.length}건</span>` : ""}
       </div>`;
     }
-    return `${boundary}<button type="button" class="cal-cell ${classes}" ${cell} data-action="day-list" data-date="${key}" aria-label="${dateLabel(key)} 일정 ${entries.length}건" aria-haspopup="dialog">
-      <span class="day-num">${date.getDate()}</span>
+    return `${boundary}<button type="button" class="cal-cell ${classes}" ${cell} data-action="day-list" data-date="${key}" aria-label="${dateLabel(key)}${holiday ? ` ${holiday}` : ""} 일정 ${entries.length}건" aria-haspopup="dialog">
+      ${heading}
       ${entries.slice(0,2).map(event=>`<span class="cal-event${calendarSearchMatch===event.id && key===selectedDay ? " search-match" : ""}" style="--event:${color(event.color)}" data-id="${esc(event.id)}">${calendarEventLabel(event)}</span>`).join("")}
       ${entries.length>2 ? `<span class="cal-more">외 ${entries.length-2}건</span>` : ""}
       ${entries.length ? `<span class="cal-more cal-count">${entries.length}건</span>` : ""}
@@ -1326,7 +1336,7 @@ function renderSettings() {
           ${settingsChoice("font","글꼴",{nanumsquare:"나눔스퀘어",system:"시스템 고딕",serif:"명조",mono:"고정폭"},prefs.font,"editor")}
           ${field("셀 간격",`<input name="gap" type="number" min="0" max="9" value="${prefs.gap}">`)}
           ${settingsChoice("weekStart","시작 요일",{"0":"일요일","1":"월요일"},prefs.weekStart,"calendar")}
-          <div class="fields">${check("오늘 강조","today",prefs.today)}${check("주말 강조","weekend",prefs.weekend)}</div>
+          <div class="fields">${check("오늘 강조","today",prefs.today)}${check("주말 강조","weekend",prefs.weekend)}${check("한국 공휴일 표시","showHolidays",prefs.showHolidays !== false)}</div>
         </div>
         <div class="calendar-range-settings">
           <h3>이어 보기 범위</h3>
@@ -3053,7 +3063,8 @@ function validPrefs(p) {
   const bounds={opacity:[35,100],dateSize:[9,24],textSize:[9,22],gap:[0,9],weekStart:[0,1],weeks:[3,6],pastWeeks:[0,2],cols:[0,6]};
   return Object.entries(bounds).every(([key,[a,b]])=>Number.isInteger(p[key])&&p[key]>=a&&p[key]<=b)
     && ["nanumsquare","system","serif","mono"].includes(p.font) && ["rolling","month"].includes(p.view)
-    && validWidgets(p.homeWidgets) && (p.wolTargets===undefined || validWolTargets(p.wolTargets));
+    && typeof p.showHolidays==="boolean" && validWidgets(p.homeWidgets)
+    && (p.wolTargets===undefined || validWolTargets(p.wolTargets));
 }
 function validWolTargets(targets) {
   return Array.isArray(targets) && targets.length<=32 &&

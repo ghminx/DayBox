@@ -113,6 +113,7 @@ internal sealed record CalendarOptions
     public string CellColor { get; init; } = DefaultCellColor;
     public bool HighlightToday { get; init; } = true;
     public bool HighlightWeekend { get; init; } = true;
+    public bool ShowKoreanHolidays { get; init; } = true;
 
     internal static bool IsColor(string? value)
     {

@@ -189,6 +189,8 @@ progress::-moz-progress-bar{background:var(--meter,#ac97ff);border-radius:999px}
 .cal-cell .day-num{align-self:start;min-width:24px;min-height:20px;border-radius:5px;color:var(--cal-date,#f7f1ff);background:transparent;border:0;padding:1px 4px;font-size:var(--date-size,11px);font-weight:780}
 .calendar-page .cal-cell:hover{border-color:var(--focus)}
 .calendar-page .day-num{display:grid;place-items:center}
+.cal-day-heading{display:flex;align-items:baseline;gap:2px;min-width:0}
+.cal-holiday{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--rose);font-size:10px}
 .cal-event,.cal-more{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;border:0;text-align:left;border-radius:4px;background:#c19fff18;color:var(--cal-text,#f7f1ff);font-size:var(--event-size);padding:2px 4px}
 .cal-event{border-left:2px solid var(--event,#b09eff)}
 .cal-more{background:transparent;color:#d9caff;font-size:9.5px}
@@ -337,6 +339,8 @@ input[type=color]::-moz-color-swatch{border:1px solid var(--outline);border-radi
   .clock{font-size:25px}
   .cal-week strong{display:none}
   .cal-week b,.cal-count{display:inline}
+  .cal-day-heading:has(.cal-holiday){flex-direction:column;gap:0}
+  .cal-holiday{white-space:normal;overflow-wrap:anywhere;line-height:1.05;font-size:9px}
   .cal-event,.cal-more:not(.cal-count){display:none}
   .cal-cell{min-height:44px;padding:2px 3px}
   .cal-more{font-size:9px}

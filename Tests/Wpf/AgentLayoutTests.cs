@@ -39,6 +39,7 @@ internal static class AgentLayoutTests
             var database = Path.Combine(profile.FullName, "daybox.db");
             CheckStartupUpdateDialog(application, database);
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
+            CheckCalendarHolidays(Path.Combine(profile.FullName, "holidays.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckSnippetLayout(Path.Combine(profile.FullName, "snippets.db"));
             CheckWidgetInsertion(Path.Combine(profile.FullName, "widget-insertion.db"));
@@ -696,6 +697,47 @@ internal static class AgentLayoutTests
             Check(details.Contains("가상 머신") && details.Contains("미니빅 브리지"), "상세 확인은 툴팁에서 제공함");
             return details.Split('\n')[0];
         }
+    }
+
+    private static void CheckCalendarHolidays(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var panel = Create("ProductPanel", store);
+        var options = Field(panel, "options").GetValue(panel)!;
+        var holiday = new DateTime(2027, 2, 9);
+        var days = (Grid)Field(panel, "Days").GetValue(panel)!;
+        var holidayLookup = TypeOf("KoreanPublicHolidays").GetMethod("NameOn", Members)!;
+        Check((string?)holidayLookup.Invoke(null, [new DateTime(2026, 2, 17)]) == "설날" &&
+            (string?)holidayLookup.Invoke(null, [new DateTime(2027, 9, 15)]) == "추석" &&
+            holidayLookup.Invoke(null, [new DateTime(2028, 1, 1)]) is null, "공휴일 데이터와 제공 연도 확인");
+
+        Field(panel, "anchor").SetValue(panel, holiday);
+        foreach (var monthView in new[] { false, true })
+        {
+            options.GetType().GetProperty("MonthView")!.SetValue(options, monthView);
+            Call(panel, "RenderCalendar");
+            var cell = days.Children.OfType<Button>().Single(button => Equals(button.Tag, holiday));
+            Check(AutomationProperties.GetName(cell).Contains("대체공휴일 일정 0건") &&
+                ((StackPanel)cell.Content).Children[0] is DockPanel heading &&
+                heading.Children.OfType<TextBlock>().Any(text => text.Text == "대체공휴일"), "날짜 머리말만 공휴일 표시");
+        }
+
+        Field(panel, "compact").SetValue(panel, true);
+        Call(panel, "RenderCalendar");
+        var narrow = days.Children.OfType<Button>().Single(button => Equals(button.Tag, holiday));
+        var narrowHeading = (DockPanel)((StackPanel)narrow.Content).Children[0];
+        Check(DockPanel.GetDock(narrowHeading.Children[0]) == Dock.Top, "좁은 달력에서 날짜 아래에 공휴일 표시");
+
+        var setting = options.GetType().GetProperty("ShowKoreanHolidays")!;
+        setting.SetValue(options, false);
+        Call(store, "SaveOptions", options);
+        var saved = Call(store, "ReadOptions")!;
+        Check(setting.GetValue(saved) is false, "공휴일 표시 끄기 저장");
+        Field(panel, "options").SetValue(panel, saved);
+        Call(panel, "RenderCalendar");
+        var disabled = days.Children.OfType<Button>().Single(button => Equals(button.Tag, holiday));
+        Check(AutomationProperties.GetName(disabled) == "2027-02-09 일정 0건", "끄면 날짜에 공휴일 이름 생략");
+        Console.WriteLine("PASS WPF 공휴일 날짜 칸 표시, 이어 보기·월간 보기, 일정 건수 분리와 설정 저장");
     }
 
     private static void CheckAgendaLayout(string database)

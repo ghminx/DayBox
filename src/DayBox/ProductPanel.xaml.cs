@@ -140,14 +140,17 @@ internal partial class ProductPanel : UserControl
         CalendarDialogs.BuildDateGrid(Days, first, end, !options.MonthView, options.Gap, day =>
         {
             var dayItems = items.Where(item => item.Overlaps(day)).ToList();
+            var holiday = options.ShowKoreanHolidays ? KoreanPublicHolidays.NameOn(day) : null;
             var contents = new StackPanel { IsHitTestVisible = false };
-            contents.Children.Add(new TextBlock
+            contents.Children.Add(CalendarDialogs.DateHeading(new TextBlock
             {
                 Text = day.Day.ToString(Korean),
                 FontFamily = useDefaultFont ? App.UiSemiBold : dateFont,
                 FontSize = options.DateSize, FontWeight = FontWeights.SemiBold,
                 Foreground = dateBrush, TextTrimming = TextTrimming.CharacterEllipsis
-            });
+            }, holiday, compact));
+            var tooltip = dayItems.Select(item => Describe(item, day));
+            if (holiday is not null) tooltip = tooltip.Prepend(holiday);
             var button = new Button
             {
                 Tag = day, Content = contents, ClipToBounds = true, Padding = new Thickness(compact ? 2 : 6, 3, 2, 2),
@@ -156,9 +159,10 @@ internal partial class ProductPanel : UserControl
                 Background = options.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
                     ? calendarWeekendFill : calendarDayFill,
                 Opacity = options.MonthView && day.Month != anchor.Month ? 0.65 : 1,
-                ToolTip = dayItems.Count == 0 ? null : string.Join(Environment.NewLine, dayItems.Select(item => Describe(item, day)))
+                ToolTip = dayItems.Count == 0 && holiday is null ? null : string.Join(Environment.NewLine, tooltip)
             };
-            AutomationProperties.SetName(button, $"{day:yyyy-MM-dd} 일정 {dayItems.Count}건");
+            var accessibleDate = holiday is null ? $"{day:yyyy-MM-dd}" : $"{day:yyyy-MM-dd} {holiday}";
+            AutomationProperties.SetName(button, $"{accessibleDate} 일정 {dayItems.Count}건");
             button.BorderBrush = options.HighlightToday && day == today ? App.ThemeBrush("SuccessBrush") : NeutralBorder;
             button.Resources["dayBorder"] = button.BorderBrush;
             button.Click += (_, _) =>

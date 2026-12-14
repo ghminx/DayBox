@@ -447,9 +447,11 @@ internal static class CalendarDialogs
         weekRow.Left("시작 요일", start);
         var today = new CheckBox { Content = "오늘 강조", IsChecked = current.HighlightToday };
         var weekend = new CheckBox { Content = "주말 강조", IsChecked = current.HighlightWeekend };
+        var holidays = new CheckBox { Content = "한국 공휴일 표시", IsChecked = current.ShowKoreanHolidays };
         var flags = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
         flags.Children.Add(today);
         flags.Children.Add(weekend);
+        flags.Children.Add(holidays);
         Grid.SetColumn(flags, 2);
         weekRow.Container.Children.Add(flags);
         var divider = new Border { Height = 1, Margin = new Thickness(0, 4, 0, 8) };
@@ -511,7 +513,7 @@ internal static class CalendarDialogs
             field.SelectionChanged += (_, _) => RefreshPreview();
         foreach (var field in new[] { panelColor, dateColor, eventColor })
             field.ColorChanged += (_, _) => RefreshPreview();
-        foreach (var field in new[] { today, weekend })
+        foreach (var field in new[] { today, weekend, holidays })
         {
             field.Checked += (_, _) => RefreshPreview();
             field.Unchecked += (_, _) => RefreshPreview();
@@ -553,8 +555,10 @@ internal static class CalendarDialogs
             {
                 var sample = previewEvents.FirstOrDefault(item => item.Overlaps(day))?.Text;
                 var labels = new StackPanel { Margin = new Thickness(4), ClipToBounds = true };
-                AddPreviewLabel(day.Day.ToString(Korean), next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
-                AddPreviewLabel(sample ?? (day == reference ? "예시 일정" : ""), next.EventSize, next.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush");
+                var dateLabel = PreviewLabel(day.Day.ToString(Korean), next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
+                labels.Children.Add(DateHeading(dateLabel, next.ShowKoreanHolidays ? KoreanPublicHolidays.NameOn(day) : null));
+                labels.Children.Add(PreviewLabel(sample ?? (day == reference ? "예시 일정" : ""), next.EventSize,
+                    next.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush"));
                 var inner = new Grid();
                 var fill = new Border { Opacity = opacity.Value / 100, CornerRadius = new CornerRadius(4) };
                 if (next.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
@@ -569,13 +573,13 @@ internal static class CalendarDialogs
                 cell.SetResourceReference(Border.BorderBrushProperty, next.HighlightToday && day == reference ? "SuccessBrush" : "OutlineBrush");
                 return cell;
 
-                void AddPreviewLabel(string value, double size, string color, string themeDefault, string themeKey)
+                TextBlock PreviewLabel(string value, double size, string color, string themeDefault, string themeKey)
                 {
                     var text = new TextBlock { Text = value, FontFamily = font, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis };
                     if (ThemeColor(color, themeDefault) is null)
                         text.SetResourceReference(TextBlock.ForegroundProperty, themeKey);
                     else text.Foreground = ProductPanel.BrushFrom(color);
-                    labels.Children.Add(text);
+                    return text;
                 }
             });
         }
@@ -597,10 +601,29 @@ internal static class CalendarDialogs
                 Weeks = weekCount, PastWeeks = pastCount, Gap = space, Font = (string)fonts.SelectedValue,
                 DateSize = daySize, EventSize = textSize, DateColor = dateColor.Value ?? CalendarOptions.DefaultDateColor,
                 EventColor = eventColor.Value ?? CalendarOptions.DefaultEventColor, CellColor = current.CellColor,
-                HighlightToday = today.IsChecked == true, HighlightWeekend = weekend.IsChecked == true
+                HighlightToday = today.IsChecked == true, HighlightWeekend = weekend.IsChecked == true,
+                ShowKoreanHolidays = holidays.IsChecked == true
             };
             return true;
         }
+    }
+
+    internal static FrameworkElement DateHeading(TextBlock date, string? holiday, bool compact = false)
+    {
+        if (holiday is null) return date;
+        var heading = new DockPanel();
+        var label = new TextBlock
+        {
+            Text = holiday, FontFamily = date.FontFamily, FontSize = compact ? 9 : Math.Clamp(date.FontSize - 2, 9, 12),
+            Margin = compact ? new Thickness(0) : new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = compact ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        DockPanel.SetDock(date, compact ? Dock.Top : Dock.Left);
+        heading.Children.Add(date);
+        heading.Children.Add(label);
+        return heading;
     }
 
     private static string? ThemeColor(string value, string original) =>
