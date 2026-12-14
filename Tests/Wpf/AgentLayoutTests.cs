@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -37,6 +38,7 @@ internal static class AgentLayoutTests
         try
         {
             var database = Path.Combine(profile.FullName, "daybox.db");
+            CheckDesktopTheme(Path.Combine(profile.FullName, "theme.db"));
             CheckStartupUpdateDialog(application, database);
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckCalendarHolidays(Path.Combine(profile.FullName, "holidays.db"));
@@ -699,6 +701,57 @@ internal static class AgentLayoutTests
         }
     }
 
+    private static void CheckDesktopTheme(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var dark = Enum.Parse(TypeOf("DayBoxTheme"), "Dark");
+        Call(store, "SaveTheme", Create("ThemePreference", dark));
+        TypeOf("App").GetMethod("ApplyTheme", Members)!.Invoke(null, [dark]);
+        var panel = (UserControl)Create("ProductPanel", store);
+        Field(panel, "panelVisible").SetValue(panel, false);
+        using var host = new HwndSource(new HwndSourceParameters("DayBox.ThemeTest") { Width = 900, Height = 690 });
+        host.RootVisual = panel;
+        var brand = (TextBlock)Field(panel, "BrandName").GetValue(panel)!;
+        var menu = (Button)Field(panel, "PanelMenuButton").GetValue(panel)!;
+        var strip = (Border)Field(panel, "WeekdayStrip").GetValue(panel)!;
+        panel.UpdateLayout();
+        menu.ApplyTemplate();
+        var frame = (Border)menu.Template.FindName("Frame", menu);
+        CheckColors("시작 다크");
+        Apply("Light");
+        CheckColors("화이트 전환");
+        foreach (var (tab, title) in new[] { ("Home", "HomeHeading"), ("Deck", "DeckTitle"), ("Calendar", "MonthTitle") })
+        {
+            Call(panel, "SelectPanelTab", Enum.Parse(TypeOf("PanelTab"), tab));
+            var heading = (TextBlock)Field(panel, title).GetValue(panel)!;
+            Check(heading.Visibility == Visibility.Visible && BrushColor(heading.Foreground) == BrushColor("TextBrush"),
+                $"{tab} 제목에 화이트 모드 본문색 적용");
+        }
+        Call(panel, "OpenSettings");
+        var settingsTitle = (TextBlock)Field(panel, "SettingsPageTitle").GetValue(panel)!;
+        Check(BrushColor(settingsTitle.Foreground) == BrushColor("TextBrush"), "설정 제목에 화이트 모드 본문색 적용");
+        Apply("Dark");
+        CheckColors("다크 복귀");
+        Console.WriteLine("PASS WPF 바탕화면 호스트의 테마 전환과 Home·Deck·Calendar·설정의 공통 팔레트");
+
+        void Apply(string mode)
+        {
+            Call(store, "SaveTheme", Create("ThemePreference", Enum.Parse(TypeOf("DayBoxTheme"), mode)));
+            Call(panel, "RefreshTheme");
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+
+        void CheckColors(string state)
+        {
+            Check(BrushColor(brand.Foreground) == BrushColor("TextBrush") &&
+                BrushColor(frame.Background) == BrushColor("CardBrush") &&
+                BrushColor(strip.Background) == BrushColor("RaisedBrush"), state);
+        }
+
+        static Color BrushColor(object brush) =>
+            ((SolidColorBrush)(brush is string key ? Application.Current.FindResource(key) : brush)).Color;
+    }
+
     private static void CheckCalendarHolidays(string database)
     {
         using var store = (IDisposable)Create("CalendarStore", database);
@@ -737,7 +790,20 @@ internal static class AgentLayoutTests
         Call(panel, "RenderCalendar");
         var disabled = days.Children.OfType<Button>().Single(button => Equals(button.Tag, holiday));
         Check(AutomationProperties.GetName(disabled) == "2027-02-09 일정 0건", "끄면 날짜에 공휴일 이름 생략");
-        Console.WriteLine("PASS WPF 공휴일 날짜 칸 표시, 이어 보기·월간 보기, 일정 건수 분리와 설정 저장");
+        var saturday = Cell(new DateTime(2027, 2, 13));
+        var sunday = Cell(new DateTime(2027, 2, 14));
+        Check(!Equals(saturday.Background, disabled.Background) && Equals(saturday.Background, sunday.Background) &&
+            !Equals(DateLabel(saturday).Foreground, DateLabel(sunday).Foreground), "주말 칸 배경과 날짜색 구분");
+        saved.GetType().GetProperty("DateColor")!.SetValue(saved, "#123456");
+        Call(panel, "RenderCalendar");
+        Check(DateLabel(Cell(new DateTime(2027, 2, 13))).Foreground.ToString() == "#FF123456", "사용자 날짜색 유지");
+        saved.GetType().GetProperty("HighlightWeekend")!.SetValue(saved, false);
+        Call(panel, "RenderCalendar");
+        Check(Equals(Cell(new DateTime(2027, 2, 13)).Background, Cell(holiday).Background), "주말 강조 끄기");
+        Console.WriteLine("PASS WPF 공휴일 날짜 칸, 일정 건수 분리, 주말 강조와 날짜색 설정");
+
+        Button Cell(DateTime date) => days.Children.OfType<Button>().Single(button => Equals(button.Tag, date));
+        static TextBlock DateLabel(Button cell) => (TextBlock)((StackPanel)cell.Content).Children[0];
     }
 
     private static void CheckAgendaLayout(string database)

@@ -514,7 +514,7 @@ const demoDeck = [
 const themes = {light:"화이트",dark:"다크",system:"시스템"};
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const themeColors = {
-  light:{bg:"#f3f4f5",dateColor:"#25282c",textColor:"#373c43"},
+  light:{bg:"#f3f2f8",dateColor:"#252438",textColor:"#343344"},
   dark:{bg:"#181a1c",dateColor:"#f1f2f4",textColor:"#e0e3e7"}
 };
 const resolvedTheme = prefs => prefs.theme === "system" ? (systemTheme.matches ? "dark" : "light") : prefs.theme;
@@ -1092,7 +1092,8 @@ function calendarFont(value) {
     value === "serif" ? "'Georgia','Batang',serif" : value === "system" ? "'Malgun Gothic','Segoe UI',sans-serif" : "NanumSquare,'Malgun Gothic','Segoe UI',sans-serif";
 }
 function calendarStyles(p) {
-  return `--cal-text:${displayColor(p,"textColor")};--cal-date:${displayColor(p,"dateColor")};--event-size:${p.textSize}px;--date-size:${p.dateSize}px;--cell-gap:${p.gap}px;--calendar-font:${calendarFont(p.font)}`;
+  const customDate = p.dateColor ? `--custom-cal-date:${displayColor(p,"dateColor")};` : "";
+  return `${customDate}--cal-text:${displayColor(p,"textColor")};--cal-date:${displayColor(p,"dateColor")};--event-size:${p.textSize}px;--date-size:${p.dateSize}px;--cell-gap:${p.gap}px;--calendar-font:${calendarFont(p.font)}`;
 }
 let calendarSearchMatch=null;
 
@@ -1129,6 +1130,7 @@ const calendarHolidayExamples = {
 };
 
 function renderCalendarGrid(p,{start,count,month},preview=false) {
+  const weekendClass = day => p.weekend ? ({0:"sunday",6:"saturday"}[day] || "") : "";
   let row=0;
   const cells = Array.from({length:count},(_,index)=>{
     const date = plusDays(start,index);
@@ -1145,8 +1147,9 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
       row++;
     }
     const cell=`data-day="${key}" style="grid-area:${row}/${column}"`;
+    const weekend = weekendClass(date.getDay());
     const classes = [
-      p.weekend && (date.getDay()===0 || date.getDay()===6) ? "weekend" : "",
+      weekend ? `weekend ${weekend}` : "",
       !preview && key===selectedDay ? "selected" : "",
       p.today && key===demoDate ? "today" : "",
       month !== null && month!==date.getMonth() ? "out-month" : ""
@@ -1165,8 +1168,11 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
       ${entries.length ? `<span class="cal-more cal-count">${entries.length}건</span>` : ""}
     </button>`;
   }).join("");
-  const weeks = days.map((_,index)=>days[(index+p.weekStart)%7]);
-  return `<div class="cal-week">${weeks.map(day=>`<span><strong>${day}</strong><b>${day[0]}</b></span>`).join("")}</div><div class="cal-grid">${cells}</div>`;
+  const weeks = days.map((_,index)=>{
+    const dayIndex = (index+p.weekStart)%7, day = days[dayIndex], weekend = weekendClass(dayIndex);
+    return `<span${weekend ? ` class="${weekend}"` : ""}><strong>${day}</strong><b>${day[0]}</b></span>`;
+  }).join("");
+  return `<div class="cal-week">${weeks}</div><div class="cal-grid">${cells}</div>`;
 }
 function renderCalendar() {
   const dates=calendarDates(), {label,month}=dates, p=state.prefs;

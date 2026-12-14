@@ -21,6 +21,7 @@ internal sealed class App : Application
 {
     internal static FontFamily UiFont => (FontFamily)Current.Resources["DayBoxFont"];
     internal static FontFamily UiSemiBold => (FontFamily)Current.Resources["DayBoxSemiBold"];
+    internal static ResourceDictionary ThemePalette { get; } = new();
     private static bool? usesLightTheme;
 
     internal static Brush ThemeBrush(string key) => (Brush)Current.FindResource(key);
@@ -31,21 +32,25 @@ internal sealed class App : Application
             Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
                 "AppsUseLightTheme", 1) is 1;
         if (usesLightTheme == light) return false;
+        if (usesLightTheme is null) Current.Resources.MergedDictionaries.Add(ThemePalette);
         usesLightTheme = light;
-        Set("PanelBrush", "#F3F4F5", "#181A1C");
-        Set("CalendarEventBrush", "#373C43", "#E0E3E7");
+        Set("PanelBrush", "#F3F2F8", "#181A1C");
+        Set("CalendarEventBrush", "#343344", "#E0E3E7");
+        Set("CalendarWeekendBrush", "#EBE8F5", "#30303D");
+        Set("CalendarSaturdayBrush", "#285487", "#A5D9FA");
+        Set("CalendarSundayBrush", "#A32E44", "#FFAAB7");
         Set("CardBrush", "#FFFFFF", "#232629");
-        Set("RaisedBrush", "#F6F7F8", "#282C30");
-        Set("OutlineBrush", "#D5D9DE", "#3B4148");
-        Set("TextBrush", "#25282C", "#F1F2F4");
-        Set("MutedBrush", "#59616A", "#B2BAC4");
+        Set("RaisedBrush", "#E9E7F1", "#282C30");
+        Set("OutlineBrush", "#CFCCDC", "#3B4148");
+        Set("TextBrush", "#252438", "#F1F2F4");
+        Set("MutedBrush", "#53536A", "#B2BAC4");
         Set("AccentBrush", "#694EAF", "#B7A3F1");
         Set("WidgetSkyBrush", "#23688E", "#A5D9FA");
         Set("WidgetAmberBrush", "#7E5114", "#F4D49F");
         Set("OnAccentBrush", "#FFFFFF", "#211933");
         Set("SelectionBrush", "#EEE8F8", "#362D48");
         Set("TraySelectionBrush", "#EAECEF", "#383C41");
-        Set("FocusBrush", "#8C70D0", "#A890EE");
+        Set("FocusBrush", "#7254B6", "#A890EE");
         Set("SuccessBrush", "#21674F", "#A2DFC8");
         Set("SuccessFill", "#D8F0E5", "#224239");
         Set("ErrorBrush", "#A32E44", "#FFAAB7");
@@ -53,7 +58,7 @@ internal sealed class App : Application
         return true;
 
         void Set(string key, string lightColor, string darkColor) =>
-            Current.Resources[key] = ProductPanel.BrushFrom(light ? lightColor : darkColor);
+            ThemePalette[key] = ProductPanel.BrushFrom(light ? lightColor : darkColor);
     }
 
     [STAThread]

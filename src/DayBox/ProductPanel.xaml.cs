@@ -40,6 +40,8 @@ internal partial class ProductPanel : UserControl
         (state, userTabs) = store.ReadPanelConfiguration();
         panelVisible = state.Visible;
         InitializeComponent();
+        // Application의 테마 변경 알림에서 제외되는 HwndSource 바탕화면 패널에도 팔레트 공유
+        Resources.MergedDictionaries.Add(App.ThemePalette);
         InitializeStickyNotes();
         brightness = new BrightnessController(store);
         Dispatcher.ShutdownStarted += (_, _) => brightness.Dispose();
@@ -120,10 +122,12 @@ internal partial class ProductPanel : UserControl
         Weekdays.Children.Clear();
         for (var index = 0; index < 7; index++)
         {
-            var name = Korean.DateTimeFormat.GetDayName((DayOfWeek)(((int)options.WeekStart + index) % 7));
+            var weekday = (DayOfWeek)(((int)options.WeekStart + index) % 7);
+            var name = Korean.DateTimeFormat.GetDayName(weekday);
             Weekdays.Children.Add(new TextBlock
             {
-                Text = compact ? name[..1] : name, Foreground = App.ThemeBrush("MutedBrush"),
+                Text = compact ? name[..1] : name,
+                Foreground = App.ThemeBrush(CalendarDialogs.WeekendAccent(weekday, options.HighlightWeekend) ?? "MutedBrush"),
                 FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center
             });
         }
@@ -133,21 +137,24 @@ internal partial class ProductPanel : UserControl
         var useDefaultFont = options.Font == CalendarOptions.DefaultFont;
         var dateFont = useDefaultFont ? App.UiFont : new FontFamily(options.Font);
         var dateBrush = CalendarBrush(options.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
+        var useWeekendDateColor = string.Equals(options.DateColor, CalendarOptions.DefaultDateColor, StringComparison.OrdinalIgnoreCase);
         var eventBrush = CalendarBrush(options.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush");
         var opacity = editingLayout ? PanelOpacity.Value / 100 : appearance.BackgroundOpacity / 100.0;
         calendarDayFill = new SolidColorBrush(((SolidColorBrush)CalendarBrush(options.CellColor, CalendarOptions.DefaultCellColor, "CardBrush")).Color) { Opacity = opacity };
-        calendarWeekendFill = new SolidColorBrush(((SolidColorBrush)App.ThemeBrush("RaisedBrush")).Color) { Opacity = opacity };
+        calendarWeekendFill = new SolidColorBrush(((SolidColorBrush)App.ThemeBrush("CalendarWeekendBrush")).Color) { Opacity = opacity };
         CalendarDialogs.BuildDateGrid(Days, first, end, !options.MonthView, options.Gap, day =>
         {
             var dayItems = items.Where(item => item.Overlaps(day)).ToList();
             var holiday = options.ShowKoreanHolidays ? KoreanPublicHolidays.NameOn(day) : null;
+            var weekendAccent = CalendarDialogs.WeekendAccent(day.DayOfWeek, options.HighlightWeekend);
             var contents = new StackPanel { IsHitTestVisible = false };
             contents.Children.Add(CalendarDialogs.DateHeading(new TextBlock
             {
                 Text = day.Day.ToString(Korean),
                 FontFamily = useDefaultFont ? App.UiSemiBold : dateFont,
                 FontSize = options.DateSize, FontWeight = FontWeights.SemiBold,
-                Foreground = dateBrush, TextTrimming = TextTrimming.CharacterEllipsis
+                Foreground = useWeekendDateColor && weekendAccent is not null ? App.ThemeBrush(weekendAccent) : dateBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
             }, holiday, compact));
             var tooltip = dayItems.Select(item => Describe(item, day));
             if (holiday is not null) tooltip = tooltip.Prepend(holiday);
@@ -156,8 +163,7 @@ internal partial class ProductPanel : UserControl
                 Tag = day, Content = contents, ClipToBounds = true, Padding = new Thickness(compact ? 2 : 6, 3, 2, 2),
                 Margin = new Thickness(options.Gap / 2.0),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
-                Background = options.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
-                    ? calendarWeekendFill : calendarDayFill,
+                Background = weekendAccent is null ? calendarDayFill : calendarWeekendFill,
                 Opacity = options.MonthView && day.Month != anchor.Month ? 0.65 : 1,
                 ToolTip = dayItems.Count == 0 && holiday is null ? null : string.Join(Environment.NewLine, tooltip)
             };

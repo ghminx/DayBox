@@ -546,8 +546,12 @@ internal static class CalendarDialogs
                 FontWeight = FontWeights.Bold, Margin = new Thickness(2, 0, 2, 8), TextWrapping = TextWrapping.Wrap });
             var weekdays = new UniformGrid { Columns = 7, Rows = 1, Margin = new Thickness(0, 0, 0, 4) };
             for (var column = 0; column < 7; column++)
-                weekdays.Children.Add(new TextBlock { Text = Korean.DateTimeFormat.GetShortestDayName(first.AddDays(column).DayOfWeek),
-                    HorizontalAlignment = HorizontalAlignment.Center });
+            {
+                var weekday = first.AddDays(column).DayOfWeek;
+                var label = new TextBlock { Text = Korean.DateTimeFormat.GetShortestDayName(weekday), HorizontalAlignment = HorizontalAlignment.Center };
+                label.SetResourceReference(TextBlock.ForegroundProperty, WeekendAccent(weekday, next.HighlightWeekend) ?? "MutedBrush");
+                weekdays.Children.Add(label);
+            }
             previewBody.Children.Add(weekdays);
             var grid = new Grid();
             previewBody.Children.Add(grid);
@@ -555,14 +559,16 @@ internal static class CalendarDialogs
             {
                 var sample = previewEvents.FirstOrDefault(item => item.Overlaps(day))?.Text;
                 var labels = new StackPanel { Margin = new Thickness(4), ClipToBounds = true };
-                var dateLabel = PreviewLabel(day.Day.ToString(Korean), next.DateSize, next.DateColor, CalendarOptions.DefaultDateColor, "TextBrush");
+                var weekendAccent = WeekendAccent(day.DayOfWeek, next.HighlightWeekend);
+                var dateLabel = PreviewLabel(day.Day.ToString(Korean), next.DateSize, next.DateColor,
+                    CalendarOptions.DefaultDateColor, weekendAccent ?? "TextBrush");
                 labels.Children.Add(DateHeading(dateLabel, next.ShowKoreanHolidays ? KoreanPublicHolidays.NameOn(day) : null));
                 labels.Children.Add(PreviewLabel(sample ?? (day == reference ? "예시 일정" : ""), next.EventSize,
                     next.EventColor, CalendarOptions.DefaultEventColor, "CalendarEventBrush"));
                 var inner = new Grid();
                 var fill = new Border { Opacity = opacity.Value / 100, CornerRadius = new CornerRadius(4) };
-                if (next.HighlightWeekend && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-                    fill.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+                if (weekendAccent is not null)
+                    fill.SetResourceReference(Border.BackgroundProperty, "CalendarWeekendBrush");
                 else if (string.Equals(next.CellColor, CalendarOptions.DefaultCellColor, StringComparison.OrdinalIgnoreCase))
                     fill.SetResourceReference(Border.BackgroundProperty, "CardBrush");
                 else fill.Background = ProductPanel.BrushFrom(next.CellColor);
@@ -607,6 +613,13 @@ internal static class CalendarDialogs
             return true;
         }
     }
+
+    internal static string? WeekendAccent(DayOfWeek day, bool highlight) => highlight ? day switch
+    {
+        DayOfWeek.Saturday => "CalendarSaturdayBrush",
+        DayOfWeek.Sunday => "CalendarSundayBrush",
+        _ => null
+    } : null;
 
     internal static FrameworkElement DateHeading(TextBlock date, string? holiday, bool compact = false)
     {

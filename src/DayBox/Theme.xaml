@@ -6,6 +6,9 @@
     <SolidColorBrush x:Key="OutlineBrush" Color="#554B70" />
     <SolidColorBrush x:Key="TextBrush" Color="#F8F4FF" />
     <SolidColorBrush x:Key="CalendarEventBrush" Color="#E0E3E7" />
+    <SolidColorBrush x:Key="CalendarWeekendBrush" Color="#30303D" />
+    <SolidColorBrush x:Key="CalendarSaturdayBrush" Color="#A5D9FA" />
+    <SolidColorBrush x:Key="CalendarSundayBrush" Color="#FFAAB7" />
     <SolidColorBrush x:Key="MutedBrush" Color="#CDC3E4" />
     <SolidColorBrush x:Key="AccentBrush" Color="#9D8AFF" />
     <SolidColorBrush x:Key="WidgetSkyBrush" Color="#A5D9FA" />
