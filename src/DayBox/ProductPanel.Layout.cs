@@ -16,9 +16,10 @@ internal partial class ProductPanel
     private DesktopTile desktop = null!;
     private PanelAppearance appearance = new();
     private bool editingLayout;
+    private string? editingDisplayKey;
     private SolidColorBrush? calendarDayFill;
     private SolidColorBrush? calendarWeekendFill;
-    internal PanelBounds? SavedBounds => appearance.Bounds;
+    internal PanelAppearance SavedAppearance => appearance;
 
     internal void ConnectDesktop(DesktopTile host, PanelAppearance saved)
     {
@@ -34,6 +35,12 @@ internal partial class ProductPanel
     internal void OpenLayoutEditor()
     {
         if (editingLayout) return;
+        try { editingDisplayKey = DesktopTile.ReadDisplayLayout().Key; }
+        catch (Win32Exception ex)
+        {
+            CalendarDialogs.Alert("위치 및 크기 편집", ex.Message);
+            return;
+        }
         LayoutNotice.Text = "";
         PanelOpacity.Value = appearance.BackgroundOpacity;
         SetLayoutEditor(true);
@@ -44,9 +51,10 @@ internal partial class ProductPanel
     {
         try
         {
-            var next = appearance with { Bounds = null };
+            var layout = DesktopTile.ReadDisplayLayout();
+            var next = appearance.WithDisplayPlacement(layout.Key, null);
             var before = desktop.Bounds;
-            desktop.Move(DesktopTile.RestoreBounds(null));
+            desktop.Move(layout.Fit(null));
             if (CalendarDialogs.TrySave(LayoutNotice, () => store.SaveAppearance(next))) appearance = next;
             else
             {
@@ -60,13 +68,14 @@ internal partial class ProductPanel
     internal void RestorePlacement(bool refreshDisplay = false)
     {
         if (editingLayout || !desktop.IsConnected) return;
-        var placement = DesktopTile.RestoreBounds(appearance.Bounds);
+        var placement = DesktopTile.ReadDisplayLayout().Restore(appearance);
         if (refreshDisplay || desktop.Bounds != placement) desktop.Move(placement);
     }
 
     private void SetLayoutEditor(bool enabled)
     {
         editingLayout = enabled;
+        if (!enabled) editingDisplayKey = null;
         if (enabled) TabPicker.IsOpen = false;
         LayoutEditor.Visibility = ResizeHandles.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         PanelNavigation.IsEnabled = !enabled;
@@ -92,9 +101,16 @@ internal partial class ProductPanel
     {
         try
         {
-            var fit = DesktopTile.RestoreBounds(DesktopTile.CaptureBounds(desktop.Bounds));
+            var layout = DesktopTile.ReadDisplayLayout();
+            if (layout.Key != editingDisplayKey)
+            {
+                LayoutNotice.Text = "화면 구성이 변경되었습니다. 취소한 뒤 배치 편집을 다시 열어 주세요.";
+                return;
+            }
+            var fit = layout.Fit(layout.Capture(desktop.Bounds));
             desktop.Move(fit);
-            var next = appearance with { Bounds = DesktopTile.CaptureBounds(fit), BackgroundOpacity = (int)PanelOpacity.Value };
+            var next = appearance.WithDisplayPlacement(layout.Key, layout.Capture(fit)) with
+                { BackgroundOpacity = (int)PanelOpacity.Value };
             if (!CalendarDialogs.TrySave(LayoutNotice, () => store.SaveAppearance(next))) return;
             appearance = next;
             SetLayoutEditor(false);

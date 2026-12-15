@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DayBox · 화면별 위치 복원</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body{max-width:880px;margin:3rem auto;padding:0 1rem}
+  nav,.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+  button{padding:.55rem .8rem;border-radius:8px;border:1px solid var(--outline);background:var(--card);color:var(--text)}
+  button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-ink)}
+  .screens{display:flex;align-items:flex-end;gap:8px;min-height:175px}
+  .screen{flex:1;min-width:0;position:relative;height:125px;padding:8px;border:1px solid var(--outline);border-radius:8px;background:var(--raised)}
+  .screen.portrait{flex:.65;height:170px}
+  .screen button{position:absolute;bottom:8px;left:8px;font-size:.8rem}
+  .panel{position:absolute;right:8px;top:34px;background:var(--accent-ink);color:var(--on-lav);font-weight:700;border-radius:8px;padding:.6rem}
+</style>
+<main>
+  <h1>화면 구성별 DayBox 위치</h1>
+  <nav aria-label="화면 구성">
+    <button data-layout="local" aria-pressed="true">직접 접속 · 3화면</button>
+    <button data-layout="remote-two" aria-pressed="false">원격 · 2화면</button>
+    <button data-layout="remote-one" aria-pressed="false">원격 · 1화면</button>
+  </nav>
+  <div class="screens" id="screens"></div>
+  <div class="actions">
+    <button id="apply" disabled>적용</button>
+    <button id="cancel" disabled>취소</button>
+  </div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script>
+  const configurations = {
+    local: ["왼쪽 화면", "기본 화면", "오른쪽 세로 화면"],
+    "remote-two": ["기본 화면", "오른쪽 화면"],
+    "remote-one": ["기본 화면"]
+  };
+  const saved = {local: 2};
+  let layout = "local", draft = null;
+  const screens = document.getElementById("screens");
+  const apply = document.getElementById("apply");
+  const cancel = document.getElementById("cancel");
+  function render() {
+    const primary = layout === "local" ? 1 : 0;
+    const active = draft ?? saved[layout] ?? primary;
+    screens.innerHTML = configurations[layout].map((name, index) =>
+      `<section class="screen ${layout === "local" && index === 2 ? "portrait" : ""}">
+        ${name}${index === active ? '<span class="panel">DayBox</span>' : ""}
+        <button data-move="${index}">여기로 이동</button>
+      </section>`).join("");
+    apply.disabled = cancel.disabled = draft === null;
+    document.getElementById("status").textContent = draft !== null ? "적용 전 미리보기" :
+      saved[layout] === undefined ? "현재 화면에 임시 표시" : "저장한 위치로 복원";
+    for (const button of document.querySelectorAll("[data-layout]"))
+      button.setAttribute("aria-pressed", button.dataset.layout === layout);
+  }
+  document.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.layout) {
+      layout = button.dataset.layout;
+      draft = null;
+    } else if (button.dataset.move !== undefined) {
+      draft = Number(button.dataset.move);
+    } else if (button === apply && draft !== null) {
+      saved[layout] = draft;
+      draft = null;
+    } else if (button === cancel) {
+      draft = null;
+    }
+    render();
+  });
+  render();
+</script>
+</html>

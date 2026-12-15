@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Forms = System.Windows.Forms;
@@ -29,7 +33,7 @@ internal sealed class DesktopTile : IDisposable
     public bool IsConnected => source is { IsDisposed: false } current && IsWindow(current.Handle) &&
         IsWindow(desktop) && GetParent(current.Handle) == desktop;
 
-    public void Connect(PanelBounds? placement)
+    public void Connect(PanelAppearance appearance)
     {
         if (IsConnected) return;
         Dispose();
@@ -46,7 +50,7 @@ internal sealed class DesktopTile : IDisposable
             throw new InvalidOperationException("바탕화면 아이콘 창을 찾을 수 없습니다.");
 
         desktop = view;
-        var bounds = RestoreBounds(placement);
+        var bounds = ReadDisplayLayout().Restore(appearance);
         var origin = ClientPoint(bounds.Location);
         var parameters = new HwndSourceParameters(name)
         {
@@ -126,12 +130,6 @@ internal sealed class DesktopTile : IDisposable
         return point;
     }
 
-    public static Rectangle RestoreBounds(PanelBounds? placement)
-    {
-        var (monitor, work) = FindPlacementMonitor(placement?.Monitor);
-        return FitPlacement(placement, work, MonitorScale(monitor));
-    }
-
     internal static Rectangle FitPlacement(PanelBounds? placement, Rectangle work, double scale)
     {
         var margin = Pixels(16, scale);
@@ -150,33 +148,77 @@ internal sealed class DesktopTile : IDisposable
             Math.Clamp(y, work.Top, work.Bottom - size.Height), size.Width, size.Height);
     }
 
-    private static (nint Monitor, Rectangle WorkArea) FindPlacementMonitor(string? preferred)
+    internal static DisplayLayout ReadDisplayLayout()
     {
-        (nint Monitor, Rectangle WorkArea)? target = null, fallback = null;
-        // 화면 변경 이벤트 때 캐시된 목록 대신 현재 연결된 모니터를 조회
+        var displays = new List<Display>();
+        var remote = Forms.SystemInformation.TerminalServerSession;
         EnumDisplayMonitors(0, 0, (monitor, _, _, _) =>
         {
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             if (!GetMonitorInfo(monitor, ref info)) return true;
             var work = Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
             if (work.Width <= 0 || work.Height <= 0) return true;
-            var isPrimary = (info.Flags & 1) != 0;
-            if (fallback is null || isPrimary) fallback = (monitor, work);
-            var matches = preferred is null ? isPrimary : string.Equals(MonitorId(info.Device), preferred, StringComparison.OrdinalIgnoreCase);
-            if (!matches) return true;
-            target = (monitor, work);
-            return false;
+            displays.Add(new Display(monitor, info.Device, remote ? info.Device : MonitorId(info.Device),
+                new Point(info.Bounds.Left, info.Bounds.Top), work, (info.Flags & 1) != 0, MonitorScale(monitor)));
+            return true;
         }, 0);
-        return target ?? fallback ?? throw new Win32Exception("현재 연결된 모니터를 찾을 수 없습니다.");
+        if (displays.Count == 0) throw new Win32Exception("현재 연결된 모니터를 찾을 수 없습니다.");
+        return new DisplayLayout(remote, displays);
     }
 
-    public static PanelBounds CaptureBounds(Rectangle bounds)
+    internal sealed record Display(nint Handle, string Device, string Id, Point Origin, Rectangle Work, bool Primary, double Scale);
+
+    internal sealed class DisplayLayout
     {
-        var screen = Forms.Screen.FromRectangle(bounds);
-        var scale = MonitorScale(screen);
-        var work = screen.WorkingArea;
-        return new PanelBounds(MonitorId(screen.DeviceName), (bounds.X - work.X) / scale, (bounds.Y - work.Y) / scale,
-            bounds.Width / scale, bounds.Height / scale);
+        private readonly Display[] displays;
+        private readonly bool remote;
+        internal string Key { get; }
+
+        internal DisplayLayout(bool remote, IEnumerable<Display> displays)
+        {
+            this.remote = remote;
+            this.displays = displays.OrderBy(display => display.Origin.X).ThenBy(display => display.Origin.Y)
+                .ThenBy(display => display.Device, StringComparer.OrdinalIgnoreCase).ToArray();
+            var columns = this.displays.Select(display => display.Origin.X).Distinct().ToArray();
+            var rows = this.displays.Select(display => display.Origin.Y).Distinct().Order().ToArray();
+            // 원격 가상 화면은 재연결 시 장치 이름이 바뀔 수 있어 화면의 상대 배치로 구분
+            var arrangement = this.displays.Select(display => new
+            {
+                Id = remote ? null : display.Id.ToUpperInvariant(),
+                Column = Array.IndexOf(columns, display.Origin.X),
+                Row = Array.IndexOf(rows, display.Origin.Y),
+                display.Primary
+            });
+            Key = (remote ? "rdp:" : "local:") + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(arrangement)));
+        }
+
+        internal Rectangle Restore(PanelAppearance appearance)
+        {
+            if (appearance.DisplayPlacements?.TryGetValue(Key, out var saved) == true)
+                return Fit(saved);
+            return Fit(remote ? null : appearance.Bounds);
+        }
+
+        internal Rectangle Fit(PanelBounds? bounds)
+        {
+            var index = bounds is null ? -1 : Array.FindIndex(displays, display =>
+                string.Equals(display.Id, bounds.Monitor, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Slot(display), bounds.Monitor, StringComparison.Ordinal));
+            var display = index < 0 ? displays.FirstOrDefault(item => item.Primary) ?? displays[0] : displays[index];
+            return FitPlacement(index < 0 ? null : bounds, display.Work, display.Scale);
+        }
+
+        internal PanelBounds Capture(Rectangle bounds)
+        {
+            var rect = new Rect32 { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom };
+            var monitor = MonitorFromRect(ref rect, 2);
+            var display = displays.FirstOrDefault(item => item.Handle == monitor)
+                ?? throw new Win32Exception("화면 구성이 변경되었습니다. 배치 편집을 다시 열어 주세요.");
+            return new PanelBounds(Slot(display), (bounds.X - display.Work.X) / display.Scale, (bounds.Y - display.Work.Y) / display.Scale,
+                bounds.Width / display.Scale, bounds.Height / display.Scale);
+        }
+
+        private string Slot(Display display) => $"slot:{Array.IndexOf(displays, display)}";
     }
 
     public static Size MinimumSize(Forms.Screen screen) => FitSize(screen.WorkingArea, MonitorScale(screen), 0, 0);

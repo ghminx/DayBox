@@ -39,6 +39,7 @@ internal sealed partial class CalendarStore
                 WHERE schema='main' AND type='table' AND name IN ('schedules','settings','deck_entries')
                 """;
             if (!Equals(command.ExecuteScalar(), 3L)) return false;
+            store.ReadAppearance();
             store.ReadPanelConfiguration();
             store.ReadHomeWidgets();
             store.ReadWakeTargets();

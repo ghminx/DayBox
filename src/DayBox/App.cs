@@ -340,7 +340,7 @@ internal sealed class App : Application
             panel.CancelLayout();
             try
             {
-                host.Connect(panel.SavedBounds);
+                host.Connect(panel.SavedAppearance);
                 ApplyVisibility();
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)

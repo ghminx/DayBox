@@ -38,6 +38,7 @@ internal static class AgentLayoutTests
         try
         {
             var database = Path.Combine(profile.FullName, "daybox.db");
+            CheckDesktopDisplayLayouts(Path.Combine(profile.FullName, "display-layouts.db"));
             CheckDesktopTheme(Path.Combine(profile.FullName, "theme.db"));
             CheckStartupUpdateDialog(application, database);
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
@@ -67,6 +68,52 @@ internal static class AgentLayoutTests
 
         System.Drawing.Rectangle Bounds(System.Drawing.Rectangle area, double scale) =>
             (System.Drawing.Rectangle)fit.Invoke(null, [saved, area, scale])!;
+    }
+
+    private static void CheckDesktopDisplayLayouts(string database)
+    {
+        var left = Display("left", -1920, 1920, 1080);
+        var center = Display("center", 0, 1920, 1080, primary: true);
+        var right = Display("right", 1920, 1200, 1920, scale: 1.5);
+        var local = Layout(false, left, center, right);
+        var remote = Layout(true, Display("virtual-primary", 0, 1600, 900, primary: true), Display("virtual-right", 1600, 1600, 900));
+        var reconnected = Layout(true, Display("virtual-new-right", 1366, 1366, 768), Display("virtual-new-primary", 0, 1366, 768, primary: true));
+        var single = Layout(true, Display("virtual-only", 0, 1000, 720, primary: true));
+        Check(Key(remote) == Key(reconnected) && Key(remote) != Key(single), "원격 화면 이름과 해상도 변경 시 같은 배열을 복원하고 화면 개수는 구분");
+        Check(Key(local) == Key(Layout(false, right, left, center)) && Key(local) != Key(Layout(true, left, center, right)),
+            "열거 순서와 무관하게 동일한 구성을 인식하고 직접 접속과 RDP를 구분");
+
+        var legacy = Create("PanelAppearance", Create("PanelBounds", "right", 12d, 10d, 680d, 668d), 100, null);
+        var home = new System.Drawing.Rectangle(1938, 15, 1020, 1002);
+        Check(Restore(local, legacy) == home && Restore(remote, legacy).X < 1600, "기존 배치는 직접 접속의 기존 모니터에서만 사용");
+        var appearance = Save(local, legacy, "slot:2", 12d, 10d, 680d, 668d);
+        appearance = Save(remote, appearance, "slot:1", 40d, 30d, 620d, 500d);
+        using (var store = (IDisposable)Create("CalendarStore", database))
+            Call(store, "SaveAppearance", appearance);
+        using var reopened = (IDisposable)Create("CalendarStore", database);
+        var saved = Call(reopened, "ReadAppearance")!;
+        Check(Restore(single, saved).X == 224 && Restore(local, saved) == home &&
+            Restore(reconnected, saved) == new System.Drawing.Rectangle(1406, 30, 620, 500), "임시 이동 뒤 직접 접속과 원격 저장 위치 복원");
+        var reset = Call(saved, "WithDisplayPlacement", Key(remote), null!)!;
+        Check(Restore(local, reset) == home && Restore(remote, reset).X < 1600, "위치 초기화는 현재 화면 구성에만 적용");
+        Console.WriteLine("PASS WPF 직접 3화면 → 원격 2화면 → 원격 1화면 → 직접 접속 복원, 재시작 및 초기화");
+
+        static object Display(string id, int x, int width, int height, bool primary = false, double scale = 1) =>
+            Create("DesktopTile+Display", IntPtr.Zero, id, id, new System.Drawing.Point(x, 0),
+                new System.Drawing.Rectangle(x, 0, width, height), primary, scale);
+
+        static object Layout(bool remote, params object[] displays)
+        {
+            var typed = Array.CreateInstance(TypeOf("DesktopTile+Display"), displays.Length);
+            Array.Copy(displays, typed, displays.Length);
+            return Create("DesktopTile+DisplayLayout", remote, typed);
+        }
+
+        static string Key(object layout) => (string)layout.GetType().GetProperty("Key", Members)!.GetValue(layout)!;
+        static System.Drawing.Rectangle Restore(object layout, object appearance) =>
+            (System.Drawing.Rectangle)Call(layout, "Restore", appearance)!;
+        static object Save(object layout, object appearance, string slot, double x, double y, double width, double height) =>
+            Call(appearance, "WithDisplayPlacement", Key(layout), Create("PanelBounds", slot, x, y, width, height))!;
     }
 
     private static void CheckStickyNoteLineSpacing()
