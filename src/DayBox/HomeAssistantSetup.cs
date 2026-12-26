@@ -52,7 +52,7 @@ internal static class HomeAssistantSetup
         if (machine?.CanStart == true) await StartAsync(machine, token);
     }
 
-    private static async Task<bool> IsServerAsync(Uri address, CancellationToken token)
+    internal static async Task<bool> IsServerAsync(Uri address, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(2));
@@ -150,6 +150,31 @@ internal static class HomeAssistantSetup
             token.ThrowIfCancellationRequested();
             // 승인한 저장 상태를 해제한 뒤에는 탭을 바꿔도 시작까지 수행
             await RunAsync(vm.Executable, CancellationToken.None, "discardstate", vm.Id.ToString());
+            await RunAsync(vm.Executable, CancellationToken.None, "startvm", vm.Id.ToString(), "--type", "headless");
+            return true;
+        }
+        finally { MachineStart.Release(); }
+    }
+
+    internal static async Task<DateTimeOffset?> RunningSinceAsync(HomeAssistantVirtualMachine vm, CancellationToken token)
+    {
+        var details = await RunAsync(vm.Executable, token, "showvminfo", vm.Id.ToString(), "--machinereadable");
+        return MachineField(details, "VMState") == "running" &&
+            details.Contains("=\"daybox-web,tcp,127.0.0.1,8123,,80\"", StringComparison.Ordinal) &&
+            DateTimeOffset.TryParse(MachineField(details, "VMStateChangeTime"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var since) ? since : null;
+    }
+
+    internal static async Task<bool> RestartAsync(HomeAssistantVirtualMachine vm, DateTimeOffset since, CancellationToken token,
+        Func<Uri, CancellationToken, Task<bool>> checkServer)
+    {
+        await MachineStart.WaitAsync(token);
+        try
+        {
+            if (DateTimeOffset.UtcNow < since.AddMinutes(2) || await checkServer(LocalAddress, token) ||
+                await RunningSinceAsync(vm, token) != since) return false;
+            token.ThrowIfCancellationRequested();
+            // 전원 종료 이후 위젯을 닫아도 다시 켜는 단계까지 진행
+            await RunAsync(vm.Executable, CancellationToken.None, "controlvm", vm.Id.ToString(), "poweroff");
             await RunAsync(vm.Executable, CancellationToken.None, "startvm", vm.Id.ToString(), "--type", "headless");
             return true;
         }

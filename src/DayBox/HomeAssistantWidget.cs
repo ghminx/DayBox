@@ -215,18 +215,18 @@ internal sealed partial class HomeAssistantWidget : Border
             };
             status.Text = "";
             Render();
-            var noResponse = ex is HttpRequestException or OperationCanceledException;
+            var noResponse = ex is HttpRequestException { StatusCode: null } or OperationCanceledException;
             if (noResponse && manual && source.BaseUri.IsLoopback)
             {
                 machineStartNotice = null;
-                await TryRecoverLocalMachineAsync(read.Token);
+                await TryRecoverLocalMachineAsync(source.BaseUri, read.Token);
                 if (read.IsCancellationRequested || client != source) return;
             }
             var booting = noResponse && DateTime.UtcNow < bootingUntil;
             if (noResponse && !booting && bootingUntil != default)
             {
                 bootingUntil = default;
-                machineStartNotice ??= "부팅 후 서버 응답 없음";
+                machineStartNotice ??= "부팅 후 서버 응답 없음 · 새로고침으로 재시작 확인";
             }
             ShowConnectionStatus(booting ? "Home Assistant 부팅 중…" : noResponse ? machineStartNotice ?? summary : summary,
                 booting ? "WidgetAmberBrush" : "ErrorBrush", readDetails ? "" : connectionDetails, booting);
@@ -239,12 +239,36 @@ internal sealed partial class HomeAssistantWidget : Border
         }
     }
 
-    private async Task TryRecoverLocalMachineAsync(CancellationToken token)
+    private async Task TryRecoverLocalMachineAsync(Uri address, CancellationToken token)
     {
         try
         {
             if (HomeAssistantSetup.VirtualBoxExecutable() is not { } executable) return;
             var (machine, _) = await HomeAssistantSetup.FindVirtualMachineAsync(executable, token);
+            if (machine?.State == "running" && address == HomeAssistantSetup.LocalAddress)
+            {
+                if (DateTime.UtcNow < bootingUntil) return;
+                if (await HomeAssistantSetup.RunningSinceAsync(machine, token) is not { } since || token.IsCancellationRequested) return;
+                var deadline = since.UtcDateTime.AddMinutes(2);
+                if (DateTime.UtcNow < deadline)
+                {
+                    bootingUntil = deadline;
+                    return;
+                }
+                machineStartNotice = "서버 응답 없음 · 새로고침으로 재시작 가능";
+                ShowConnectionStatus(machineStartNotice, "ErrorBrush");
+                if (!CalendarDialogs.Confirm("Home Assistant 재시작",
+                    "Home Assistant가 응답하지 않습니다. 가상 머신을 강제로 재시작할까요? 저장하지 않은 작업은 사라질 수 있습니다.",
+                    "재시작", Window.GetWindow(this))) return;
+                ShowConnectionStatus("Home Assistant 재시작 중…", "WidgetAmberBrush", inProgress: true);
+                if (await HomeAssistantSetup.RestartAsync(machine, since, token, HomeAssistantSetup.IsServerAsync))
+                {
+                    machineStartNotice = null;
+                    bootingUntil = DateTime.UtcNow.AddMinutes(2);
+                }
+                else machineStartNotice = "재시작 생략 · 연결 상태 다시 확인 중";
+                return;
+            }
             if (machine?.CanStart != true) return;
             ShowConnectionStatus("Home Assistant 가상 머신 시작 중…", "WidgetAmberBrush", inProgress: true);
             try

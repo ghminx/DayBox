@@ -33,10 +33,16 @@ retry.onclick = async () => {
   connectionTooltip.textContent = 'Home Assistant 확인 중…';
   await new Promise(resolve => setTimeout(resolve, 700));
 
-  if (scenario === 'damaged') {
+  const stalled = scenario === 'stalled';
+  if (stalled || scenario === 'damaged') {
+    for (const [selector, text] of [['h2','Home Assistant 재시작'], ['p','서버가 응답하지 않습니다. 강제로 재시작하면 저장하지 않은 작업이 사라질 수 있습니다.'], ['.primary','재시작']]) {
+      const element = recoveryDialog.querySelector(selector);
+      element.dataset.original ??= element.textContent;
+      element.textContent = stalled ? text : element.dataset.original;
+    }
     connection.dataset.busy = 'false';
     connection.dataset.status = 'offline';
-    connectionTooltip.textContent = '저장 상태 손상 · 처음부터 부팅이 필요합니다.';
+    connectionTooltip.textContent = stalled ? '부팅 후 서버 응답 없음' : '저장 상태 손상 · 처음부터 부팅이 필요합니다.';
     devices.forEach(device => renderDevice(device, false));
     const confirmed = await new Promise(resolve => {
       const events = new AbortController();
@@ -61,7 +67,7 @@ retry.onclick = async () => {
       return;
     }
   }
-  if (scenario === 'damaged' || scenario === 'stopped') {
+  if (stalled || scenario === 'damaged' || scenario === 'stopped') {
     connection.dataset.busy = 'true';
     connection.dataset.status = 'checking';
     connectionTooltip.textContent = 'Home Assistant 부팅 중…';

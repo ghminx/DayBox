@@ -20,8 +20,17 @@ internal static class HomeAssistantSetupTests
                     File.Exists(Path.Combine(folder, "discarded")) || File.Exists(Path.Combine(folder, "powered-off")) ? "poweroff" :
                     File.Exists(Path.Combine(folder, "damaged")) ? "aborted-saved" : "saved";
                 Console.WriteLine($"VMState=\"{state}\"");
-                Console.WriteLine($"VMStateChangeTime=\"{(File.Exists(Path.Combine(folder, "changed")) ? "changed" : "original")}\"");
+                if (state == "running")
+                {
+                    Console.WriteLine("Forwarding(0)=\"daybox-web,tcp,127.0.0.1,8123,,80\"");
+                    Console.WriteLine("VMStateChangeTime=\"2026-01-01T00:00:00.123000000\"");
+                }
+                else Console.WriteLine($"VMStateChangeTime=\"{(File.Exists(Path.Combine(folder, "changed")) ? "changed" : "original")}\"");
                 Console.WriteLine($"LogFldr=\"{folder}\"");
+                break;
+            case ["controlvm", FixtureId, "poweroff"]:
+                File.Delete(Path.Combine(folder, "running"));
+                File.WriteAllText(Path.Combine(folder, "reset"), "");
                 break;
             case ["startvm", FixtureId, "--type", "headless"]:
                 if (File.Exists(Path.Combine(folder, "failed")) && !File.Exists(Path.Combine(folder, "discarded")))
@@ -106,6 +115,23 @@ internal static class HomeAssistantSetupTests
             File.Delete(marker);
             await StartRegistered();
             Check(!File.Exists(marker), "실행 중인 가상 머신 중복 시작 제외");
+            var running = (await Discover()).Item1;
+            var since = await (Task<DateTimeOffset?>)setup.GetMethod("RunningSinceAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [running, CancellationToken.None])!;
+            Check(since == DateTimeOffset.Parse("2026-01-01T00:00:00.123Z"), "가상 머신 부팅 시각 판별");
+            var restart = setup.GetMethod("RestartAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+            Task<bool> Restart(DateTimeOffset started, bool online = false)
+            {
+                Func<Uri, CancellationToken, Task<bool>> probe = (_, _) => Task.FromResult(online);
+                return (Task<bool>)restart.Invoke(null, [running, started, CancellationToken.None, probe])!;
+            }
+            var reset = Path.Combine(profile.FullName, "reset");
+            Check(!await Restart(since!.Value, true), "확인 중 서버 복구 시 재시작 제외");
+            Check(!await Restart(since!.Value.AddSeconds(-5)), "다른 부팅 세션 재시작 제외");
+            Check(!await Restart(DateTimeOffset.UtcNow) && !File.Exists(reset),
+                "부팅 직후 재시작 차단");
+            Check(await Restart(since!.Value) && File.Exists(reset) && File.Exists(marker), "무응답 가상 머신 재시작");
+            File.Delete(marker);
             File.Delete(Path.Combine(profile.FullName, "running"));
             File.WriteAllText(Path.Combine(profile.FullName, "powered-off"), "");
             var off = (await Discover()).Item1;
