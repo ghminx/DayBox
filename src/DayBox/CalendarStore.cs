@@ -58,6 +58,23 @@ internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Star
         return this with { Start = start, End = start + (End - Start) };
     }
 
+    internal Schedule? ShiftOccurrence(Schedule occurrence, int days, bool copy)
+    {
+        if (OccurrenceAt(occurrence.Start) != occurrence) return null;
+        try
+        {
+            var item = copy ? occurrence with { Id = 0, RepeatMonthly = false, RepeatUntil = null } : this;
+            var shifted = item with
+            {
+                Start = item.Start.AddDays(days), End = item.End.AddDays(days),
+                RepeatUntil = item.RepeatUntil?.AddDays(days)
+            };
+            // 월말 보정으로 드롭한 날짜에 회차가 생기지 않는 이동 방지
+            return shifted.IsValidForStorage && shifted.OccurrenceAt(occurrence.Start.AddDays(days)) is not null ? shifted : null;
+        }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
     private int OccurrenceDay(DateTime month) => Math.Min(Start.Day, DateTime.DaysInMonth(month.Year, month.Month));
 
     internal Schedule? NextOccurrence(DateTime from)

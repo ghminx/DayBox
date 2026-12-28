@@ -1340,3 +1340,5 @@ th[aria-sort=descending] .process-sort-arrow{display:inline}
 .event-alert-body{display:grid;gap:4px;padding:8px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;overflow-wrap:anywhere}
 .event-alert-open:hover{background:var(--accent-bg)}
 .event-alert-start{color:var(--panel-muted);font-size:12px}
+.cal-event[draggable]{cursor:grab;user-select:none}
+.cal-cell.cal-drop{outline:2px solid #a58bf4;outline-offset:-2px;background:#a58bf436}

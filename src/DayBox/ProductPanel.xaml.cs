@@ -147,7 +147,7 @@ internal partial class ProductPanel : UserControl
             var dayItems = items.Where(item => item.Overlaps(day)).ToList();
             var holiday = options.ShowKoreanHolidays ? KoreanPublicHolidays.NameOn(day) : null;
             var weekendAccent = CalendarDialogs.WeekendAccent(day.DayOfWeek, options.HighlightWeekend);
-            var contents = new StackPanel { IsHitTestVisible = false };
+            var contents = new StackPanel();
             contents.Children.Add(CalendarDialogs.DateHeading(new TextBlock
             {
                 Text = day.Day.ToString(Korean),
@@ -181,6 +181,7 @@ internal partial class ProductPanel : UserControl
             foreach (var item in dayItems.Take(previewCount))
             {
                 var entry = AddPreview(Describe(item, day), accented: true, countdown: item.DDay(today));
+                EnableScheduleDrag(button, entry, item, day);
                 if (day == selected && item.Id == calendarSearchMatch)
                 {
                     entry.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");

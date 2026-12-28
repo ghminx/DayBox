@@ -8,6 +8,7 @@ try
     BackupFormatTests.UsePatchedSqlite();
     VerifyScheduleReminders(folder);
     VerifyMonthlySchedules(folder);
+    VerifyScheduleDrag(folder);
     TwoNotesSurviveRestart(folder);
     HomeNotesSurviveRestart(folder);
     NoteFormattingSurvivesRestartAndRestore(folder);
@@ -102,6 +103,30 @@ static void HomeAssistantCardsSurviveRestart(string folder)
             first.Parts.SequenceEqual(cards[0].Parts) && second.Parts.SequenceEqual(cards[1].Parts) && third.Parts.SequenceEqual(cards[2].Parts),
             "Home Assistant의 카드 너비·높이·순서·분리 배치가 재실행 후 유지되고 중복 저장은 거부됨");
     }
+}
+
+static void VerifyScheduleDrag(string folder)
+{
+    var path = Path.Combine(folder, "drag.db");
+    var start = new DateTime(2026, 12, 31, 23, 30, 0);
+    var original = new Schedule(1, "회의", false, start, start.AddHours(2), true, ScheduleReminder.TenMinutes);
+    using (var store = new CalendarStore(path))
+    {
+        store.SaveSchedule(original with { Id = 0 });
+        var moved = original.ShiftOccurrence(original, 2, false)!;
+        store.SaveSchedule(moved);
+        store.SaveSchedule(moved.ShiftOccurrence(moved, -3, true)!);
+    }
+    using var reopened = new CalendarStore(path);
+    Check(reopened.FindSchedule(1) == (original with { Start = start.AddDays(2), End = original.End.AddDays(2) }), "연도 경계 일정 이동 및 재실행");
+    Check(reopened.FindSchedule(2) == (original with { Id = 2, Start = start.AddDays(-1), End = original.End.AddDays(-1) }), "복사 시 원본과 시간·알림·D-Day 유지");
+    var series = new Schedule(3, "종일", true, start.Date, start.Date.AddDays(2), RepeatMonthly: true, RepeatUntil: start.Date.AddMonths(4));
+    var later = series.OccurrenceAt(start.Date.AddMonths(1))!;
+    var single = series.ShiftOccurrence(later, 1, true)!;
+    Check(single.Id == 0 && single.Start == later.Start.AddDays(1) && single.End == later.End.AddDays(1) &&
+        !single.RepeatMonthly && single.RepeatUntil is null, "반복 일정 한 회차 종일 복사");
+    Check(series.ShiftOccurrence(later, 1, false)?.RepeatUntil == series.RepeatUntil?.AddDays(1), "반복 종료일 이동");
+    Check(series.ShiftOccurrence(series.OccurrenceAt(start.Date.AddMonths(2))!, -1, false) is null, "월말 반복 불일치 방지");
 }
 
 static void VerifyScheduleReminders(string folder)

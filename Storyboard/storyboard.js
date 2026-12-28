@@ -1163,7 +1163,7 @@ function renderCalendarGrid(p,{start,count,month},preview=false) {
     }
     return `${boundary}<button type="button" class="cal-cell ${classes}" ${cell} data-action="day-list" data-date="${key}" aria-label="${dateLabel(key)}${holiday ? ` ${holiday}` : ""} 일정 ${entries.length}건" aria-haspopup="dialog">
       ${heading}
-      ${entries.slice(0,2).map(event=>`<span class="cal-event${calendarSearchMatch===event.id && key===selectedDay ? " search-match" : ""}" style="--event:${color(event.color)}" data-id="${esc(event.id)}">${calendarEventLabel(event)}</span>`).join("")}
+      ${entries.slice(0,2).map(event=>`<span class="cal-event${calendarSearchMatch===event.id && key===selectedDay ? " search-match" : ""}" style="--event:${color(event.color)}" draggable="true" data-start="${event.date}" data-id="${esc(event.id)}">${calendarEventLabel(event)}</span>`).join("")}
       ${entries.length>2 ? `<span class="cal-more">외 ${entries.length-2}건</span>` : ""}
       ${entries.length ? `<span class="cal-more cal-count">${entries.length}건</span>` : ""}
     </button>`;
@@ -2529,6 +2529,17 @@ function confirmDelete(title,name,remove,back) {
 function saved(message) {
   persist();dialog.close();render();notice(message);
 }
+function shiftedCalendarEvent(source, occurrence, from, to, copy) {
+  const days=(Date.parse(to)-Date.parse(from))/86400000;
+  const shift=date=>keyDate(plusDays(at(date),days));
+  const base=copy ? occurrence : source;
+  const next={...base,date:shift(base.date),endDate:shift(base.endDate||base.date),
+    repeatUntil:!copy && source.repeatUntil ? shift(source.repeatUntil) : null};
+  if(copy) Object.assign(next,{id:id(),repeatMonthly:false});
+  if(next.repeatMonthly && !monthlyDates(next,shift(occurrence.date),shift(occurrence.date)).length)return null;
+  return next;
+}
+
 function saveEvent(message, agendaDate, eventId) {
   const calendarScroll = canvas.querySelector(".calendar-main")?.scrollTop;
   persist();
@@ -2536,7 +2547,7 @@ function saveEvent(message, agendaDate, eventId) {
   const calendar = canvas.querySelector(".calendar-main");
   if (calendar) calendar.scrollTop = calendarScroll ?? 0;
   if (!priorFocus?.isConnected) priorFocus=calendar?.querySelector(".cal-cell.selected");
-  openDay(agendaDate,eventId);
+  if(agendaDate)openDay(agendaDate,eventId);
   notice(message);
 }
 function eventDateTimeField(label,name,type,value="") {
@@ -4260,6 +4271,50 @@ canvas.addEventListener("paste",event=>{
   event.preventDefault();
   document.execCommand("insertText",false,event.clipboardData.getData("text/plain"));
 });
+let draggedEvent=null;
+function clearEventDrop(){
+  canvas.querySelector(".cal-drop")?.classList.remove("cal-drop");
+}
+canvas.addEventListener("dragstart",e=>{
+  const chip=e.target.closest(".cal-event[draggable]");
+  if(!chip)return;
+  const from=chip.closest(".cal-cell").dataset.date;
+  const occurrence=eventsFor(from).find(item=>item.id===chip.dataset.id && item.date===chip.dataset.start);
+  if(!occurrence)return;
+  draggedEvent={from,occurrence};
+  e.dataTransfer.effectAllowed="copyMove";
+  e.dataTransfer.setData("application/x-daybox-event","calendar");
+});
+canvas.addEventListener("dragover",e=>{
+  if(!draggedEvent)return;
+  clearEventDrop();
+  const cell=e.target.closest(".cal-cell[data-date]");
+  if(!cell || cell.dataset.date===draggedEvent.from)return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect=e.ctrlKey?"copy":"move";
+  cell.classList.add("cal-drop");
+});
+canvas.addEventListener("dragleave",e=>{if(!canvas.contains(e.relatedTarget))clearEventDrop();});
+canvas.addEventListener("dragend",()=>{draggedEvent=null;clearEventDrop();});
+canvas.addEventListener("drop",e=>{
+  if(!draggedEvent)return;
+  e.preventDefault();
+  const {from,occurrence}=draggedEvent;
+  draggedEvent=null;
+  clearEventDrop();
+  const to=e.target.closest(".cal-cell[data-date]")?.dataset.date;
+  if(!to || to===from)return;
+  const source=findEvent(occurrence.id);
+  const next=shiftedCalendarEvent(source,occurrence,from,to,e.ctrlKey);
+  if(!next)return notice("이 날짜로는 월간 반복을 유지할 수 없습니다.");
+  if(next.repeatMonthly && !confirm("반복 일정 전체를 이동할까요?"))return;
+  if(e.ctrlKey)state.events.push(next);
+  else state.events[state.events.indexOf(source)]=next;
+  selectedDay=to;
+  calendarSearchMatch=null;
+  saveEvent(e.ctrlKey?"일정을 복사했습니다.":"일정을 이동했습니다.");
+});
+
 canvas.addEventListener("drop",event=>{
   if(event.target.closest("[data-note-body]"))event.preventDefault();
 });

@@ -47,3 +47,26 @@ test('주말 강조는 월요일 시작에서도 토요일·일요일과 해당 
   assert.match(context.enabled, /class="cal-cell weekend sunday[^"]*" data-day="2027-02-07"/);
   assert.doesNotMatch(context.disabled, /saturday|sunday|weekend/);
 });
+
+test('달력의 일정 이동은 기간을 보존하고 Ctrl 복사는 선택한 회차만 생성한다', () => {
+  const context = vm.createContext({
+    document: {getElementById: () => ({})},
+    matchMedia: () => ({matches: false}),
+    dayboxWeather: {create: () => ({})}
+  });
+  vm.runInContext(preamble + `
+    const series={id:'meeting',date:'2026-12-10',endDate:'2026-12-11',repeatMonthly:true,repeatUntil:'2027-02-10',time:'18:00'};
+    const occurrence={...series,date:'2027-01-10',endDate:'2027-01-11'};
+    globalThis.moved=shiftedCalendarEvent(series,occurrence,'2027-01-11','2027-01-13',false);
+    globalThis.copied=shiftedCalendarEvent(series,occurrence,'2027-01-11','2027-01-13',true);
+  })();`, context);
+  assert.equal(context.moved.id,'meeting');
+  assert.equal(context.moved.date,'2026-12-12');
+  assert.equal(context.moved.repeatUntil,'2027-02-12');
+  assert.notEqual(context.copied.id,'meeting');
+  assert.equal(context.copied.date,'2027-01-12');
+  assert.equal(context.copied.endDate,'2027-01-13');
+  assert.equal(context.copied.time,'18:00');
+  assert.equal(context.copied.repeatMonthly,false);
+  assert.equal(context.copied.repeatUntil,null);
+});

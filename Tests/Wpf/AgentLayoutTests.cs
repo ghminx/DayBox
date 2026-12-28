@@ -41,6 +41,7 @@ internal static class AgentLayoutTests
             CheckDesktopDisplayLayouts(Path.Combine(profile.FullName, "display-layouts.db"));
             CheckDesktopTheme(Path.Combine(profile.FullName, "theme.db"));
             CheckStartupUpdateDialog(application, database);
+            CheckScheduleDrop(Path.Combine(profile.FullName, "drag.db"));
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckCalendarHolidays(Path.Combine(profile.FullName, "holidays.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
@@ -797,6 +798,32 @@ internal static class AgentLayoutTests
 
         static Color BrushColor(object brush) =>
             ((SolidColorBrush)(brush is string key ? Application.Current.FindResource(key) : brush)).Color;
+    }
+
+    private static void CheckScheduleDrop(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var panel = Create("ProductPanel", store);
+        var options = Field(panel, "options").GetValue(panel)!;
+        var days = (Grid)Field(panel, "Days").GetValue(panel)!;
+        var day = new DateTime(2027, 2, 10);
+        Field(panel, "anchor").SetValue(panel, day);
+        Call(store, "SaveSchedule", Create("Schedule", 0L, "이동 확인", false, day.AddHours(9), day.AddHours(10),
+            false, Enum.Parse(TypeOf("ScheduleReminder"), "None"), false, null));
+        foreach (var copy in new[] { false, true })
+        {
+            options.GetType().GetProperty("MonthView")!.SetValue(options, copy);
+            Call(panel, "RenderCalendar");
+            var cell = days.Children.OfType<Button>().Single(b => Equals(b.Tag, day));
+            Check(((StackPanel)cell.Content).IsHitTestVisible, "일정 마우스 입력 활성화");
+            Call(panel, "DropSchedule", Call(store, "FindSchedule", 1L)!, day, day.AddDays(1), copy);
+            var original = days.Children.OfType<Button>().Single(b => Equals(b.Tag, day));
+            var target = days.Children.OfType<Button>().Single(b => Equals(b.Tag, day.AddDays(1)));
+            Check(AutomationProperties.GetName(original).Contains(copy ? "일정 1건" : "일정 0건") &&
+                AutomationProperties.GetName(target).Contains("일정 1건"), "이동 및 복사 후 날짜별 일정 표시");
+            day = day.AddDays(1);
+        }
+        Console.WriteLine("PASS 이어 보기 이동 및 월간 보기 복사");
     }
 
     private static void CheckCalendarHolidays(string database)
