@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace DayBox;
 
-internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16, Checklist = 17, Snippets = 18 }
+internal enum HomeWidgetKind { Agenda = 0, Favorites = 1, Clock = 2, Note = 3, PcResources = 4, Agents = 5, Weather = 9, Processes = 10, Brightness = 11, Batteries = 12, Media = 13, Audio = 14, HomeAssistant = 15, WakeOnLan = 16, Checklist = 17, Snippets = 18, Network = 19 }
 internal enum WidgetSize { Small, Medium, Large }
 
 [Flags]
@@ -27,7 +27,30 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantTile[]? DeviceTiles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeAssistantCard[]? DeviceCards = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChecklistItem[]? ChecklistItems = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedSnippet[]? Snippets = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedSnippet[]? Snippets = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NoteTabs? Tabs = null)
+{
+    // 기존 본문과 서식은 첫 탭에 그대로 유지
+    internal NotePage[] Pages() => [new(Tabs?.FirstName ?? "메모 1", NoteText!, NoteFormat), .. Tabs?.More ?? []];
+
+    internal HomeWidget WithPages(NotePage[] pages, int selected) => this with
+    {
+        NoteText = pages[0].Text, NoteFormat = pages[0].Format,
+        Tabs = new(pages[0].Name, pages[1..], selected)
+    };
+}
+
+internal sealed record NotePage(string Name, string Text, StickyNoteFormat? Format = null);
+internal sealed record NoteTabs(string FirstName, NotePage[] More, int Selected)
+{
+    internal bool Valid()
+    {
+        static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 32 && !name.Any(char.IsControl);
+        return ValidName(FirstName) && More is not null && Selected >= 0 && Selected <= More.Length &&
+            More.All(page => page is not null && ValidName(page.Name) && page.Text is not null &&
+                (page.Format is null || page.Format.Fits(page.Text)));
+    }
+}
 
 internal sealed record SavedSnippet(string Name, string Text)
 {
@@ -235,6 +258,7 @@ internal sealed partial class CalendarStore
             if (widget.WideCell is { } wide && !WidgetGrid.Fits(wide, widget.Kind, true) ||
                 widget.NarrowCell is { } narrow && !WidgetGrid.Fits(narrow, widget.Kind, false)) return false;
             if (widget.Size is { } size && !Enum.IsDefined(size)) return false;
+            if (widget.Tabs is { } tabs && (widget.Kind != HomeWidgetKind.Note || !tabs.Valid())) return false;
             if (widget.Snippets is { } snippets && (widget.Kind != HomeWidgetKind.Snippets ||
                 snippets.Length > SavedSnippet.Limit || snippets.Any(item => item is null || !item.IsValid()))) return false;
             if (widget.ChecklistItems is { } items && (widget.Kind != HomeWidgetKind.Checklist ||

@@ -99,6 +99,7 @@ internal partial class ProductPanel
                 HomeWidgetKind.Favorites => HomeFavoritesCard,
                 HomeWidgetKind.Clock => HomeClockCard,
                 HomeWidgetKind.Note => StickyNoteCard(tab?.Id, widget, NoteName(++noteNumber)),
+                HomeWidgetKind.Network => networkWidget ??= new NetworkWidget(),
                 HomeWidgetKind.Checklist => ChecklistCard(tab, widget),
                 HomeWidgetKind.Snippets => SnippetsCard(tab?.Id, widget),
                 HomeWidgetKind.PcResources => CreateResourceCard(widget.ResourceMetrics ?? PcMetric.All),
@@ -229,7 +230,7 @@ internal partial class ProductPanel
         if (card is BrightnessWidget brightnessCard) natural = brightnessCard.PreserveHeight(natural);
         var minimum = widget.Kind switch
         {
-            HomeWidgetKind.Note => 146, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
+            HomeWidgetKind.Network => 172, HomeWidgetKind.Note => 166, HomeWidgetKind.Media => 64, HomeWidgetKind.Clock => 112,
             HomeWidgetKind.Brightness => 176, HomeWidgetKind.Processes => 192, HomeWidgetKind.Checklist => 216,
             HomeWidgetKind.Audio => WidgetGrid.MinimumHeightAtWidth(widget.Kind, width),
             HomeWidgetKind.Agents => agentMinimumMeasuredHeight,
@@ -422,6 +423,7 @@ internal partial class ProductPanel
         HomeWidgetKind.Agenda => "오늘 일정",
         HomeWidgetKind.Favorites => "즐겨찾기",
         HomeWidgetKind.Clock => "시계",
+        HomeWidgetKind.Network => "네트워크",
         HomeWidgetKind.Note => "스티커 메모",
         HomeWidgetKind.Checklist => "체크리스트",
         HomeWidgetKind.Snippets => "자주 쓰는 문구",
@@ -453,7 +455,8 @@ internal partial class ProductPanel
         {
             HomeWidgetKind.Agenda => ("calendar", "오늘 일정과 전체 목록을 확인합니다."),
             HomeWidgetKind.Favorites => ("star", "즐겨찾기에 등록한 Deck 버튼을 실행합니다."),
-            HomeWidgetKind.Note => ("notepad", "이 탭에 메모를 남깁니다."),
+            HomeWidgetKind.Network => ("metrics", "연결 상태, 전송 속도와 게이트웨이 지연시간을 표시합니다."),
+            HomeWidgetKind.Note => ("notepad", "탭을 추가해 여러 메모를 작성합니다."),
             HomeWidgetKind.Snippets => ("notepad", "등록한 문구를 한 번에 복사합니다."),
             HomeWidgetKind.PcResources => ("metrics", "CPU·RAM과 외장 GPU의 사용량을 표시합니다."),
             HomeWidgetKind.Processes => ("metrics", "실행 중인 앱의 CPU·메모리와 프로세스 수를 표시합니다."),

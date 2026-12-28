@@ -53,6 +53,8 @@ internal partial class ProductPanel
         Loaded += (_, _) => UpdateBrightnessWidget();
         Unloaded += (_, _) => brightnessWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateBrightnessWidget();
+        Loaded += (_, _) => UpdateNetworkWidget();
+        LayoutEditor.IsVisibleChanged += (_, _) => UpdateNetworkWidget();
         Loaded += (_, _) => UpdateBatteryWidget();
         Unloaded += (_, _) => batteryWidget?.SetActive(false);
         LayoutEditor.IsVisibleChanged += (_, _) => UpdateBatteryWidget();
@@ -64,6 +66,7 @@ internal partial class ProductPanel
         {
             processWidget?.SetActive(false);
             batteryWidget?.SetActive(false);
+            networkWidget?.SetActive(false);
             homeAssistantWidget?.SetActive(false);
         };
         InitializeDeckAudio();
@@ -102,6 +105,7 @@ internal partial class ProductPanel
         UpdateProcessSampling();
         UpdateBrightnessWidget();
         UpdateBatteryWidget();
+        UpdateNetworkWidget();
         UpdateDeckAudio();
         UpdateMediaWidget();
         UpdateHomeAssistantWidget();

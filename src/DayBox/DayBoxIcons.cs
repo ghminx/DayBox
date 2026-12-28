@@ -92,7 +92,7 @@ internal static class DayBoxIcons
     internal static string WidgetAccent(HomeWidgetKind kind) => kind switch
     {
         HomeWidgetKind.Clock => "WidgetSkyBrush",
-        HomeWidgetKind.Weather or HomeWidgetKind.Batteries => "SuccessBrush",
+        HomeWidgetKind.Network or HomeWidgetKind.Weather or HomeWidgetKind.Batteries => "SuccessBrush",
         HomeWidgetKind.Note or HomeWidgetKind.Brightness => "WidgetAmberBrush",
         _ => "AccentBrush"
     };

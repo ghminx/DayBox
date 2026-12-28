@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DayBox · 메모 탭과 네트워크 시안</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+body{background:var(--ink)}
+main{max-width:1060px;margin:5vh auto;padding:20px}
+header,h2,.line,.tools,.tabs,.brandline,.controls,.legend{display:flex;align-items:center;gap:8px}
+header,.line,.legend{justify-content:space-between}
+header,.controls{flex-wrap:wrap}
+header{margin-bottom:20px}
+.brandline{font-size:21px;font-weight:700}
+small,p,.legend{color:var(--soft);font-size:13px;font-weight:400}
+small{margin-left:6px}
+button,select{background:var(--card);color:var(--text);border:1px solid var(--outline);border-radius:9px;padding:0 10px;height:34px}
+select{cursor:pointer}
+button:hover,select:hover{border-color:var(--lav)}
+button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent-border)}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:auto}
+#pair.slim{max-width:650px}
+article{min-width:0;container-type:inline-size;display:flex;flex-direction:column;border-radius:16px;padding:15px;border:1px solid var(--outline);height:252px;gap:12px}
+#memo{background:linear-gradient(125deg,color-mix(in srgb,var(--warm) 8%,var(--card)),var(--card))}
+#net{background:linear-gradient(125deg,color-mix(in srgb,var(--mint) 7%,var(--card)),var(--card))}
+h2{margin:0;font-size:17px}
+h2 svg{color:var(--warm);background:color-mix(in srgb,currentColor 14%,transparent);padding:5px;width:27px;height:27px;border-radius:8px}
+#net h2 svg{color:var(--mint)}
+.tools button{font-size:20px;width:33px;padding:0}
+.tabs{overflow-x:auto;gap:5px;flex:none;scrollbar-width:thin}
+.tabs button{flex:none;max-width:130px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;height:31px;background:transparent;border-color:transparent;color:var(--soft)}
+.tabs button[aria-selected=true]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent-ink);font-weight:700}
+.tabs button:hover{border-color:var(--outline)}
+#body{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:16px;border-left:3px solid var(--warm);padding:0 10px;outline:none}
+#body:focus{box-shadow:inset 0 0 0 1px var(--warm);border-radius:5px;padding-top:4px}
+#body:empty:before{content:'메모를 작성하세요.';color:var(--soft);pointer-events:none}
+#status{font-size:13px;color:var(--mint);display:flex;align-items:center;gap:6px}
+#status:before{content:'';width:8px;height:8px;background:currentColor;border-radius:50%}
+#net.off #status{color:var(--rose)}
+#net .line{min-height:34px}
+.rates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rate{color:var(--mint);font-size:14px;font-weight:600}
+.rate+.rate{color:var(--lav);border-left:1px solid var(--outline);padding-left:16px}
+.rate b{display:block;font-size:26px;color:var(--text);margin-top:4px}
+.chart{flex:1;min-height:36px;background:color-mix(in srgb,var(--ink) 54%,transparent);border-radius:8px;overflow:hidden;display:grid;place-items:center;color:var(--soft)}
+.chart svg{width:100%;height:100%}
+.legend b{color:var(--text)}
+p{margin:16px 2px;line-height:1.7}
+@container(max-width:320px){.rate b{font-size:21px}.rate+.rate{padding-left:9px}small{margin-left:3px;font-size:11px}.legend{font-size:12px}h2{font-size:15px}.tabs button{padding:0 7px;font-size:13px}#body{font-size:15px}}
+@media(max-width:650px){#pair{grid-template-columns:1fr}main{margin:0;padding:10px}}
+</style>
+<main>
+<header><div class="brandline"><img width="30" src="../assets/daybox-mark.svg" alt="">DayBox <small>위젯 시안</small></div>
+<div class="controls">
+<button id="size" aria-pressed="false">좁게 보기</button>
+<select id="mode" aria-label="예시 연결 상태"><option>유선 연결</option><option>Wi-Fi 연결</option><option>연결 끊김</option></select>
+<button id="theme">화이트 모드</button></div></header>
+<div id="pair">
+<article id="memo">
+<div class="line"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>스티커 메모</h2>
+<div class="tools"><button id="add" title="메모 추가">＋</button><button id="remove" title="현재 메모 삭제">×</button></div></div>
+<div class="tabs" role="tablist" aria-label="메모"></div>
+<div id="body" role="tabpanel" aria-label="메모 본문" contenteditable="plaintext-only"></div>
+</article>
+<article id="net">
+<div class="line"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>네트워크</h2><span id="status"></span></div>
+<div class="rates"><div class="rate">↓ 다운로드<b><span id="down"></span><small>MB/s</small></b></div>
+<div class="rate">↑ 업로드<b><span id="up"></span><small>MB/s</small></b></div></div>
+<div class="chart"></div>
+<div class="legend"><span>최근 60초</span><span>지연시간　<b id="ping"></b></span></div>
+</article>
+</div>
+<p>탭을 눌러 메모 전환 · 두 번 눌러 이름 변경 · 본문 클릭으로 바로 편집<br>메모는 이 화면을 열어둔 동안만 유지됩니다. 네트워크 수치는 예시입니다.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const notes=[
+  {name:'연구',text:'논문 수정 사항\n- 연구 방법에 분석 기준 추가\n- 표 3의 수치와 본문 대조\n- 교수님께 검토본 전달'},
+  {name:'회의',text:'금요일 연구실 회의\n\n발표 순서와 다음 실험 일정 정리'},
+  {name:'개인',text:'주말에 챙길 것\n- 도서관 책 반납\n- 자전거 정비'}];
+let active=0;
+function show(i){
+  active=i;
+  $('#body').textContent=notes[i].text;
+  $('#remove').disabled=notes.length===1;
+  $('.tabs').replaceChildren(...notes.map((note,j)=>{
+    const tab=document.createElement('button');
+    tab.textContent=tab.title=note.name;
+    tab.role='tab';
+    tab.setAttribute('aria-selected',j===i);
+    tab.onclick=()=>{if(active!==j)show(j)};
+    tab.ondblclick=()=>{
+      const name=prompt('메모 이름',note.name)?.trim();
+      if(name){note.name=name;show(j)}
+    };
+    return tab;
+  }));
+  $('.tabs').children[i].scrollIntoView({block:'nearest',inline:'nearest'});
+}
+$('#body').oninput=e=>notes[active].text=e.target.innerText;
+$('#add').onclick=()=>{
+  notes.push({name:'메모 '+(notes.length+1),text:''});
+  show(notes.length-1);
+  $('#body').focus();
+};
+$('#remove').onclick=()=>{
+  if(confirm(notes[active].name+' 메모를 삭제할까요?')){
+    notes.splice(active,1);
+    show(Math.min(active,notes.length-1));
+  }
+};
+show(0);
+const samples=[7,8,8,14,12,6,5,6,8,7,10,16,20,19,23,14,15,12,9,10,8,7,7,12,14,14,12,16,22,27,20,18,18,17,12,10,11,8,9,10,13,12,14,10,9,7,9,15,20,17,14,13,12,10,11,9,8,11,13,12.4];
+function network(){
+  const n=$('#mode').selectedIndex,off=n===2;
+  $('#net').classList.toggle('off',off);
+  $('#status').textContent=['이더넷 연결됨','Wi-Fi 연결됨','연결 끊김'][n];
+  $('#down').textContent=['12.4','6.8','—'][n];
+  $('#up').textContent=['2.1','1.2','—'][n];
+  $('#ping').textContent=['8 ms','24 ms','—'][n];
+  const path=upload=>samples.map((v,i)=>{
+    const value=upload?(i===59?2.1:v*.16+Math.sin(i)*.8):v;
+    return (i?'L':'M')+(i*8)+' '+(76-value*(n?1.4:2.5));
+  }).join(' ');
+  $('.chart').innerHTML=off?'인터넷 연결을 확인하세요.':
+    '<svg viewBox="0 0 472 80" preserveAspectRatio="none" aria-label="최근 60초 전송 속도 예시"><path d="M0 20H472M0 40H472M0 60H472" stroke="var(--outline)" stroke-dasharray="3 5"/>'+
+    ['mint','lav'].map((color,i)=>'<path fill="var(--'+color+')" opacity=".10" d="'+path(i)+'V80H0Z"/><path fill="none" stroke="var(--'+color+')" stroke-width="2" vector-effect="non-scaling-stroke" d="'+path(i)+'"/>').join('')+'</svg>';
+}
+network();
+$('#mode').onchange=network;
+$('#size').onclick=e=>e.target.setAttribute('aria-pressed',$('#pair').classList.toggle('slim'));
+$('#theme').onclick=e=>{
+  const dark=document.documentElement.dataset.theme==='dark';
+  document.documentElement.dataset.theme=dark?'light':'dark';
+  e.target.textContent=dark?'다크 모드':'화이트 모드';
+};
+</script>
+</html>

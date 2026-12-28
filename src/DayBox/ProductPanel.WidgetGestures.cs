@@ -87,7 +87,8 @@ internal partial class ProductPanel
         reset.Visibility = slots[index].AutoHeight && !slots[index].ManualWidth ? Visibility.Collapsed : Visibility.Visible;
         AddTool("위젯 제거", DayBoxIcons.Close, () =>
         {
-            if (widget.Kind == HomeWidgetKind.Note && !ConfirmStickyNoteRemoval(WidgetName(widget.Kind))) return;
+            if (widget.Kind == HomeWidgetKind.Note && !ConfirmStickyNoteRemoval(widget.Tabs is { More.Length: > 0 } tabs
+                ? $"스티커 메모 전체 ({tabs.More.Length + 1}개 탭)" : WidgetName(widget.Kind))) return;
             if (widget.Kind == HomeWidgetKind.Checklist && widget.ChecklistItems is { Length: > 0 } &&
                 !CalendarDialogs.Confirm("체크리스트 삭제", "체크리스트와 안에 있는 항목을 삭제할까요?", "삭제")) return;
             StageHomeWidgets(EditedWidgets.Where((_, position) => position != index).ToArray());

@@ -48,24 +48,98 @@ internal partial class ProductPanel
         var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
         notice.SetResourceReference(ForegroundProperty, "ErrorBrush");
         var key = (Tab: tabId, Note: note.NoteId!.Value);
+        var pages = note.Pages();
+        var selected = note.Tabs?.Selected ?? 0;
+        var current = pages[selected];
         var draft = unsavedStickyNotes.TryGetValue(key, out var previous);
-        var (text, format) = draft ? previous : (note.NoteText!, note.NoteFormat);
+        var (text, format) = draft ? previous : (current.Text, current.Format);
         if (draft) notice.Text = "저장하지 못한 메모입니다. 본문을 클릭한 뒤 다른 곳을 눌러 다시 저장하세요.";
-        var remove = CommandButton("삭제", $"{name} 삭제", () =>
+        bool Ready()
         {
             FinishStickyNoteEdit();
-            if (!ConfirmStickyNoteRemoval(name) || !CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, key.Note, null))) return;
-            unsavedStickyNotes.Remove(key);
-            RenderHome();
+            return !unsavedStickyNotes.ContainsKey(key);
+        }
+
+        void Apply(NotePage[] next, int index)
+        {
+            if (CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, key.Note, next, index))) RenderHome();
+        }
+
+        Button HeaderButton(string label, string glyph, Action click)
+        {
+            var button = CommandButton(label, label, click);
+            button.Content = DayBoxIcons.Draw(glyph, 13);
+            button.Padding = new Thickness(0);
+            button.Width = button.MinHeight = 25;
+            DockPanel.SetDock(button, Dock.Right);
+            header.Children.Add(button);
+            return button;
+        }
+        HeaderButton("현재 메모 삭제", DayBoxIcons.Close, () =>
+        {
+            if (!Ready() || !ConfirmStickyNoteRemoval(current.Name)) return;
+            Apply(pages.Where((_, i) => i != selected).ToArray(), Math.Max(0, Math.Min(selected, pages.Length - 2)));
+        }).IsEnabled = pages.Length > 1;
+        HeaderButton("메모 추가", DayBoxIcons.Plus, () =>
+        {
+            if (!Ready()) return;
+            var number = pages.Length + 1;
+            while (pages.Any(page => page.Name == $"메모 {number}")) number++;
+            Apply([.. pages, new($"메모 {number}", "")], pages.Length);
         });
-        remove.Content = DayBoxIcons.Draw(DayBoxIcons.Close, 13);
-        remove.Padding = new Thickness(0);
-        remove.Width = remove.MinHeight = 25;
-        remove.ToolTip = AutomationProperties.GetName(remove);
-        DockPanel.SetDock(remove, Dock.Right);
-        header.Children.Add(remove);
-        header.Children.Add(DayBoxIcons.WidgetLabel(name, DayBoxIcons.Edit, HomeWidgetKind.Note));
+        header.Children.Add(DayBoxIcons.WidgetLabel("스티커 메모", DayBoxIcons.Edit, HomeWidgetKind.Note, 2));
         content.Children.Add(header);
+
+        var strip = new StackPanel { Orientation = Orientation.Horizontal };
+        var scroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, 0, 5) };
+        DockPanel.SetDock(scroll, Dock.Top);
+        content.Children.Add(scroll);
+        for (int i = 0; i < pages.Length; i++)
+        {
+            int index = i;
+            var title = pages[i].Name;
+            var button = CommandButton(title, title, () =>
+            {
+                if (index != selected && Ready()) Apply(pages, index);
+            });
+            button.Content = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
+            button.ToolTip = $"{title} · 두 번 눌러 이름 변경";
+            button.MaxWidth = 116;
+            button.MinHeight = 23;
+            button.Padding = new Thickness(6, 2, 6, 2);
+            button.BorderThickness = new Thickness(0);
+            if (i == selected)
+            {
+                button.SetResourceReference(BackgroundProperty, "SelectionBrush");
+                button.SetResourceReference(ForegroundProperty, "TextBrush");
+                button.Loaded += (_, _) => scroll.ScrollToHorizontalOffset(button.TranslatePoint(new Point(), strip).X -
+                    Math.Max(0, scroll.ViewportWidth - button.ActualWidth));
+            }
+            else button.Background = Brushes.Transparent;
+            button.PreviewMouseDoubleClick += (_, args) =>
+            {
+                if (args.ChangedButton != MouseButton.Left || !Ready()) return;
+                args.Handled = true;
+                var form = new StackPanel { Margin = new Thickness(18) };
+                var (window, error) = CalendarDialogs.CreateWindow("메모 이름 변경", form, 340, Window.GetWindow(this));
+                var field = CalendarDialogs.Input(title);
+                field.MaxLength = 32;
+                CalendarDialogs.AddField(form, "메모 이름", field);
+                form.Children.Add(error);
+                CalendarDialogs.AddActions(form, window, "저장", () =>
+                {
+                    if (string.IsNullOrWhiteSpace(field.Text)) { error.Text = "이름을 입력하세요."; return; }
+                    window.DialogResult = true;
+                });
+                window.Loaded += (_, _) => { field.Focus(); field.SelectAll(); };
+                if (window.ShowDialog() != true) return;
+                var renamed = (NotePage[])pages.Clone();
+                renamed[index] = pages[index] with { Name = field.Text.Trim() };
+                Apply(renamed, index);
+            };
+            strip.Children.Add(button);
+        }
 
         var input = new RichTextBox(StickyNoteDocument.Create(text, format))
         {
@@ -153,9 +227,18 @@ internal partial class ProductPanel
             body.CornerRadius = new CornerRadius(0);
             var next = StickyNoteDocument.Read(input.Document);
             notice.Text = "";
-            if (CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, key.Note, next.Text, next.Format)))
+            var old = pages[selected];
+            if (old.Text.ReplaceLineEndings("\n") == next.Text &&
+                (old.Format is null ? next.Format is null : next.Format is not null &&
+                    old.Format.Marks.SequenceEqual(next.Format.Marks) && old.Format.Bullets.SequenceEqual(next.Format.Bullets)))
+            {
                 unsavedStickyNotes.Remove(key);
-            else unsavedStickyNotes[key] = next;
+                return;
+            }
+            pages[selected] = old with { Text = next.Text, Format = next.Format };
+            if (CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, key.Note, pages, selected)))
+                unsavedStickyNotes.Remove(key);
+            else { pages[selected] = old; unsavedStickyNotes[key] = next; }
             QueueWidgetReflow();
         }
     }
@@ -163,7 +246,7 @@ internal partial class ProductPanel
     private static bool ConfirmStickyNoteRemoval(string name) =>
         CalendarDialogs.Confirm("스티커 메모 삭제", $"‘{name}’를 삭제할까요?", "삭제");
 
-    private void ChangeStickyNote(Guid? tabId, Guid noteId, string? text, StickyNoteFormat? format = null)
+    private void ChangeStickyNote(Guid? tabId, Guid noteId, NotePage[] pages, int selected)
     {
         var tab = userTabs.FirstOrDefault(item => item.Id == tabId);
         if (tabId is not null && tab is null) throw new InvalidOperationException("메모가 있는 탭을 찾을 수 없습니다.");
@@ -171,18 +254,8 @@ internal partial class ProductPanel
         var index = Array.FindIndex(widgets, widget => widget.NoteId == noteId);
         if (index < 0) throw new InvalidOperationException("메모를 찾을 수 없습니다.");
 
-        HomeWidget[] updated;
-        if (text is null) updated = widgets.Where((_, position) => position != index).ToArray();
-        else
-        {
-            var existing = widgets[index];
-            if (existing.NoteText!.ReplaceLineEndings("\n") == text &&
-                (existing.NoteFormat is null ? format is null : format is not null &&
-                    existing.NoteFormat.Marks.SequenceEqual(format.Marks) &&
-                    existing.NoteFormat.Bullets.SequenceEqual(format.Bullets))) return;
-            updated = (HomeWidget[])widgets.Clone();
-            updated[index] = existing with { NoteText = text, NoteFormat = format };
-        }
+        var updated = (HomeWidget[])widgets.Clone();
+        updated[index] = widgets[index].WithPages(pages, selected);
         SaveTabWidgets(tab, updated);
     }
 }

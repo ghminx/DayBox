@@ -18,15 +18,16 @@ internal static class AgentLayoutTests
     private static void Main(string[] args)
     {
         if (HomeAssistantSetupTests.RunMock(args)) return;
-        HomeAssistantSetupTests.RunAsync().GetAwaiter().GetResult();
-        CheckBluetoothBridgeArchive();
-        UpdateRegistrationTests.Run();
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var fontPath = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
         application.Resources["DayBoxFont"] = new FontFamily(fontPath, "./#NanumSquare");
         application.Resources["DayBoxSemiBold"] = new FontFamily(fontPath, "./#NanumSquare Bold");
         application.Resources["DayBoxBold"] = new FontFamily(fontPath, "./#NanumSquare ExtraBold");
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DayBox;component/Theme.xaml", UriKind.Relative) });
+        if (args.Contains("--network-live")) { CheckLiveNetwork(); return; }
+        HomeAssistantSetupTests.RunAsync().GetAwaiter().GetResult();
+        CheckBluetoothBridgeArchive();
+        UpdateRegistrationTests.Run();
         CheckStickyNoteLineSpacing();
         CheckDesktopPlacement();
         CheckMiniBigDialog(application);
@@ -44,6 +45,7 @@ internal static class AgentLayoutTests
             CheckScheduleDrop(Path.Combine(profile.FullName, "drag.db"));
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckCalendarHolidays(Path.Combine(profile.FullName, "holidays.db"));
+            CheckNoteTabs(Path.Combine(profile.FullName, "note-tabs.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckSnippetLayout(Path.Combine(profile.FullName, "snippets.db"));
             CheckWidgetInsertion(Path.Combine(profile.FullName, "widget-insertion.db"));
@@ -524,6 +526,81 @@ internal static class AgentLayoutTests
             card.Arrange(new Rect(size));
             card.UpdateLayout();
         }
+    }
+
+    private static void CheckNoteTabs(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        var ctor = TypeOf("HomeWidget").GetConstructors().Single();
+        var args = ctor.GetParameters().Select(p => p.DefaultValue).ToArray();
+        args[0] = Enum.Parse(TypeOf("HomeWidgetKind"), "Note");
+        args[2] = Guid.NewGuid();
+        args[3] = "기존 본문";
+        var widgets = Array.CreateInstance(TypeOf("HomeWidget"), 1);
+        widgets.SetValue(ctor.Invoke(args), 0);
+        Call(store, "SaveHomeWidgets", widgets);
+        var panel = Create("ProductPanel", store);
+        Border Card()
+        {
+            var widget = ((Array)Call(store, "ReadHomeWidgets")!).GetValue(0)!;
+            var card = (Border)Call(panel, "StickyNoteCard", null!, widget, "스티커 메모 1")!;
+            card.Measure(new Size(230, 160));
+            card.Arrange(new Rect(0, 0, 230, 160));
+            card.UpdateLayout();
+            return card;
+        }
+        void Click(string title) => Elements(Card()).OfType<Button>().Single(b => AutomationProperties.GetName(b) == title)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string Read()
+        {
+            var input = Elements(Card()).OfType<RichTextBox>().Single();
+            return new TextRange(input.Document.ContentStart, input.Document.ContentEnd).Text.TrimEnd();
+        }
+        Check(Read() == "기존 본문", "기존 메모 표시");
+        Click("메모 추가");
+        Check(Read() == "", "신규 탭은 빈 상태");
+        var editing = Card();
+        var editor = Elements(editing).OfType<RichTextBox>().Single();
+        editor.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice, 0, null, editor)
+            { RoutedEvent = System.Windows.Input.Keyboard.GotKeyboardFocusEvent });
+        editor.Document.Blocks.Clear();
+        editor.Document.Blocks.Add(new Paragraph(new Bold(new Run("두 번째 한글 메모"))));
+        Elements(editing).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "메모 1")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Read() == "기존 본문", "첫 탭 원문 유지");
+        Click("메모 2");
+        Check(Read() == "두 번째 한글 메모", "탭 이동 시 한글 편집 자동 저장");
+        var restored = Elements(Card()).OfType<RichTextBox>().Single().Document;
+        var first = restored.ContentStart.GetNextInsertionPosition(LogicalDirection.Forward)!;
+        Check(new TextRange(first, first.GetPositionAtOffset(1)!).GetPropertyValue(TextElement.FontWeightProperty) is FontWeight weight &&
+            weight == FontWeights.Bold, "두 번째 탭 굵게 서식 복원");
+        Console.WriteLine("PASS WPF 기존 메모에서 새 탭 추가와 원문 복귀");
+    }
+
+    private static void CheckLiveNetwork()
+    {
+        var card = (Border)Create("NetworkWidget");
+        card.Measure(new Size(260, 172));
+        card.Arrange(new Rect(0, 0, 260, 172));
+        card.UpdateLayout();
+        card.Dispatcher.InvokeAsync(() => Call(card, "SetActive", true));
+        string Value(string key) => ((TextBlock)Field(card, key).GetValue(card)!).Text;
+        try
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                var frame = new DispatcherFrame();
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+                timer.Start();
+                Dispatcher.PushFrame(frame);
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {Value("status")} {Value("down")}{Value("downUnit")} {Value("up")}{Value("upUnit")} {Value("delay")}");
+            }
+            Check(Value("down") != "—" && Value("up") != "—", "실제 어댑터 전송량 수신");
+            Check(Elements(card).OfType<System.Windows.Shapes.Polyline>().Count(p => p.Points.Count >= 5) == 2, "실시간 그래프 누적");
+        }
+        finally { card.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent)); }
     }
 
     private static void CheckSnippetLayout(string database)

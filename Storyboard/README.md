@@ -2,6 +2,8 @@
 
 ## 열기
 
+- [스티커 메모 탭·네트워크 시안](./design/notes-network.html)에서 탭 추가·이름 변경·편집·삭제와 유선·Wi-Fi·연결 끊김 예시를 확인함. 메모는 새로고침 시 초기화됨.
+
 - [Home Assistant 재연결·자주 쓰는 문구 시안](./design/reconnect-and-snippets.html)에서 연결 결과와 기기 상태 복귀, 문구 타일 복사·추가·편집·삭제를 시연함.
 
 - [Windows 설치·제거 시안](./design/installer.html)에서 설치 폴더 선택, 설치 완료, 사용자 데이터 보존 안내를 확인함.

@@ -296,7 +296,14 @@ static void NoteFormattingSurvivesRestartAndRestore(string folder)
     var legacy = new HomeWidget(HomeWidgetKind.Note, NoteId: Guid.NewGuid(), NoteText: "**원문**\r\n- 메모");
     using (var source = new CalendarStore(path))
     {
-        source.SaveHomeWidgets([note, legacy]);
+        var grouped = note.WithPages([.. note.Pages(), new("연구", "두 번째", new([new(0, 1, true, false)], []))], 1);
+        source.SaveHomeWidgets([grouped, legacy, new(HomeWidgetKind.Network)]);
+        try
+        {
+            source.SaveHomeWidgets([grouped with { Tabs = grouped.Tabs! with { Selected = 2 } }]);
+            throw new Exception("잘못된 메모 탭 번호를 허용함");
+        }
+        catch (InvalidOperationException) { }
         source.SaveUserTabs([new(Guid.NewGuid(), "서식", [note])]);
         var malformed = note with { NoteFormat = new([new(0, 3, true, false)], [1]) };
         try
@@ -312,13 +319,18 @@ static void NoteFormattingSurvivesRestartAndRestore(string folder)
         saved.NoteFormat is { } format && format.Marks.SequenceEqual(note.NoteFormat!.Marks) &&
         format.Bullets.SequenceEqual(note.NoteFormat.Bullets);
 
+    static bool HasTabs(CalendarStore database) => database.ReadHomeWidgets() is
+        [{ Tabs: { Selected: 1, More: [{ Name: "연구", Text: "두 번째", Format.Marks: [{ Bold: true }] }] } },
+         _, { Kind: HomeWidgetKind.Network }];
     using var reopened = new CalendarStore(path);
+    Check(HasTabs(reopened), "메모 탭과 네트워크 재실행 복원");
     Check(HasFormatting(reopened.ReadHomeWidgets()[0]) && reopened.ReadHomeWidgets()[1] == legacy &&
         HasFormatting(reopened.ReadPanelConfiguration().Tabs[0].Widgets.Single()),
         "Home·사용자 탭 메모 서식이 유지되고 기존 메모 원문을 그대로 읽음");
 
     using var target = new CalendarStore(Path.Combine(folder, "formatted-restore.db"));
     using (var input = target.OpenBackup(backup)) target.RestoreBackup(input, full: true);
+    Check(HasTabs(target), "메모 탭과 네트워크 전체 백업 복원");
     Check(HasFormatting(target.ReadHomeWidgets()[0]) && target.ReadHomeWidgets()[1] == legacy &&
         HasFormatting(target.ReadPanelConfiguration().Tabs[0].Widgets.Single()),
         "전체 백업에서 메모 서식과 원문을 복원함");
