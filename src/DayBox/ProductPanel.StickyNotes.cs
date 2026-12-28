@@ -87,22 +87,64 @@ internal partial class ProductPanel
             while (pages.Any(page => page.Name == $"메모 {number}")) number++;
             Apply([.. pages, new($"메모 {number}", "")], pages.Length);
         });
-        header.Children.Add(DayBoxIcons.WidgetLabel("스티커 메모", DayBoxIcons.Edit, HomeWidgetKind.Note, 2));
+        var label = DayBoxIcons.WidgetLabel("스티커 메모", DayBoxIcons.Edit, HomeWidgetKind.Note, 2);
+        label.Margin = new Thickness(0, 0, 6, 0);
+        header.Children.Add(label);
+        header.SizeChanged += (_, e) =>
+        {
+            label.Visibility = e.NewSize.Width < 200 ? Visibility.Collapsed : Visibility.Visible;
+            label.Children.OfType<TextBlock>().Single().Visibility =
+                e.NewSize.Width < 285 ? Visibility.Collapsed : Visibility.Visible;
+        };
         content.Children.Add(header);
 
         var strip = new StackPanel { Orientation = Orientation.Horizontal };
-        var scroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, 0, 5) };
-        DockPanel.SetDock(scroll, Dock.Top);
-        content.Children.Add(scroll);
+        var scroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalContentAlignment = VerticalAlignment.Center };
+        var tabs = new DockPanel();
+        header.Children.Add(tabs);
+        var menu = new ContextMenu();
+        var more = CommandButton("메모 목록", "메모 목록", () => menu.IsOpen = true);
+        more.Content = DayBoxIcons.Draw("M3 6L8 11L13 6", 11);
+        more.Width = more.MinHeight = 25;
+        more.Padding = new Thickness(0);
+        more.Visibility = Visibility.Collapsed;
+        menu.PlacementTarget = more;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        DockPanel.SetDock(more, Dock.Right);
+        tabs.Children.Add(more);
+        tabs.Children.Add(scroll);
+        void FitTabs()
+        {
+            more.Visibility = strip.DesiredSize.Width > tabs.ActualWidth ? Visibility.Visible : Visibility.Collapsed;
+            RevealSelected();
+        }
+        void RevealSelected()
+        {
+            var active = (Button)strip.Children[selected];
+            var left = active.TranslatePoint(new Point(), strip).X;
+            scroll.ScrollToHorizontalOffset(Math.Max(0, left - Math.Max(0, scroll.ViewportWidth - active.ActualWidth)));
+        }
+        tabs.SizeChanged += (_, _) => FitTabs();
+        strip.SizeChanged += (_, _) => FitTabs();
+        scroll.PreviewMouseWheel += (_, e) =>
+        {
+            if (scroll.ScrollableWidth <= 0) return;
+            scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - Math.Sign(e.Delta) * 72);
+            e.Handled = true;
+        };
         for (int i = 0; i < pages.Length; i++)
         {
             int index = i;
             var title = pages[i].Name;
-            var button = CommandButton(title, title, () =>
+            void SelectPage()
             {
                 if (index != selected && Ready()) Apply(pages, index);
-            });
+            }
+            var item = new MenuItem { Header = new TextBlock { Text = title }, IsChecked = index == selected };
+            item.Click += (_, _) => SelectPage();
+            menu.Items.Add(item);
+            var button = CommandButton(title, title, SelectPage);
             button.Content = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
             button.ToolTip = $"{title} · 두 번 눌러 이름 변경";
             button.MaxWidth = 116;
@@ -113,8 +155,7 @@ internal partial class ProductPanel
             {
                 button.SetResourceReference(BackgroundProperty, "SelectionBrush");
                 button.SetResourceReference(ForegroundProperty, "TextBrush");
-                button.Loaded += (_, _) => scroll.ScrollToHorizontalOffset(button.TranslatePoint(new Point(), strip).X -
-                    Math.Max(0, scroll.ViewportWidth - button.ActualWidth));
+                scroll.SizeChanged += (_, _) => RevealSelected();
             }
             else button.Background = Brushes.Transparent;
             button.PreviewMouseDoubleClick += (_, args) =>

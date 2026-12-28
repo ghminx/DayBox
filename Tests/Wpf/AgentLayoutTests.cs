@@ -540,12 +540,12 @@ internal static class AgentLayoutTests
         widgets.SetValue(ctor.Invoke(args), 0);
         Call(store, "SaveHomeWidgets", widgets);
         var panel = Create("ProductPanel", store);
-        Border Card()
+        Border Card(double width = 230)
         {
             var widget = ((Array)Call(store, "ReadHomeWidgets")!).GetValue(0)!;
             var card = (Border)Call(panel, "StickyNoteCard", null!, widget, "스티커 메모 1")!;
-            card.Measure(new Size(230, 160));
-            card.Arrange(new Rect(0, 0, 230, 160));
+            card.Measure(new Size(width, 160));
+            card.Arrange(new Rect(0, 0, width, 160));
             card.UpdateLayout();
             return card;
         }
@@ -575,7 +575,20 @@ internal static class AgentLayoutTests
         var first = restored.ContentStart.GetNextInsertionPosition(LogicalDirection.Forward)!;
         Check(new TextRange(first, first.GetPositionAtOffset(1)!).GetPropertyValue(TextElement.FontWeightProperty) is FontWeight weight &&
             weight == FontWeights.Bold, "두 번째 탭 굵게 서식 복원");
-        Console.WriteLine("PASS WPF 기존 메모에서 새 탭 추가와 원문 복귀");
+        foreach (var width in new[] { 188, 230, 360, 740 })
+        {
+            var layout = Card(width);
+            Button Find(string name) => Elements(layout).OfType<Button>().Single(b => AutomationProperties.GetName(b) == name);
+            double Top(FrameworkElement element) => element.TranslatePoint(new Point(), layout).Y;
+            var body = Elements(layout).OfType<RichTextBox>().Single();
+            Check(Math.Abs(Top(Find("메모 2")) - Top(Find("메모 추가"))) < 5 && Top(body) < 55,
+                $"메모 탭 한 줄 배치와 본문 시작 위치 {width}");
+        }
+        Click("메모 추가");
+        Click("메모 추가");
+        var overflow = Elements(Card(188)).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "메모 목록");
+        Check(overflow.Visibility == Visibility.Visible, "좁은 카드에 메모 목록 표시");
+        Console.WriteLine("PASS WPF 메모 탭 전환·편집과 한 줄 배치");
     }
 
     private static void CheckLiveNetwork()

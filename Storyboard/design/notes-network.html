@@ -27,7 +27,12 @@ h2{margin:0;font-size:17px}
 h2 svg{color:var(--warm);background:color-mix(in srgb,currentColor 14%,transparent);padding:5px;width:27px;height:27px;border-radius:8px}
 #net h2 svg{color:var(--mint)}
 .tools button{font-size:20px;width:33px;padding:0}
-.tabs{overflow-x:auto;gap:5px;flex:none;scrollbar-width:thin}
+#memo h2{flex:none;margin-right:5px}
+.tabs{overflow-x:auto;gap:5px;flex:1;scrollbar-width:none}
+#jump{width:28px;padding:0;color:transparent;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%239684d5' stroke-width='2' fill='none'/%3E%3C/svg%3E") center/16px no-repeat;appearance:none}
+#jump option{color:var(--text);background:var(--card)}
+@container(max-width:350px){#memo h2 span{display:none}#memo h2{margin:0}}
+@container(max-width:220px){#memo h2{display:none}}
 .tabs button{flex:none;max-width:130px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;height:31px;background:transparent;border-color:transparent;color:var(--soft)}
 .tabs button[aria-selected=true]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent-ink);font-weight:700}
 .tabs button:hover{border-color:var(--outline)}
@@ -57,9 +62,10 @@ p{margin:16px 2px;line-height:1.7}
 <button id="theme">화이트 모드</button></div></header>
 <div id="pair">
 <article id="memo">
-<div class="line"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>스티커 메모</h2>
-<div class="tools"><button id="add" title="메모 추가">＋</button><button id="remove" title="현재 메모 삭제">×</button></div></div>
+<div class="line"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg><span>스티커 메모</span></h2>
 <div class="tabs" role="tablist" aria-label="메모"></div>
+<select id="jump" aria-label="메모 목록" hidden></select>
+<div class="tools"><button id="add" title="메모 추가">＋</button><button id="remove" title="현재 메모 삭제">×</button></div></div>
 <div id="body" role="tabpanel" aria-label="메모 본문" contenteditable="plaintext-only"></div>
 </article>
 <article id="net">
@@ -79,6 +85,13 @@ const notes=[
   {name:'회의',text:'금요일 연구실 회의\n\n발표 순서와 다음 실험 일정 정리'},
   {name:'개인',text:'주말에 챙길 것\n- 도서관 책 반납\n- 자전거 정비'}];
 let active=0;
+function fit(){
+  const row=$('.tabs'),jump=$('#jump');
+  jump.hidden=row.scrollWidth<=row.clientWidth+(jump.hidden?0:jump.offsetWidth+8);
+  row.children[active]?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+$('#jump').onchange=e=>show(e.target.selectedIndex);
+new ResizeObserver(fit).observe($('#memo'));
 function show(i){
   active=i;
   $('#body').textContent=notes[i].text;
@@ -95,7 +108,8 @@ function show(i){
     };
     return tab;
   }));
-  $('.tabs').children[i].scrollIntoView({block:'nearest',inline:'nearest'});
+  $('#jump').replaceChildren(...notes.map((note,j)=>new Option(note.name,j,false,j===i)));
+  fit();
 }
 $('#body').oninput=e=>notes[active].text=e.target.innerText;
 $('#add').onclick=()=>{
