@@ -926,6 +926,8 @@ internal static class AgentLayoutTests
             var density = Call(panel, "WidgetDensity", kind, (double)width, (double)height, false)!;
             Call(panel, "ApplyWidgetDensity", kind, density, true);
             Call(panel, "RenderHomeAgenda", today.AddHours(14).AddMinutes(35));
+            // 연결되지 않은 테스트 카드에서도 크기 변경 후 새 행의 배치 반영
+            card.UpdateLayout();
             card.Measure(new Size(width, double.PositiveInfinity));
             Check(card.DesiredSize.Height <= height, $"{width}×{height}에서 전체 내용 높이 {card.DesiredSize.Height}");
             card.Arrange(new Rect(0, 0, width, height));

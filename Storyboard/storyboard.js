@@ -2471,6 +2471,18 @@ function openDay(date,matchId=null) {
   modal(dateLabel(date),`일정 ${list.length}건`,`
     <div class="day-agenda">${list.map(event=>`<button type="button" class="day-agenda-row${matchId===event.id?" search-match":""}" data-action="event-edit" data-id="${esc(event.id)}" data-agenda-date="${date}" style="--event:${color(event.color)}"><span class="day-agenda-time">${esc(event.time || "종일")}</span><span class="day-agenda-copy"><b>${calendarEventLabel(event)}</b>${event.notes ? `<small>${esc(event.notes)}</small>` : ""}${event.repeatMonthly ? "<small>매달 반복</small>" : ""}</span>${mark("right")}</button>`).join("") || '<div class="card muted">등록된 일정이 없습니다.</div>'}</div>
     <div class="dialog-actions">${button("일정 추가","event-new","plus","action-button",`data-date="${date}"`)}</div>`,undefined,undefined,"닫기",true);
+  const agenda=dialog.querySelector(".day-agenda");
+  const popup=document.createElement("div");
+  popup.className="deck-context";
+  popup.popover="auto";
+  agenda.append(popup);
+  agenda.oncontextmenu=e=>{
+    const row=e.target.closest(".day-agenda-row");
+    if(!row)return;
+    e.preventDefault();
+    widgetActionMenu(button("삭제","event-remove","trash","process-menu-item process-menu-danger",
+      `data-id="${esc(row.dataset.id)}" data-agenda-date="${date}" data-from-list="true"`),e.clientX,e.clientY,popup);
+  };
   positionDayList();
   priorFocus=canvas.querySelector(".cal-cell.selected") ?? priorFocus;
   (dialog.querySelector(".search-match") || dialog.querySelector(".day-agenda-row, [data-action=event-new]")).focus();
@@ -4106,10 +4118,10 @@ const actions={
   "day-list":({date})=>openDay(date,date===selectedDay ? calendarSearchMatch : null),
   "event-new":({date})=>editEvent(date),
   "event-edit":({id,agendaDate})=>{const event=findEvent(id);if(event)editEvent(agendaDate,event);},
-  "event-remove":({id,agendaDate})=>{const event=findEvent(id);if(event)confirmDelete(event.repeatMonthly?"반복 일정 전체를 삭제할까요?":"일정을 삭제할까요?",event.title,()=>{
+  "event-remove":({id,agendaDate,fromList})=>{const event=findEvent(id);if(event)confirmDelete(event.repeatMonthly?"반복 일정 전체를 삭제할까요?":"일정을 삭제할까요?",event.title,()=>{
     state.events=state.events.filter(item=>item.id!==id);
     saveEvent("일정을 삭제했습니다.",agendaDate);
-  },()=>editEvent(agendaDate,event));},
+  },()=>fromList?openDay(agendaDate,id):editEvent(agendaDate,event));},
   launch:({id},control)=>launch(findDeck(id),control),
   "deck-open-app":({id,choice})=>{
     $("deck-launch-menu").hidePopover();

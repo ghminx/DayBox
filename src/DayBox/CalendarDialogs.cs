@@ -210,7 +210,7 @@ internal static class CalendarDialogs
         {
             var delete = DialogButton("삭제", () =>
             {
-                if (Confirm("일정 삭제", item.RepeatMonthly ? "반복 일정 전체를 삭제할까요?" : "이 일정을 삭제할까요?", "삭제", window) &&
+                if (ConfirmScheduleDelete(item, window) &&
                     TrySave(error, () => store.DeleteSchedule(item.Id))) window.DialogResult = true;
             });
             delete.SetResourceReference(Control.ForegroundProperty, "ErrorBrush");
@@ -293,6 +293,9 @@ internal static class CalendarDialogs
         }
     }
 
+    private static bool ConfirmScheduleDelete(Schedule item, Window owner) =>
+        Confirm("일정 삭제", item.RepeatMonthly ? "반복 일정 전체를 삭제할까요?" : "이 일정을 삭제할까요?", "삭제", owner);
+
     internal static (Window Window, Action<DateTime, long?> Select) CreateDayList(CalendarStore store, UIElement calendarPanel, Action changed)
     {
         var form = new DockPanel { Margin = new Thickness(18) };
@@ -326,6 +329,25 @@ internal static class CalendarDialogs
             scroll.ScrollToTop();
             Refresh();
         });
+
+        void DeleteEntry(Schedule item)
+        {
+            var wasEnabled = calendarPanel.IsEnabled;
+            calendarPanel.IsEnabled = false;
+            try
+            {
+                if (!ConfirmScheduleDelete(item, window)) return;
+                store.DeleteSchedule(item.Id);
+            }
+            catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+            {
+                Alert("일정 삭제 실패", ex.Message, window);
+                return;
+            }
+            finally { calendarPanel.IsEnabled = wasEnabled; }
+            Refresh();
+            changed();
+        }
 
         void EditEntry(Schedule? item)
         {
@@ -388,6 +410,11 @@ internal static class CalendarDialogs
                 var button = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8),
                     Margin = new Thickness(0, 0, 0, 6) };
                 AutomationProperties.SetName(button, $"{date} {item.Text} 편집");
+                AutomationProperties.SetHelpText(button, "오른쪽 클릭 또는 Shift+F10으로 삭제 메뉴 열기");
+                var delete = new MenuItem { Header = "삭제" };
+                delete.SetResourceReference(Control.ForegroundProperty, "ErrorBrush");
+                delete.Click += (_, _) => DeleteEntry(item);
+                button.ContextMenu = new ContextMenu { Items = { delete } };
                 if (item.Id == matchId)
                 {
                     button.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
