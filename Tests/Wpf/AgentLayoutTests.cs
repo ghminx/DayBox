@@ -588,7 +588,22 @@ internal static class AgentLayoutTests
         Click("메모 추가");
         var overflow = Elements(Card(188)).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "메모 목록");
         Check(overflow.Visibility == Visibility.Visible, "좁은 카드에 메모 목록 표시");
-        Console.WriteLine("PASS WPF 메모 탭 전환·편집과 한 줄 배치");
+        var saved = ((Array)Call(store, "ReadHomeWidgets")!).GetValue(0)!;
+        var pages = (Array)Call(saved, "Pages")!;
+        var moved = (System.Runtime.CompilerServices.ITuple)Call(panel, "MoveNotePage", pages, 3, 1, 0)!;
+        Call(panel, "ChangeStickyNote", null!, args[2]!, moved[0]!, moved[1]!);
+        using var reopened = (IDisposable)Create("CalendarStore", database);
+        var loaded = ((Array)Call(reopened, "ReadHomeWidgets")!).GetValue(0)!;
+        var restoredPages = (Array)Call(loaded, "Pages")!;
+        var expected = new[] { 1, 0, 2, 3 }.Select(i => pages.GetValue(i));
+        Check(System.Text.Json.JsonSerializer.Serialize(restoredPages) == System.Text.Json.JsonSerializer.Serialize(expected),
+            "메모 순서 변경 후 DB 재열기 시 탭별 제목·한글 본문·굵은 서식 유지");
+        var tabs = loaded.GetType().GetProperty("Tabs")!.GetValue(loaded)!;
+        Check(Equals(tabs.GetType().GetProperty("Selected")!.GetValue(tabs), 3), "선택된 다른 탭 유지");
+        var back = (System.Runtime.CompilerServices.ITuple)Call(panel, "MoveNotePage", restoredPages, 0, 0, 3)!;
+        Check(Equals(back[1], 3) && ReferenceEquals(((Array)back[0]!).GetValue(3), restoredPages.GetValue(0)),
+            "선택된 메모를 끝으로 옮겨도 선택 유지");
+        Console.WriteLine("PASS WPF 메모 탭 전환·편집·한 줄 배치 및 순서·서식 재실행 복원");
     }
 
     private static void CheckLiveNetwork()

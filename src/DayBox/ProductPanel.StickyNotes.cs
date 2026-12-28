@@ -44,7 +44,9 @@ internal partial class ProductPanel
     {
         var content = new DockPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-        DockPanel.SetDock(header, Dock.Top);
+        var overlay = new Canvas { IsHitTestVisible = false };
+        var heading = new Grid { Children = { header, overlay } };
+        DockPanel.SetDock(heading, Dock.Top);
         var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
         notice.SetResourceReference(ForegroundProperty, "ErrorBrush");
         var key = (Tab: tabId, Note: note.NoteId!.Value);
@@ -96,7 +98,7 @@ internal partial class ProductPanel
             label.Children.OfType<TextBlock>().Single().Visibility =
                 e.NewSize.Width < 285 ? Visibility.Collapsed : Visibility.Visible;
         };
-        content.Children.Add(header);
+        content.Children.Add(heading);
 
         var strip = new StackPanel { Orientation = Orientation.Horizontal };
         var scroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -146,7 +148,7 @@ internal partial class ProductPanel
             menu.Items.Add(item);
             var button = CommandButton(title, title, SelectPage);
             button.Content = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
-            button.ToolTip = $"{title} · 두 번 눌러 이름 변경";
+            button.ToolTip = $"{title} · 드래그로 순서 변경 · 두 번 눌러 이름 변경";
             button.MaxWidth = 116;
             button.MinHeight = 23;
             button.Padding = new Thickness(6, 2, 6, 2);
@@ -180,6 +182,16 @@ internal partial class ProductPanel
                 Apply(renamed, index);
             };
             strip.Children.Add(button);
+        }
+
+        if (pages.Length > 1)
+        {
+            AttachNoteDrag(strip, scroll, overlay, (from, to) =>
+            {
+                if (!Ready()) return;
+                var next = MoveNotePage(pages, selected, from, to);
+                Apply(next.Pages, next.Selected);
+            });
         }
 
         var input = new RichTextBox(StickyNoteDocument.Create(text, format))
@@ -282,6 +294,14 @@ internal partial class ProductPanel
             else { pages[selected] = old; unsavedStickyNotes[key] = next; }
             QueueWidgetReflow();
         }
+    }
+
+    private static (NotePage[] Pages, int Selected) MoveNotePage(NotePage[] pages, int selected, int from, int to)
+    {
+        var reordered = pages.ToList();
+        reordered.RemoveAt(from);
+        reordered.Insert(to, pages[from]);
+        return (reordered.ToArray(), reordered.FindIndex(page => ReferenceEquals(page, pages[selected])));
     }
 
     private static bool ConfirmStickyNoteRemoval(string name) =>
