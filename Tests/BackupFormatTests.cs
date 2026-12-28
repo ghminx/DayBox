@@ -180,6 +180,35 @@ internal static class BackupFormatTests
         }
     }
 
+    internal static void ValidateUpdateSettings(string folder)
+    {
+        var db = Path.Combine(folder, "updates.db");
+        var backup = Path.Combine(folder, "updates.daybox");
+        using (var store = new CalendarStore(db))
+        {
+            store.ExportBackup(backup);
+            using var preview = CalendarStore.ReadBackup(backup);
+        }
+        if (!CalendarStore.CheckStartupDatabase(db)) throw new InvalidOperationException("업데이트 설정이 없는 DB 거부");
+        foreach (var path in new[] { db, backup })
+        {
+            using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT OR REPLACE INTO settings(key,value) VALUES('updates','null')";
+            command.ExecuteNonQuery();
+        }
+        var accepted = CalendarStore.CheckStartupDatabase(db);
+        try
+        {
+            using var preview = CalendarStore.ReadBackup(backup);
+            throw new InvalidOperationException($"손상된 업데이트 설정 통과: 시작={accepted}, 백업=true");
+        }
+        catch (InvalidDataException) { }
+        if (accepted) throw new InvalidOperationException("손상된 업데이트 설정이 시작 검사를 통과함");
+        Console.WriteLine("PASS 업데이트 설정 누락 허용 및 손상된 DB·백업 차단");
+    }
+
     internal static void RecoverWhenHomeWidgetsAreInvalid(string folder)
     {
         var db = Path.Combine(folder, "invalid-home.db");

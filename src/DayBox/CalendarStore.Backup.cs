@@ -300,13 +300,9 @@ internal sealed partial class CalendarStore
             !Enum.IsDefined(calendar.WeekStart) || string.IsNullOrWhiteSpace(calendar.Font) ||
             !CalendarOptions.IsColor(calendar.DateColor) || !CalendarOptions.IsColor(calendar.EventColor) || !CalendarOptions.IsColor(calendar.CellColor))
             throw new InvalidDataException("백업에 잘못된 화면 설정이 포함되어 있습니다.");
-        ReadDeckPreferences();
-        ReadHomeWidgets();
-        ReadWakeTargets();
+        ValidateStartupSettings();
         ReadTheme();
         ReadBrightnessShortcuts();
-        ReadAppearance();
-        ReadPanelConfiguration();
     }
 
     private void RejectLiveDatabase(string path)

@@ -69,10 +69,18 @@ internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Star
                 Start = item.Start.AddDays(days), End = item.End.AddDays(days),
                 RepeatUntil = item.RepeatUntil?.AddDays(days)
             };
+            if (item.RepeatUntil is { } last && shifted.RepeatUntil is { } movedLast &&
+                item.MonthlyCount(last) != shifted.MonthlyCount(movedLast)) return null;
             // 월말 보정으로 드롭한 날짜에 회차가 생기지 않는 이동 방지
             return shifted.IsValidForStorage && shifted.OccurrenceAt(occurrence.Start.AddDays(days)) is not null ? shifted : null;
         }
         catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    private int MonthlyCount(DateTime last)
+    {
+        var months = (last.Year - Start.Year) * 12 + last.Month - Start.Month;
+        return months + (last.Day >= OccurrenceDay(last) ? 1 : 0);
     }
 
     private int OccurrenceDay(DateTime month) => Math.Min(Start.Day, DateTime.DaysInMonth(month.Year, month.Month));

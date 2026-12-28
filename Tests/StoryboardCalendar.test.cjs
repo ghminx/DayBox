@@ -55,11 +55,14 @@ test('달력의 일정 이동은 기간을 보존하고 Ctrl 복사는 선택한
     dayboxWeather: {create: () => ({})}
   });
   vm.runInContext(preamble + `
+    const winter={date:'2027-01-31',endDate:'2027-01-31',repeatMonthly:true,repeatUntil:'2027-02-28'};
+    globalThis.invalid=shiftedCalendarEvent(winter,winter,winter.date,'2027-01-30',false);
     const series={id:'meeting',date:'2026-12-10',endDate:'2026-12-11',repeatMonthly:true,repeatUntil:'2027-02-10',time:'18:00'};
     const occurrence={...series,date:'2027-01-10',endDate:'2027-01-11'};
     globalThis.moved=shiftedCalendarEvent(series,occurrence,'2027-01-11','2027-01-13',false);
     globalThis.copied=shiftedCalendarEvent(series,occurrence,'2027-01-11','2027-01-13',true);
   })();`, context);
+  assert.equal(context.invalid,null);
   assert.equal(context.moved.id,'meeting');
   assert.equal(context.moved.date,'2026-12-12');
   assert.equal(context.moved.repeatUntil,'2027-02-12');

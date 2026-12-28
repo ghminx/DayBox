@@ -122,7 +122,7 @@ internal partial class ProductPanel
             var next = store.FindSchedule(item.Id)?.ShiftOccurrence(item, (date - day).Days, copy);
             if (next is null)
             {
-                CalendarDialogs.Alert("일정 이동 불가", "원본 일정이 변경됐거나 해당 날짜에 반복 일정을 유지할 수 없습니다.", owner);
+                CalendarDialogs.Alert("일정 이동 불가", "원본이 변경됐거나 이동 후 반복 횟수 또는 선택한 날짜를 유지할 수 없습니다.", owner);
                 return;
             }
             if (next.RepeatMonthly && !CalendarDialogs.Confirm("반복 일정 이동",

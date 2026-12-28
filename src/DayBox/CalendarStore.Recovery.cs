@@ -39,16 +39,22 @@ internal sealed partial class CalendarStore
                 WHERE schema='main' AND type='table' AND name IN ('schedules','settings','deck_entries')
                 """;
             if (!Equals(command.ExecuteScalar(), 3L)) return false;
-            store.ReadAppearance();
-            store.ReadPanelConfiguration();
-            store.ReadHomeWidgets();
-            store.ReadWakeTargets();
-            store.ReadDeckPreferences();
+            store.ValidateStartupSettings();
             store.ReadDeck();
             return true;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26) { return false; }
         catch (Exception ex) when (ex is InvalidDataException or JsonException) { return false; }
+    }
+
+    private void ValidateStartupSettings()
+    {
+        ReadAppearance();
+        ReadPanelConfiguration();
+        ReadHomeWidgets();
+        ReadWakeTargets();
+        ReadDeckPreferences();
+        ReadUpdatePreference();
     }
 
     public static string RecoverDatabase(string original, BackupPreview preview)
