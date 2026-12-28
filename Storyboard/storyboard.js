@@ -2554,7 +2554,11 @@ function shiftedCalendarEvent(source, occurrence, from, to, copy) {
   const next={...base,date:shift(base.date),endDate:shift(base.endDate||base.date),
     repeatUntil:!copy && source.repeatUntil ? shift(source.repeatUntil) : null};
   if(copy) Object.assign(next,{id:id(),repeatMonthly:false});
-  if(next.repeatUntil && monthlyCount(next)!==monthlyCount(source))return null;
+  if(next.repeatUntil && monthlyCount(next)!==monthlyCount(source)){
+    const first=at(next.date), month=first.getMonth()+monthlyCount(source)-1;
+    const lastDay=new Date(first.getFullYear(),month+1,0).getDate();
+    next.repeatUntil=keyDate(new Date(first.getFullYear(),month,Math.min(first.getDate(),lastDay)));
+  }
   if(next.repeatMonthly && !monthlyDates(next,shift(occurrence.date),shift(occurrence.date)).length)return null;
   return next;
 }
@@ -4325,7 +4329,7 @@ canvas.addEventListener("drop",e=>{
   if(!to || to===from)return;
   const source=findEvent(occurrence.id);
   const next=shiftedCalendarEvent(source,occurrence,from,to,e.ctrlKey);
-  if(!next)return notice("이동하면 반복 횟수가 바뀌거나 선택한 날짜에 일정이 표시되지 않습니다.");
+  if(!next)return notice("이동하면 선택한 날짜에 일정이 표시되지 않습니다.");
   if(next.repeatMonthly && !confirm("반복 일정 전체를 이동할까요?"))return;
   if(e.ctrlKey)state.events.push(next);
   else state.events[state.events.indexOf(source)]=next;

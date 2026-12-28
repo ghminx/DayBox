@@ -123,13 +123,16 @@ static void VerifyScheduleDrag(string folder)
     Check(reopened.FindSchedule(2) == (original with { Id = 2, Start = start.AddDays(-1), End = original.End.AddDays(-1) }), "복사 시 원본과 시간·알림·D-Day 유지");
     var series = new Schedule(3, "종일", true, start.Date, start.Date.AddDays(2), RepeatMonthly: true, RepeatUntil: start.Date.AddMonths(4));
     var winter = series with { Start = new DateTime(2027, 1, 31), End = new DateTime(2027, 2, 1), RepeatUntil = new DateTime(2027, 2, 28) };
-    Check(winter.ShiftOccurrence(winter, -1, false) is null, "2월 말 마지막 회차 누락 차단");
+    var adjusted = winter.ShiftOccurrence(winter, -1, false)!;
+    Check(adjusted.RepeatUntil == winter.RepeatUntil &&
+        adjusted.Occurrences(winter.Start.AddDays(-1), new DateTime(2027, 4, 1)).Count() == 2, "2월 말 마지막 회차 유지");
     var shorter = winter with { Start = winter.Start.AddDays(-1), End = winter.End.AddDays(-1), RepeatUntil = new DateTime(2027, 2, 27) };
-    Check(shorter.ShiftOccurrence(shorter, 1, false) is null, "이동 시 추가 회차 생성 차단");
+    Check(shorter.ShiftOccurrence(shorter, 1, false)?.RepeatUntil == winter.Start, "이동 시 종료일을 당겨 추가 회차 방지");
     Check(winter.ShiftOccurrence(winter, -1, true) is { RepeatMonthly: false }, "월말 단건 복사 허용");
     var leap = winter with { Start = new DateTime(2028, 1, 31), End = new DateTime(2028, 2, 1), RepeatUntil = new DateTime(2028, 2, 29) };
-    Check(leap.ShiftOccurrence(leap, -1, false) is null, "윤년 마지막 회차 누락 차단");
+    Check(leap.ShiftOccurrence(leap, -1, false)?.RepeatUntil == leap.RepeatUntil, "윤년 마지막 회차 유지");
     var later = series.OccurrenceAt(start.Date.AddMonths(1))!;
+    Check(series.ShiftOccurrence(later, -1, false)?.RepeatUntil == series.RepeatUntil, "중간 회차 이동 시 4월 말 유지");
     var single = series.ShiftOccurrence(later, 1, true)!;
     Check(single.Id == 0 && single.Start == later.Start.AddDays(1) && single.End == later.End.AddDays(1) &&
         !single.RepeatMonthly && single.RepeatUntil is null, "반복 일정 한 회차 종일 복사");

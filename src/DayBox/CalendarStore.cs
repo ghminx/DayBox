@@ -70,7 +70,11 @@ internal sealed record Schedule(long Id, string Text, bool AllDay, DateTime Star
                 RepeatUntil = item.RepeatUntil?.AddDays(days)
             };
             if (item.RepeatUntil is { } last && shifted.RepeatUntil is { } movedLast &&
-                item.MonthlyCount(last) != shifted.MonthlyCount(movedLast)) return null;
+                item.MonthlyCount(last) != shifted.MonthlyCount(movedLast))
+            {
+                // 월말 보정으로 회차 수가 달라질 때만 마지막 회차 날짜로 종료일 조정
+                shifted = shifted with { RepeatUntil = shifted.Start.Date.AddMonths(item.MonthlyCount(last) - 1) };
+            }
             // 월말 보정으로 드롭한 날짜에 회차가 생기지 않는 이동 방지
             return shifted.IsValidForStorage && shifted.OccurrenceAt(occurrence.Start.AddDays(days)) is not null ? shifted : null;
         }
