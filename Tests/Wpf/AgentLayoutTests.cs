@@ -503,19 +503,59 @@ internal static class AgentLayoutTests
             "추가한 항목의 마지막 페이지를 표시함");
         Click("이전 페이지");
         Check(Button("다음 페이지").IsEnabled, "이전 페이지에서 다음으로 이동 가능");
+        Fit(192);
+        var rows = Elements(card).OfType<CheckBox>().ToArray();
+        Check(rows.Length == 3 && Button("다음 페이지").IsEnabled, "기본 5칸 높이에서 세 항목 표시");
+        var last = (Border)VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(rows.Last()));
+        Check(last.TranslatePoint(new Point(0, last.ActualHeight), card).Y <= input.TranslatePoint(new Point(), card).Y - 5,
+            "세 번째 행과 입력창 사이 여백 유지");
+        Click("다음 페이지");
+        Check(Elements(card).OfType<CheckBox>().Count() == 1, "네 번째 항목부터 다음 페이지");
+        Click("이전 페이지");
         Fit(280);
         Check(VisualTreeHelper.GetParent(Button("다음 페이지")) is StackPanel { Visibility: Visibility.Collapsed },
             "전체 항목이 들어갈 때 페이지 탐색을 숨김");
         var done = Elements(card).OfType<CheckBox>().Single(box => AutomationProperties.GetName(box) == "연구노트 작성");
         done.IsChecked = true;
         done.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-        Click("회의 확인 삭제");
+        using var source = new HwndSource(new HwndSourceParameters("DayBox.ChecklistTest") { WindowStyle = 0 });
+        var host = Elements(card).OfType<ContentControl>().Single(c => c.Content is TextBlock { Text: "연구노트 작성" });
+        void Edit(string value, System.Windows.Input.Key? key)
+        {
+            host.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+                0, System.Windows.Input.MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent });
+            var editor = (TextBox)host.Content;
+            editor.Text = value;
+            if (key is { } pressed)
+                editor.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    source, 0, pressed) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+            else editor.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, 0, editor, input)
+                { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+        }
+        Edit("연구노트 수정", System.Windows.Input.Key.Enter);
+        Check(AutomationProperties.GetName(done) == "연구노트 수정" && done.IsChecked == true, "수정 시 완료 상태 유지");
+        Edit("취소할 내용", System.Windows.Input.Key.Escape);
+        Edit("  ", null);
+        Check(host.Content is TextBlock { Text: "연구노트 수정" }, "취소 및 빈 입력 시 원문 유지");
+        Edit("한글 검토 완료", null);
+        Check(!Elements(card).OfType<Button>().Any(b => AutomationProperties.GetName(b).EndsWith(" 삭제")), "행 삭제 버튼 제거");
+        var row = Elements(card).OfType<Border>().Single(b => b.ContextMenu is not null &&
+            Elements(b).OfType<CheckBox>().Any(c => AutomationProperties.GetName(c) == "회의 확인"));
+        var delete = row.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "삭제"));
+        delete.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Fit(192);
+        Check(Elements(card).OfType<CheckBox>().Count() == 3 &&
+            VisualTreeHelper.GetParent(Button("다음 페이지")) is StackPanel { Visibility: Visibility.Collapsed },
+            "세 항목이면 기본 5칸 높이에서 한 페이지에 표시");
         using var reopened = (IDisposable)Create("CalendarStore", database);
         var restored = ((Array)Call(reopened, "ReadHomeWidgets")!).GetValue(0)!;
         var items = (Array)restored.GetType().GetProperty("ChecklistItems")!.GetValue(restored)!;
         Check(items.Length == 3 && (bool)items.GetValue(0)!.GetType().GetProperty("Done")!.GetValue(items.GetValue(0))!,
             "추가, 완료 및 삭제를 DB에서 복원함");
-        Console.WriteLine("PASS WPF 체크리스트 추가·완료·삭제, 크기별 페이지 및 재실행 복원");
+        Check(Equals(items.GetValue(0)!.GetType().GetProperty("Text")!.GetValue(items.GetValue(0)), "한글 검토 완료"),
+            "포커스 이동으로 저장한 한글 본문 재실행 복원");
+        Console.WriteLine("PASS WPF 체크리스트 추가·완료·더블클릭 수정·우클릭 삭제, 크기별 페이지 및 재실행 복원");
 
         Button Button(string name) => Elements(card).OfType<Button>().Single(button => AutomationProperties.GetName(button) == name);
         void Click(string name) => Button(name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));

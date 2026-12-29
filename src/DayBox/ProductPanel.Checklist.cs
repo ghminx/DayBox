@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace DayBox;
 
@@ -11,7 +12,8 @@ internal partial class ProductPanel
 {
     private Border ChecklistCard(UserTab? tab, HomeWidget widget)
     {
-        const double rowPitch = 37;
+        const int minRowHeight = 27, maxRowHeight = 33, gap = 3;
+        double rowHeight = maxRowHeight;
         var items = widget.ChecklistItems ?? [];
         var page = 0;
         var capacity = 1;
@@ -74,8 +76,15 @@ internal partial class ProductPanel
         };
         list.SizeChanged += (_, e) =>
         {
-            var rows = Math.Max(1, (int)Math.Floor(e.NewSize.Height / rowPitch));
-            if (rows == capacity) return;
+            // 마지막 행 뒤에는 간격이 필요 없으므로 행 사이의 여백만 계산
+            var height = e.NewSize.Height;
+            var rows = Math.Max(1, (int)Math.Floor((height + gap) / (minRowHeight + gap)));
+            rowHeight = Math.Clamp(Math.Floor((height + gap) / rows) - gap, minRowHeight, maxRowHeight);
+            if (rows == capacity)
+            {
+                foreach (var child in list.Children.OfType<Border>()) child.Height = rowHeight;
+                return;
+            }
             page = page * capacity / rows;
             capacity = rows;
             RenderItems();
@@ -139,19 +148,25 @@ internal partial class ProductPanel
             {
                 var position = index;
                 var item = items[position];
-                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                var remove = IconButton(DayBoxIcons.Close, $"{item.Text} 삭제");
+                var row = new DockPanel();
+                var remove = new MenuItem { Header = "삭제" };
+                remove.SetResourceReference(ForegroundProperty, "ErrorBrush");
                 remove.Click += (_, _) =>
                 {
                     if (Save(items.Where((_, i) => i != position).ToArray())) RenderItems();
                 };
-                remove.VerticalAlignment = VerticalAlignment.Center;
-                DockPanel.SetDock(remove, Dock.Right);
-                row.Children.Add(remove);
-                var text = new TextBlock { Text = item.Text, TextTrimming = TextTrimming.CharacterEllipsis };
-                var check = new CheckBox { Content = text, IsChecked = item.Done, ToolTip = item.Text,
-                    Padding = new Thickness(6, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
-                AutomationProperties.SetName(check, item.Text);
+                var check = new CheckBox { IsChecked = item.Done, VerticalAlignment = VerticalAlignment.Center };
+                var text = new TextBlock { Text = item.Text, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.IBeam };
+                var host = new ContentControl { Content = text, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Center, Focusable = false, Margin = new Thickness(0, 0, 5, 0) };
+                host.MouseDoubleClick += (_, e) =>
+                {
+                    if (e.ChangedButton != MouseButton.Left || host.Content != text) return;
+                    e.Handled = true;
+                    BeginEdit();
+                };
+                UpdateLabel();
                 UpdateText(item.Done);
                 check.Click += (_, _) =>
                 {
@@ -162,9 +177,59 @@ internal partial class ProductPanel
                     else check.IsChecked = items[position].Done;
                 };
                 row.Children.Add(check);
-                var background = new Border { Child = row, Height = rowPitch, CornerRadius = new CornerRadius(6) };
+                row.Children.Add(host);
+                var background = new Border { Child = row, Height = rowHeight,
+                    Margin = new Thickness(0, list.Children.Count == 0 ? 0 : gap, 0, 0), CornerRadius = new CornerRadius(6) };
                 background.SetResourceReference(BackgroundProperty, "RaisedBrush");
+                background.ContextMenu = new ContextMenu { Items = { remove } };
                 list.Children.Add(background);
+
+                void UpdateLabel()
+                {
+                    text.Text = items[position].Text;
+                    text.ToolTip = $"{text.Text} · 두 번 눌러 수정";
+                    AutomationProperties.SetName(check, text.Text);
+                }
+
+                void BeginEdit()
+                {
+                    var editor = CalendarDialogs.Input(text.Text, minRowHeight);
+                    editor.Padding = new Thickness(5, 2, 5, 2);
+                    editor.MaxLength = ChecklistItem.MaxLength;
+                    AutomationProperties.SetName(editor, "할 일 수정");
+                    host.Content = editor;
+                    editor.KeyDown += (_, e) =>
+                    {
+                        if (e.Key is not (Key.Enter or Key.Escape)) return;
+                        e.Handled = true;
+                        Finish(e.Key == Key.Enter);
+                    };
+                    editor.LostKeyboardFocus += (_, _) => Finish(true);
+                    editor.Unloaded += (_, _) => PreviewMouseDown -= OutsideClick;
+                    PreviewMouseDown += OutsideClick;
+                    editor.Focus();
+                    editor.SelectAll();
+
+                    void OutsideClick(object sender, MouseButtonEventArgs e)
+                    {
+                        if (!editor.IsMouseOver) Finish(true);
+                    }
+
+                    void Finish(bool commit)
+                    {
+                        if (host.Content != editor) return;
+                        var value = editor.Text.Trim();
+                        if (commit && value.Length > 0 && value != items[position].Text)
+                        {
+                            var updated = (ChecklistItem[])items.Clone();
+                            updated[position] = items[position] with { Text = value };
+                            if (!Save(updated)) return;
+                            UpdateLabel();
+                        }
+                        PreviewMouseDown -= OutsideClick;
+                        host.Content = text;
+                    }
+                }
 
                 void UpdateText(bool done)
                 {
