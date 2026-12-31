@@ -42,6 +42,18 @@ internal partial class ProductPanel
 
     private Border StickyNoteCard(Guid? tabId, HomeWidget note, string name)
     {
+        var card = new Border { Padding = new Thickness(10) };
+        card.SetResourceReference(StyleProperty, "PanelCard");
+        card.IsKeyboardFocusWithinChanged += (_, args) =>
+        {
+            if (args.NewValue is false && activeStickyNote?.Card == card) FinishStickyNoteEdit();
+        };
+        RenderStickyNote(card, tabId, note, name);
+        return card;
+    }
+
+    private void RenderStickyNote(Border card, Guid? tabId, HomeWidget note, string name)
+    {
         var content = new DockPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         var overlay = new Canvas { IsHitTestVisible = false };
@@ -62,9 +74,11 @@ internal partial class ProductPanel
             return !unsavedStickyNotes.ContainsKey(key);
         }
 
-        void Apply(NotePage[] next, int index)
+        bool Apply(NotePage[] next, int index, TextBlock? error = null)
         {
-            if (CalendarDialogs.TrySave(notice, () => ChangeStickyNote(tabId, key.Note, next, index))) RenderHome();
+            if (!CalendarDialogs.TrySave(error ?? notice, () => ChangeStickyNote(tabId, key.Note, next, index))) return false;
+            RenderStickyNote(card, tabId, note.WithPages(next, index), name);
+            return true;
         }
 
         Button HeaderButton(string label, string glyph, Action click)
@@ -167,19 +181,23 @@ internal partial class ProductPanel
                 var form = new StackPanel { Margin = new Thickness(18) };
                 var (window, error) = CalendarDialogs.CreateWindow("메모 이름 변경", form, 340, Window.GetWindow(this));
                 var field = CalendarDialogs.Input(title);
-                field.MaxLength = 32;
+                field.MaxLength = NoteTabs.MaxNameLength;
                 CalendarDialogs.AddField(form, "메모 이름", field);
                 form.Children.Add(error);
                 CalendarDialogs.AddActions(form, window, "저장", () =>
                 {
-                    if (string.IsNullOrWhiteSpace(field.Text)) { error.Text = "이름을 입력하세요."; return; }
-                    window.DialogResult = true;
+                    var value = field.Text.Trim();
+                    if (!NoteTabs.ValidName(value))
+                    {
+                        error.Text = $"제어 문자 없이 1~{NoteTabs.MaxNameLength}자로 입력하세요.";
+                        return;
+                    }
+                    var renamed = (NotePage[])pages.Clone();
+                    renamed[index] = pages[index] with { Name = value };
+                    if (Apply(renamed, index, error)) window.DialogResult = true;
                 });
                 window.Loaded += (_, _) => { field.Focus(); field.SelectAll(); };
-                if (window.ShowDialog() != true) return;
-                var renamed = (NotePage[])pages.Clone();
-                renamed[index] = pages[index] with { Name = field.Text.Trim() };
-                Apply(renamed, index);
+                window.ShowDialog();
             };
             strip.Children.Add(button);
         }
@@ -246,8 +264,7 @@ internal partial class ProductPanel
         content.Children.Add(toolbar);
         content.Children.Add(notice);
         content.Children.Add(body);
-        var card = new Border { Child = content, Padding = new Thickness(10) };
-        card.SetResourceReference(StyleProperty, "PanelCard");
+        card.Child = content;
 
         input.GotKeyboardFocus += (_, _) =>
         {
@@ -262,13 +279,8 @@ internal partial class ProductPanel
                 if (activeStickyNote?.Card == card) card.BringIntoView();
             });
         };
-        card.IsKeyboardFocusWithinChanged += (_, args) =>
-        {
-            if (args.NewValue is false && activeStickyNote?.Card == card) FinishStickyNoteEdit();
-        };
         input.TextChanged += (_, _) => UpdatePlaceholder();
         UpdatePlaceholder();
-        return card;
 
         void UpdatePlaceholder() => placeholder.Visibility = string.IsNullOrWhiteSpace(
             new TextRange(input.Document.ContentStart, input.Document.ContentEnd).Text) ? Visibility.Visible : Visibility.Collapsed;
@@ -309,14 +321,6 @@ internal partial class ProductPanel
 
     private void ChangeStickyNote(Guid? tabId, Guid noteId, NotePage[] pages, int selected)
     {
-        var tab = userTabs.FirstOrDefault(item => item.Id == tabId);
-        if (tabId is not null && tab is null) throw new InvalidOperationException("메모가 있는 탭을 찾을 수 없습니다.");
-        var widgets = tab?.Widgets ?? homeWidgets;
-        var index = Array.FindIndex(widgets, widget => widget.NoteId == noteId);
-        if (index < 0) throw new InvalidOperationException("메모를 찾을 수 없습니다.");
-
-        var updated = (HomeWidget[])widgets.Clone();
-        updated[index] = widgets[index].WithPages(pages, selected);
-        SaveTabWidgets(tab, updated);
+        UpdateWidget(tabId, HomeWidgetKind.Note, item => item.WithPages(pages, selected), noteId);
     }
 }

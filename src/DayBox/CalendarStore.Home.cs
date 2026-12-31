@@ -43,9 +43,12 @@ internal sealed record HomeWidget(HomeWidgetKind Kind, bool FullWidth = false,
 internal sealed record NotePage(string Name, string Text, StickyNoteFormat? Format = null);
 internal sealed record NoteTabs(string FirstName, NotePage[] More, int Selected)
 {
+    internal const int MaxNameLength = 32;
+    internal static bool ValidName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= MaxNameLength && !name.Any(char.IsControl);
+
     internal bool Valid()
     {
-        static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 32 && !name.Any(char.IsControl);
         return ValidName(FirstName) && More is not null && Selected >= 0 && Selected <= More.Length &&
             More.All(page => page is not null && ValidName(page.Name) && page.Text is not null &&
                 (page.Format is null || page.Format.Fits(page.Text)));

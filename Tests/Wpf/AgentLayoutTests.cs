@@ -45,6 +45,7 @@ internal static class AgentLayoutTests
             CheckScheduleDrop(Path.Combine(profile.FullName, "drag.db"));
             CheckAgendaLayout(Path.Combine(profile.FullName, "agenda.db"));
             CheckCalendarHolidays(Path.Combine(profile.FullName, "holidays.db"));
+            CheckWidgetIsolation(Path.Combine(profile.FullName, "widget-isolation.db"));
             CheckNoteTabs(Path.Combine(profile.FullName, "note-tabs.db"));
             CheckChecklist(Path.Combine(profile.FullName, "checklist.db"));
             CheckSnippetLayout(Path.Combine(profile.FullName, "snippets.db"));
@@ -566,6 +567,66 @@ internal static class AgentLayoutTests
             card.Arrange(new Rect(size));
             card.UpdateLayout();
         }
+    }
+
+    private static void CheckWidgetIsolation(string database)
+    {
+        using var store = (IDisposable)Create("CalendarStore", database);
+        const string data = """
+            [{"Kind":17},{"Kind":3,"NoteId":"12345678-1234-1234-1234-123456789123","NoteText":"첫 본문",
+              "Tabs":{"FirstName":"첫 메모","More":[{"Name":"둘째 메모","Text":"둘째 본문"}],"Selected":0}}]
+            """;
+        var widgets = System.Text.Json.JsonSerializer.Deserialize(data, TypeOf("HomeWidget").MakeArrayType())!;
+        Call(store, "SaveHomeWidgets", widgets);
+        var file = Path.ChangeExtension(database, ".daybox");
+        Call(store, "ExportBackup", file);
+        using var backup = (IDisposable)Call(store, "OpenBackup", file)!;
+        var panel = Create("ProductPanel", store);
+        Call(panel, "RenderHome");
+        var cards = (Grid)Field(panel, "HomeCards").GetValue(panel)!;
+        void Fit()
+        {
+            cards.Measure(new Size(720, 900));
+            cards.Arrange(new Rect(0, 0, 720, 900));
+            cards.UpdateLayout();
+        }
+        Fit();
+        TextBox Entry() => Elements(cards).OfType<TextBox>().Single(x => Equals(x.ToolTip, "할 일 입력"));
+        var entry = Entry();
+        entry.Text = "작성 중";
+        Elements(cards).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "둘째 메모")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Fit();
+        Check(Entry() == entry && entry.Text == "작성 중", "메모 전환 중 체크리스트 입력 유지");
+        var editor = Elements(cards).OfType<RichTextBox>().Single();
+        Check(new TextRange(editor.Document.ContentStart, editor.Document.ContentEnd).Text.TrimEnd() == "둘째 본문",
+            "같은 카드의 메모 본문 전환");
+        bool Valid(string value) => (bool)TypeOf("NoteTabs").GetMethod("ValidName", Members)!.Invoke(null, [value])!;
+        Check(!Valid("A\tB") && !Valid(" ") && Valid(new string('가', 32)) && !Valid(new string('가', 33)),
+            "메모 탭 이름 제어 문자와 길이 제한");
+
+        var drafts = (System.Collections.IDictionary)Field(panel, "unsavedStickyNotes").GetValue(panel)!;
+        var noteId = Guid.Parse("12345678-1234-1234-1234-123456789123");
+        drafts.Add(((Guid?)null, noteId), Activator.CreateInstance(drafts.GetType().GetGenericArguments()[1], "초안", null));
+        try
+        {
+            Call(panel, "RestorePanelBackup", backup, true);
+            throw new Exception("저장 실패 초안이 있는 상태에서 전체 복원이 실행됨");
+        }
+        catch (TargetInvocationException e) when (e.InnerException is InvalidOperationException cause &&
+            cause.Message.Contains("스티커 메모")) { }
+        Call(panel, "RestorePanelBackup", backup, false);
+        int Selected()
+        {
+            var note = ((Array)Call(store, "ReadHomeWidgets")!).GetValue(1)!;
+            var tabs = note.GetType().GetProperty("Tabs")!.GetValue(note)!;
+            return (int)tabs.GetType().GetProperty("Selected")!.GetValue(tabs)!;
+        }
+        Check(drafts.Count == 1 && Selected() == 1, "일정만 복원 시 메모와 초안 보존");
+        drafts.Clear();
+        Call(panel, "RestorePanelBackup", backup, true);
+        Check(Selected() == 0, "초안 해결 후 전체 복원 허용");
+        Console.WriteLine("PASS 메모 전환 시 체크리스트 입력 보존, 이름 검증, 미저장 초안 복원 보호");
     }
 
     private static void CheckNoteTabs(string database)

@@ -156,12 +156,7 @@ internal partial class ProductPanel
         bool Save(SavedSnippet[] updated, TextBlock error)
         {
             if (!CalendarDialogs.TrySave(error, () =>
-            {
-                var current = tabId is { } id ? userTabs.First(tab => tab.Id == id) : null;
-                var widgets = (current?.Widgets ?? homeWidgets).Select(item => item.Kind == HomeWidgetKind.Snippets
-                    ? item with { Snippets = updated } : item).ToArray();
-                SaveTabWidgets(current, widgets);
-            })) return false;
+                UpdateWidget(tabId, HomeWidgetKind.Snippets, item => item with { Snippets = updated }))) return false;
             snippets = updated;
             return true;
         }

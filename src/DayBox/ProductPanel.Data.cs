@@ -8,6 +8,17 @@ namespace DayBox;
 
 internal partial class ProductPanel
 {
+    private string RestorePanelBackup(CalendarStore.BackupPreview backup, bool full)
+    {
+        if (full)
+        {
+            FinishStickyNoteEdit();
+            if (unsavedStickyNotes.Count > 0)
+                throw new InvalidOperationException("저장하지 못한 스티커 메모가 있습니다. 메모를 저장한 뒤 다시 시도하세요.");
+        }
+        return store.RestoreBackup(backup, full);
+    }
+
     private string? lastExportName;
     private (string File, bool Full)? restoreUndo;
     internal event Action? RestoredStateChanged;
@@ -129,7 +140,7 @@ internal partial class ProductPanel
                 var file = dialog.FileName;
                 using var backup = store.OpenBackup(file);
                 if (!ConfirmBackup(backup, Path.GetFileName(file), full)) return;
-                var safety = store.RestoreBackup(backup, full);
+                var safety = RestorePanelBackup(backup, full);
                 restoreUndo = (safety, full);
                 undo.Visibility = Visibility.Visible;
                 status.Text = (full ? "전체 데이터를 가져왔습니다." : "일정을 가져왔습니다. 달력과 Home의 오늘 일정에 반영됩니다.") +
@@ -151,7 +162,7 @@ internal partial class ProductPanel
             try
             {
                 using var backup = store.OpenBackup(previous.File);
-                store.RestoreBackup(backup, previous.Full);
+                RestorePanelBackup(backup, previous.Full);
                 restoreUndo = null;
                 undo.Visibility = Visibility.Collapsed;
                 status.Text = "가져오기 이전 상태로 되돌렸습니다.";

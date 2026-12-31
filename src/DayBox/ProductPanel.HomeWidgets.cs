@@ -307,11 +307,8 @@ internal partial class ProductPanel
         }
         homeAssistantWidget.SetSelection(tabId, widget.DeviceTiles, widget.DeviceCards, (tiles, cards) =>
         {
-            var tab = tabId is { } id ? userTabs.FirstOrDefault(item => item.Id == id) : null;
-            if (tabId is not null && tab is null) return;
-            var next = (tab?.Widgets ?? homeWidgets).Select(item => item.Kind == HomeWidgetKind.HomeAssistant
-                ? item with { DeviceTiles = tiles, DeviceCards = cards } : item).ToArray();
-            SaveTabWidgets(tab, next);
+            UpdateWidget(tabId, HomeWidgetKind.HomeAssistant,
+                item => item with { DeviceTiles = tiles, DeviceCards = cards });
             RenderHome();
         });
         return homeAssistantWidget;
@@ -402,6 +399,18 @@ internal partial class ProductPanel
         widgetDraft = next;
         HomeWidgetNotice.Text = "";
         RenderHome();
+    }
+
+    private void UpdateWidget(Guid? tabId, HomeWidgetKind kind, Func<HomeWidget, HomeWidget> change, Guid? noteId = null)
+    {
+        var tab = tabId is null ? null : userTabs.FirstOrDefault(item => item.Id == tabId)
+            ?? throw new InvalidOperationException("위젯이 있는 탭을 찾을 수 없습니다.");
+        var widgets = tab?.Widgets ?? homeWidgets;
+        var index = Array.FindIndex(widgets, item => item.Kind == kind && item.NoteId == noteId);
+        if (index < 0) throw new InvalidOperationException("위젯을 찾을 수 없습니다.");
+        var updated = (HomeWidget[])widgets.Clone();
+        updated[index] = change(widgets[index]);
+        SaveTabWidgets(tab, updated);
     }
 
     private void SaveTabWidgets(UserTab? tab, HomeWidget[] widgets)

@@ -158,7 +158,11 @@ function show(i){
     tab.onclick=()=>{if(active!==j)show(j)};
     tab.ondblclick=()=>{
       const name=prompt('메모 이름',note.name)?.trim();
-      if(name){note.name=name;show(j)}
+      if(name==null)return;
+      if(!name || name.length>32 || /[\x00-\x1f\x7f-\x9f]/.test(name)){
+        alert('제어 문자 없이 1~32자로 입력하세요.');return;
+      }
+      note.name=name;show(j)
     };
     return tab;
   }));

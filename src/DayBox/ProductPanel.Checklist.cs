@@ -119,16 +119,9 @@ internal partial class ProductPanel
 
         bool Save(ChecklistItem[] updated)
         {
-            var currentTab = tab is null ? null : userTabs.First(item => item.Id == tab.Id);
-            var widgets = (HomeWidget[])(currentTab?.Widgets ?? homeWidgets).Clone();
-            var index = Array.FindIndex(widgets, item => item.Kind == HomeWidgetKind.Checklist);
             error.Text = "";
             var saved = CalendarDialogs.TrySave(error, () =>
-            {
-                if (index < 0) throw new InvalidOperationException("체크리스트를 찾을 수 없습니다.");
-                widgets[index] = widgets[index] with { ChecklistItems = updated };
-                SaveTabWidgets(currentTab, widgets);
-            });
+                UpdateWidget(tab?.Id, HomeWidgetKind.Checklist, item => item with { ChecklistItems = updated }));
             error.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
             if (saved) items = updated;
             return saved;
